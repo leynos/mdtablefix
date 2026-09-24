@@ -268,7 +268,7 @@ mod tracing_tests {
     #[case("plain", "Plain")]
     fn fragment_classification_logs_kind(#[case] input: &str, #[case] expected: &str) {
         let mut observer = TracingObserver;
-        let _fragment = InlineFragment::new_observed(input.to_string(), &mut Some(&mut observer));
+        let _fragment = InlineFragment::new_observed(input.to_owned(), &mut Some(&mut observer));
         assert!(logs_contain("fragment classified"));
         assert!(logs_contain(&format!("kind={expected}")));
         assert!(logs_contain(&format!(
@@ -304,7 +304,7 @@ mod tracing_tests {
             tracing::subscriber::with_default(tracing::subscriber::NoSubscriber::default(), || {
                 let mut observer = TracingObserver;
                 let mut handle = Some(&mut observer as &mut dyn crate::wrap::observer::Observer);
-                InlineFragment::new_observed("[^1]".to_string(), &mut handle)
+                InlineFragment::new_observed("[^1]".to_owned(), &mut handle)
             });
         assert_eq!(fragment.kind, FragmentKind::FootnoteRef);
     }
