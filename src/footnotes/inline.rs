@@ -65,11 +65,11 @@ struct InlineFootnote<'a> {
 #[inline]
 fn capture_parts<'a>(caps: &'a Captures<'a>) -> InlineFootnote<'a> {
     InlineFootnote {
-        pre: &caps["pre"],
-        punc: &caps["punc"],
-        style: &caps["style"],
-        num: &caps["num"],
-        boundary: &caps["boundary"],
+        pre: caps.name("pre").map_or("", |m| m.as_str()),
+        punc: caps.name("punc").map_or("", |m| m.as_str()),
+        style: caps.name("style").map_or("", |m| m.as_str()),
+        num: caps.name("num").map_or("", |m| m.as_str()),
+        boundary: caps.name("boundary").map_or("", |m| m.as_str()),
     }
 }
 
@@ -98,13 +98,12 @@ fn rewrite_colon_footnote(
     match_start: usize,
 ) -> Option<String> {
     let num_match = caps.name("num")?;
-    let style_start = caps
-        .name("style")
-        .map_or(num_match.start() - match_start, |m| m.start() - match_start);
-    let pre = &caps["pre"];
-    let style = &caps["style"];
-    let colons = &caps["colons"];
-    let boundary = &caps["boundary"];
+    let style_match = caps.name("style")?;
+    let style_start = style_match.start() - match_start;
+    let pre = caps.name("pre")?.as_str();
+    let style = style_match.as_str();
+    let colons = caps.name("colons")?.as_str();
+    let boundary = caps.name("boundary")?.as_str();
     let captured_gap = matched.get(pre.len()..style_start)?;
     let gap = if pre.is_empty() {
         captured_gap
