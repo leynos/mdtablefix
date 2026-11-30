@@ -83,7 +83,7 @@ ortho_config = { version = "0.11.0", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 
 [dev-dependencies]
-rstest = "0.28"
+rstest = "0.29"
 assert_cmd = "2"
 insta = "1.47"
 # Only the debugging recorder is wanted, so the default `recency` feature (and
