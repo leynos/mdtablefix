@@ -2131,15 +2131,13 @@ Two tests guard this. `tests/env_access_policy.rs` checks the policy's shape:
 it fails if any of the six entries leaves `clippy.toml`, if either member stops
 denying one of the three policy lints, whether declared or inherited, or if the
 `lint` recipe stops running Clippy over every member, every target, and every
-feature with warnings denied. `tests/env_access_enforcement.rs` checks that the
-policy fires, by running Clippy over a fixture package that calls all six
-methods and asserting one diagnostic per method with its reason string. A
-configuration can keep its shape and lint nothing, so the second test is not
-redundant. `tests/env_access_workflow.rs` checks that CI still runs any of it:
-the `pull_request` trigger is present, and neither the job nor the steps that
-run the lint target and the test suite carry a condition. A step keeps its
-`run` value when it is skipped, so nothing else here would notice an
-`if: false`. The full rationale is in
+feature with warnings denied. There is deliberately no test that compiles a
+fixture to prove Clippy fires: that would spend a real compile testing lint
+infrastructure (user ruling, 28 November 2026). `tests/env_access_workflow.rs`
+checks that CI still runs any of it: the `pull_request` trigger is present, and
+neither the job nor the steps that run the lint target and the test suite carry
+a condition. A step keeps its `run` value when it is skipped, so nothing else
+here would notice an `if: false`. The full rationale is in
 [Environment seam taxonomy](adrs/0012-environment-seam-taxonomy.md).
 
 ### Stub scripts in subprocess tests
@@ -2388,12 +2386,9 @@ push to the default branch writes it). Before that cache exists, the nested
 builds can exceed 180 s.
 
 A nextest setup script, `nested-cargo-builds`, runs
-`cargo test --locked --test compile --test env_access_enforcement` once before
-nextest starts either binary, so the nested builds are paid for outside every
-per-test allowance and the tests that follow reuse them. It runs only when one
-of the two binaries is selected. The environment-access test builds its fixture
-under `target/env-access-fixture` rather than a temporary directory, so a
-second run reuses the first run's build instead of compiling again.
+`cargo test --locked --test compile` once before nextest starts the binary, so
+the nested build is paid for outside every per-test allowance and the tests
+that follow reuse it. It runs only when that binary is selected.
 
 ### Cranelift
 

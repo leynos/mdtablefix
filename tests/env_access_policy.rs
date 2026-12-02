@@ -8,11 +8,8 @@
 //! denied. Drop any one part and the other two still look correct while the
 //! policy stops being enforced. These tests tie the three together.
 //!
-//! They assert the policy's *shape*. `tests/env_access_enforcement.rs` asserts
-//! that it *fires*, by running Clippy over a fixture package that calls all six
-//! methods. Neither test subsumes the other: a configuration can have the right
-//! shape and lint nothing, and a lint can fire while the gate that runs it has
-//! stopped covering a package.
+//! They assert the policy's *shape*, and compile nothing. A gate that has
+//! stopped covering a package is what the `lint` recipe checks here.
 //!
 //! Each package is still checked by name rather than assumed to inherit.
 //! `[lints] workspace = true` is a line a member can lose without anything else

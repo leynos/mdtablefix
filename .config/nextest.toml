@@ -13,24 +13,21 @@ slow-timeout = { period = "180s", terminate-after = 1, grace-period = "5s" }
 global-timeout = "30m"
 
 [test-groups.nested-cargo-builds]
-# Tests that start a child cargo (the trybuild suite and the package-tree
-# enforcement test) contend for the package-cache lock, so they run one at a
+# Tests that start a child cargo (the trybuild suite) contend for the package-cache lock, so they run one at a
 # time, each bounded by its own allowance.
 max-threads = 1
 
 [[profile.default.overrides]]
-filter = 'binary(compile) | binary(env_access_enforcement)'
+filter = 'binary(compile)'
 test-group = "nested-cargo-builds"
 slow-timeout = { period = "180s", terminate-after = 3, grace-period = "5s" }
 
-# The trybuild suite and the environment-access fixture each start a nested
-# Cargo that compiles on its own. On a cold target the first test to run would
+# The trybuild suite starts a nested Cargo that compiles on its own. On a cold target the first test to run would
 # pay for that build inside its own deadline, and a timeout would blame a
 # sound assertion for a build nothing had prepared (Concordat NC-010). This
-# script runs the two test binaries once before nextest starts any of them,
-# with the same flags and target directory, so the nested builds are filled
-# outside every per-test allowance. It only runs when one of the two binaries
-# is selected.
+# script runs the test binary once before nextest starts it, with the same
+# flags and target directory, so the nested build is filled outside every
+# per-test allowance. It only runs when that binary is selected.
 [scripts.setup.nested-cargo-builds]
 command = [
   "cargo",
@@ -38,12 +35,10 @@ command = [
   "--locked",
   "--test",
   "compile",
-  "--test",
-  "env_access_enforcement",
 ]
 slow-timeout = { period = "300s", terminate-after = 3 }
 
 [[profile.default.scripts]]
-filter = 'binary(compile) | binary(env_access_enforcement)'
+filter = 'binary(compile)'
 setup = "nested-cargo-builds"
 
