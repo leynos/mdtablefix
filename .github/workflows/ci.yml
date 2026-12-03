@@ -269,3 +269,30 @@ jobs:
             "${staged}" "${RUNNER_TEMP}"
           chmod +x "${RUNNER_TEMP}/mdtablefix${binary_ext}"
           "${RUNNER_TEMP}/mdtablefix${binary_ext}" --version
+
+  msrv:
+    # The declared `rust-version`, exercised by a check and nothing more
+    # (concordat RT-026): no tests, no lints, no formatter. 1.89 is the
+    # highest `rust-version` in the locked dependency graph (`ortho_config`
+    # and its siblings), so it is the lowest compiler that can build this
+    # crate. GitHub-hosted: a check takes a few minutes and this job needs no
+    # Ubicloud cache.
+    name: MSRV (Rust 1.89)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Setup Rust at the declared MSRV
+        uses: leynos/shared-actions/.github/actions/setup-rust@0606ca899ce2995a0c4bc78e660e80832e6e8855
+        with:
+          toolchain: '1.89.0'
+          install-binstall: false
+          use-sccache: false
+      - name: Check every target at the MSRV
+        # The default `-D warnings` RUSTFLAGS displaces the nightly-only
+        # flags in .cargo/config.toml, which a stable compiler rejects.
+        run: cargo +1.89.0 check --locked --all-targets
