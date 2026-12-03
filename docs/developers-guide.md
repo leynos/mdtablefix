@@ -53,11 +53,9 @@ When working in this area:
 
 ## Fetching dependencies before tests
 
-The environment-access test starts its own `cargo clippy` on a fixture crate.
-Cargo resolves dependencies while it holds the package-cache lock in
-`$CARGO_HOME`, so a nested `cargo` that resolves cold can wait on another
-repository's build for many minutes. The fixture has no dependencies, so that
-spawn sets `CARGO_NET_OFFLINE=true` and needs nothing from the network.
+The trybuild suite starts nested `cargo` builds. Cargo resolves dependencies
+while it holds the package-cache lock in `$CARGO_HOME`, so a nested `cargo`
+that resolves cold can wait on another repository's build for many minutes.
 
 `make test` runs `cargo fetch --locked` first, and `ci.yml` and
 `coverage-main.yml` run the same command as an unconditional step before their
