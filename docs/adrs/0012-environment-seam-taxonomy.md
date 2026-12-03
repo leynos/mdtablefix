@@ -193,11 +193,10 @@ reintroduces exactly the shared state the policy exists to prevent.
   `clippy.toml`, if either package stops denying one of the three policy lints,
   or if the `lint` recipe stops running Clippy over both packages, every
   target, and every feature with warnings denied.
-- `tests/env_access_enforcement.rs` fails if the lint stops firing. It runs
-  Clippy over a fixture package that calls all six methods, under this
-  repository's own configuration, and asserts one diagnostic per method
-  carrying that method's reason string. A configuration can keep its shape and
-  still lint nothing, so shape alone was not enough to rely on.
+- A test that ran Clippy over a fixture package to prove the lint fires
+  (`tests/env_access_enforcement.rs`) was part of the original decision and has
+  since been deleted: it spent a real compile testing lint infrastructure (user
+  ruling, 28 November 2026).
 - The only `#[allow]` in the repository, an unexplained
   `clippy::unnecessary_map_or` suppression in `src/lists.rs`, went away with
   the lint it silenced: the code now uses `is_none_or`, which is what the lint

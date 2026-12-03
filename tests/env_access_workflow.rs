@@ -1,8 +1,8 @@
 //! Contract coverage for the continuous-integration side of the policy.
 //!
 //! `tests/env_access_policy.rs` proves the Makefile's `lint` target enforces
-//! the environment-access policy, and `tests/env_access_enforcement.rs` proves
-//! the lint fires. Neither says anything about whether CI runs any of it. A
+//! the environment-access policy. It says nothing about whether CI runs any of
+//! it. A
 //! workflow can keep a perfectly good command and never execute it: `if: false`
 //! on the step, `if: false` on the job, a condition that is simply never true
 //! on a pull request, or a removed `pull_request` trigger all leave the `run`
