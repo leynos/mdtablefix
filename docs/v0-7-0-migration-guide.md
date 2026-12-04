@@ -40,8 +40,10 @@ subscriber that does not key on `token` or `truncated` needs no change.
 - **What changed:** Configuration resolution now rejects an environment key
   set as both a plain value and a nested object, such as `MDTABLEFIX_WRAP` with
   `MDTABLEFIX_WRAP__INNER`. The diagnostic names the overlapping key:
-  ``environment key `wrap` conflicts: found object and string``. Previously the
-  provider resolved the pair by enumeration order.
+  ``environment key `wrap` conflicts: found object and bool``. Previously the
+  provider resolved the pair by enumeration order. The run exits `2` with the
+  diagnostic on standard error and nothing on standard output, like the other
+  configuration failures.
 - **Who is affected:** A run that exported both shapes for the same key. The
   schema has no nested keys, so the child variable is almost always a typo.
 - **Migration action:** Remove the unintended variable, or rename one side so

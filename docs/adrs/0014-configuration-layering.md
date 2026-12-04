@@ -496,6 +496,8 @@ link, or a link into a subdirectory, is still read and judged by its contents.
 This is a deliberate narrowing of the newer loader, restoring the confinement
 the v0.10.0-era loader applied. It changes the order described in "Refuse the
 inherited `extends` key" above rather than the decision there, which stands.
+The Date above records this revision and the References below were updated in
+place; the Decision text is byte-identical to the accepted version.
 
 ## Consequences
 

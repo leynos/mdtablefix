@@ -62,11 +62,14 @@ fn a_scalar_and_object_environment_conflict_is_reported() {
         matches!(&error, ConfigError::Merge(_)),
         "the conflict must reach the merge failure: {error:?}"
     );
+    let rendered = error.to_string();
     assert!(
-        error
-            .to_string()
-            .contains("environment key `wrap` conflicts"),
-        "the diagnostic must name the overlapping key: {error}"
+        rendered.contains("environment key `wrap` conflicts"),
+        "the diagnostic must name the overlapping key: {rendered}"
+    );
+    assert!(
+        rendered.contains("found object and bool"),
+        "the diagnostic must name both conflicting types: {rendered}"
     );
 }
 

@@ -126,15 +126,16 @@ Hard invariants that must not be violated.
   pre-scan canonicalizes first; the in-process migration cases (10) and the
   process-level failure binary (15) pass (`/tmp/green-*-756.out`).
 - [x] EP-M4: ADR 0014, the user's guide and the developers' guide updated.
-- [x] EP-M5: all five gates pass (`/tmp/final756-*.out`): check-fmt 8 s,
-  lint 6 min 50 s, test 30 min 55 s, markdownlint 4 s, nixie 2 s. The libtest
-  inventory is 3,165 passed, 0 failed, 0 ignored (+7 exactly: five new
-  environment cases and two process-boundary cases; the `extends` move keeps
-  its five instances). Doctests are unchanged at 45 passed and 21 ignored.
-- [ ] EP-M6: push, open the draft pull request, clear CodeRabbit, merge at
-  equilibrium. The PR is open and green; both assessments returned incomplete
-  and the repairs below are in progress, so the final gate and reassessment run
-  on the repaired head.
+- [x] EP-M5: the five gates pass on each committed head. The latest completed
+  run (`/tmp/round4-756-*.out`) is check-fmt 6 s, lint 2 min 35 s, test 12 min
+  48 s, markdownlint 4 s, nixie 1 s, with 3,169 libtest tests passed, 0 failed,
+  0 ignored and 45 doctests passed with 21 ignored. The current round-5
+  candidate keeps that inventory.
+- [ ] EP-M6: PR 763 is open. Four assessment rounds have been addressed: the
+  blocking outward-symlink disclosure, selector non-vacuity, retained-guide
+  mappings (inline and reference-style), the baseline record, and an end-to-end
+  symlink property test. The current candidate awaits its final local gate,
+  push and reassessment; merge follows at equilibrium.
 
 The red run has four discriminating failures. In process,
 `a_scalar_and_object_environment_conflict_is_reported` resolved the pair
@@ -158,10 +159,12 @@ dependent.
 The third assessment round (head `f1b340b`) asked for a baseline-record
 correction and a positive same-directory link test. The record now says
 `tests/env_access_enforcement.rs` existed at the surveyed commit and was
-removed by `f3a43a4` before the base; the positive loading case and a
-containment property test are added, and the developers' and 0.7.0 migration
-guides document the new behaviour. The next gate run expects 3,169 libtest
-tests.
+removed by `f3a43a4` before the base. The fourth round asked for the generated
+symlink coverage, both conflict type names, and documentation references; the
+current candidate adds an end-to-end proptest over real candidate symlinks
+(relative targets, chained links, sibling directories and a symlinked root),
+asserts `found object and bool` in both conflict tests, and reconciles the ADR
+Date and References with the revision history.
 
 Both pre-readiness assessments returned `incomplete` on head `8b99990` with a
 shared blocking finding: v0.12.0's loader follows an outward symlink, so a
@@ -173,6 +176,12 @@ on the new head.
 
 ## Surprises & discoveries
 
+- 2026-12-04: The first containment proptest compared `ortho_config`'s
+  `dunce`-canonicalised directory with a `std::fs::canonicalize` target. On
+  Windows the latter carries a `\\?\` prefix, so every inside case looked like
+  an escape and the Windows suite failed on head `9da01f2`. The replacement
+  builds real candidate symlinks and resolves them through `Settings::resolve`,
+  so both sides use the same canonicalise; it is Unix-only, so Windows skips it.
 - 2026-12-04: The first outward-symlink change covered only a target declaring
   `extends`. The ExecPlan and original-issue assessments showed that a
   malformed target is itself enough: v0.12.0's loader reads it and quotes the

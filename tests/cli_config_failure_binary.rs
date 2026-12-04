@@ -70,7 +70,11 @@ fn a_scalar_and_object_environment_conflict_exits_two() {
             .write_stdin(""),
     );
 
-    assert_failure(&run, 2, &["environment key `wrap` conflicts"]);
+    assert_failure(
+        &run,
+        2,
+        &["environment key `wrap` conflicts", "found object and bool"],
+    );
 }
 
 /// A valid selector loads, and a broken one is fatal beside a discovered file.

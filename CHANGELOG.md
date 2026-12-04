@@ -16,7 +16,8 @@
   value and a nested object, such as `MDTABLEFIX_WRAP` with
   `MDTABLEFIX_WRAP__INNER`, instead of resolving the pair by enumeration order.
   The diagnostic names the overlapping key; see the
-  [user's guide](docs/users-guide.md#configuration).
+  [0.7.0 migration guide](docs/v0-7-0-migration-guide.md#environment-conflicts-are-errors)
+  and the [user's guide](docs/users-guide.md#configuration).
 - Inline-wrapping `tracing` events no longer carry document text. The
   `fragment classified` event drops its truncated `token` snippet and its
   `truncated` flag, and gains `token_length`, a character count; `kind` is

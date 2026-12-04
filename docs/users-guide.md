@@ -307,9 +307,9 @@ on standard error and nothing on standard output:
 - Two environment variables set the same key as both a plain value and a nested
   object — `MDTABLEFIX_WRAP` and `MDTABLEFIX_WRAP__INNER`, for example. The
   provider cannot merge the two shapes, so it reports the overlapping key and
-  both types: ``environment key `wrap` conflicts: found object and string``.
-  The schema has no nested keys, so removing the unintended variable restores
-  the run.
+  both types: ``environment key `wrap` conflicts: found object and bool``. The
+  schema has no nested keys, so removing the unintended variable restores the
+  run.
 - A configured `md_exts` holds an extension this tool rejects. These values did
   not pass through the command line's parser, so the diagnostic names the key:
   `invalid configuration value for md_exts: ...`.

@@ -2185,7 +2185,10 @@ restores the confinement the older loader applied), and otherwise reads a
 regular in-directory target and refuses a top-level `extends`. A same-directory
 link, or a link into a subdirectory, is still judged by its target's contents.
 The order matches the loader's canonicalize-first order, so the two cannot
-inspect different files.
+inspect different files. The unit cases live in `src/config_extends_tests.rs`,
+the process-level refusals in `tests/support/candidate_refusals.rs`, and
+[ADR 0014](adrs/0014-configuration-layering.md) records the change in its dated
+revision history.
 
 `tests/cli_config_dependency_contract.rs` holds that boundary by scanning every
 file under `src/` for the framework's name and allowing it only in the six
