@@ -168,6 +168,12 @@ dependent.
 
 ## Decision log
 
+- 2026-12-04: CodeRabbit's local review
+  (`coderabbit review --agent --base main`) reported one minor documentation
+  finding: the developers' guide said eight files belonged to `src/config.rs`
+  while listing nine, and it implied that all six `BINARY_ONLY` entries name
+  the framework when five do. Both statements are corrected; no code changed.
+  The review reported no other findings.
 - 2026-12-04: Split the configured-extension validator out of `src/config.rs`
   into `src/config_extension.rs`. Whitaker's `module_max_lines` rejected
   `src/config.rs` at 404 lines after the two new test-module declarations; the

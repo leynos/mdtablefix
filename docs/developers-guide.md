@@ -2162,8 +2162,8 @@ deterministically.
 ## Configuration layering
 
 `src/config.rs` is a binary-only module: `src/main.rs` declares it and
-`src/lib.rs` does not, so the reusable library never names `ortho_config`.
-Eight more files belong to it. `src/config_schema.rs` holds the schema and the
+`src/lib.rs` does not, so the reusable library never names `ortho_config`. Nine
+more files belong to it. `src/config_schema.rs` holds the schema and the
 constants, and `src/config_extension.rs` parses the extension list a
 configuration source supplies; each is split out because the resolution logic
 and the concern it carries read better apart, and the split keeps the
@@ -2177,24 +2177,27 @@ resolution table in `src/config_tests.rs`, the failure cases in
 `src/config_extends.rs`.
 
 `tests/cli_config_dependency_contract.rs` holds that boundary by scanning every
-file under `src/` for the framework's name and allowing it only in those six
-files, so a new module that names the framework fails the suite until it is
-declared binary-only as well. The list is a constant in the test, and adding a
-file to it is a deliberate statement that the file cannot be reached from
-`src/lib.rs`; the second test asserts the reachability half rather than
-trusting the list. It does so by walking the module graph from `src/lib.rs` with
-`tests/support/module_graph.rs`, which follows `mod` declarations, `#[path]`
-attributes and `include!` alike, because text cannot see that
-`#[path = "config.rs"] mod settings;` reaches the same file under a name no
-literal check would recognize. A declaration naming no existing file is an
-error rather than a skipped edge, so a resolver that quietly stopped following
-one would fail rather than pass. The walker expands no macros, so a macro whose
-body or arguments write `mod` is reported as unanalysable instead of skipped: a
-`sneak!()` emitting `#[path = "config_schema.rs"] mod settings;` would
-otherwise reach a binary-only file while every file the walk reads stayed
-clean. A macro invoked elsewhere with a body that writes no `mod` token remains
-undetectable, and that residual gap is recorded in the ExecPlan's
-`Residual gaps` rather than claimed away.
+file under `src/` for the framework's name and allowing it only in the six
+files named by its `BINARY_ONLY` constant, so a new module that names the
+framework fails the suite until it is declared binary-only as well. Five of
+those six currently name it; an allowed file that does not is harmless, because
+the constant is a permission rather than a claim about content. The list is a
+constant in the test, and adding a file to it is a deliberate statement that
+the file cannot be reached from `src/lib.rs`; the second test asserts the
+reachability half rather than trusting the list. It does so by walking the
+module graph from `src/lib.rs` with `tests/support/module_graph.rs`, which
+follows `mod` declarations, `#[path]` attributes and `include!` alike, because
+text cannot see that `#[path = "config.rs"] mod settings;` reaches the same
+file under a name no literal check would recognize. A declaration naming no
+existing file is an error rather than a skipped edge, so a resolver that
+quietly stopped following one would fail rather than pass. The walker expands
+no macros, so a macro whose body or arguments write `mod` is reported as
+unanalysable instead of skipped: a `sneak!()` emitting
+`#[path = "config_schema.rs"] mod settings;` would otherwise reach a
+binary-only file while every file the walk reads stayed clean. A macro invoked
+elsewhere with a body that writes no `mod` token remains undetectable, and that
+residual gap is recorded in the ExecPlan's `Residual gaps` rather than claimed
+away.
 
 The manifest carries a second, coarser half of the same boundary.
 `ortho_config` and `serde` are `optional`, the default-on `cli` feature is what
