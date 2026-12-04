@@ -137,8 +137,9 @@ Hard invariants that must not be violated.
 - [x] EP-M2: regression tests authored; red state observed on v0.11.0 for the
   environment conflict and the outward-symlink cases (`/tmp/red-*-756.out`).
 - [x] EP-M3: `Cargo.toml` and the three locked packages moved to 0.12.0; the
-  pre-scan canonicalizes first; the in-process migration cases (10) and the
-  process-level failure binary (15) pass (`/tmp/green-*-756.out`).
+  pre-scan canonicalizes first; at commit `8d574c3` the in-process migration
+  cases (ten: five environment and five extends) and the process-level failure
+  binary (15) pass (`/tmp/green-*-756.out`).
 - [x] EP-M4: ADR 0014, the user's guide and the developers' guide updated.
 - [x] EP-M5: the six deterministic gates pass on the code commit `7ea0cbe`
   (`/tmp/round6-756-*.out`: check-fmt 5 s, lint 254 s, typecheck 27 s, test 459
@@ -168,12 +169,12 @@ diagnostic, and
 reported the old loader refusal instead of the tool's `extends` refusal. The
 other new cases passed on v0.11.0 as regression guards.
 
-Green: at commit `8d574c3`, the nine in-process cases and the fifteen-case
-failure binary passed. Later rounds added the positive same-directory load, the
-subdirectory and symlinked-root branches, and the generated containment
-property test, so the final in-process set is five environment cases, eight
-named `extends` cases and one generated containment case; the process failure
-binary remains fifteen cases. The targeted
+Green: at commit `8d574c3`, the ten in-process cases (five environment and five
+extends) and the fifteen-case failure binary passed. Later rounds added the
+subdirectory and symlinked-root branches, the positive same-directory load and
+the generated containment property test, so the final in-process set is five
+environment cases, eight named `extends` cases and one generated containment
+case; the process failure binary remains fifteen cases. The targeted
 `cargo update -p ortho_config --precise 0.12.0` changed only `ortho_config`,
 `ortho_config_macros` and `ortho_l10n`, each by version and checksum;
 `cargo tree -i ortho_config` reports 0.12.0 with `mdtablefix` as its only
