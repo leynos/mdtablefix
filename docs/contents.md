@@ -92,8 +92,14 @@
 - [`ortho_config` provenance](ortho-config-provenance.md): Tags, commits,
   checksums, and relative-link mappings for the vendored guides, and how to
   re-sync them.
+
 - [Reliable testing in Rust via dependency injection](reliable-testing-in-rust-via-dependency-injection.md):
   Vendored guide to making tests deterministic by injecting their dependencies.
+
+The vendored guides keep upstream's relative links, so a `users-guide.md` link
+inside one opens this repository's user's guide rather than the `ortho_config`
+guide. The [provenance mapping](ortho-config-provenance.md) records the
+intended targets; the vendored files stay byte-identical.
 
 ## Execution plans
 

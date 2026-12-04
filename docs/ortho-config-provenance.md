@@ -134,7 +134,10 @@ b5331aa6cfcc07b3dcd188c620db98d0a1a1f13b0c8ef96d88913d701bca25bf  \
 Each pair of hashes matching is the whole check, and every pair is needed: each
 guide is a copy of a different upstream file, so re-syncing one says nothing
 about the others. If a pair differs, either that local copy drifted or the tag
-was moved; `git rev-parse` settles which.
+was moved; `git rev-parse` settles which. Check both tags: `v0.12.0^{commit}`
+must equal `00d273c3bf3fa0b8009195c67be354df907c4a41` and `v0.10.0^{commit}`
+must equal `38812c563e3953a490e3efc202609f37e21a0517`, so a moved historical
+tag is detected even when the current-release comparison matches.
 
 ## Version boundary
 

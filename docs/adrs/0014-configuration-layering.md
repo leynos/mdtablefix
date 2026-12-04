@@ -497,7 +497,11 @@ This is a deliberate narrowing of the newer loader, restoring the confinement
 the v0.10.0-era loader applied. It changes the order described in "Refuse the
 inherited `extends` key" above rather than the decision there, which stands.
 The Date above records this revision and the References below were updated in
-place; the Decision text is byte-identical to the accepted version.
+place; the Decision text is byte-identical to the accepted version. The scan
+and the loader's read are separate filesystem operations, so a concurrent
+writer that replaces the candidate between them can still redirect the read;
+the guard covers a committed or accidental link, not a writer who already
+controls the candidate's directory.
 
 ## Consequences
 

@@ -60,12 +60,15 @@ Hard invariants that must not be violated.
 - Vendored upstream guides are byte-for-byte copies. Do not edit them to fix
   local links; record link mappings in the provenance note instead.
 - `make check-fmt`, `make lint`, `make test`, `make markdownlint` and
-  `make nixie` must pass. No warning suppression and no ignored test.
+  `make nixie` must pass. No warning suppression and no newly ignored test; the
+  21 ignored doctests are the baseline's intentional annotations and are
+  unchanged.
 - `rust-version = "1.89"` stays; upstream declares 1.89.0. The pinned nightly
   stays unless a gate proves it must move.
-- The pull request starts as a draft. The requested babysitting cycle may mark
-  it ready and squash-merge it once it reaches equilibrium; no release is
-  published, tagged or deployed.
+- The pull request starts as a draft. The maintainer's assignment for this
+  session authorizes the babysitting cycle to mark it ready and squash-merge it
+  once it reaches equilibrium; absent that assignment, merge and release remain
+  the maintainer's decision. No release is published, tagged or deployed.
 
 ## Tolerances (exception triggers)
 
@@ -165,8 +168,12 @@ diagnostic, and
 reported the old loader refusal instead of the tool's `extends` refusal. The
 other new cases passed on v0.11.0 as regression guards.
 
-Green: the same nine in-process cases and the fifteen-case failure binary pass
-on the migrated tree. The targeted
+Green: at commit `8d574c3`, the nine in-process cases and the fifteen-case
+failure binary passed. Later rounds added the positive same-directory load, the
+subdirectory and symlinked-root branches, and the generated containment
+property test, so the final in-process set is five environment cases, eight
+named `extends` cases and one generated containment case; the process failure
+binary remains fifteen cases. The targeted
 `cargo update -p ortho_config --precise 0.12.0` changed only `ortho_config`,
 `ortho_config_macros` and `ortho_l10n`, each by version and checksum;
 `cargo tree -i ortho_config` reports 0.12.0 with `mdtablefix` as its only
@@ -232,6 +239,17 @@ on the repaired head.
 
 ## Decision log
 
+- 2026-12-04: Disposed of CodeRabbit's formal-review findings on head
+  `340e2b3`. The outward-symlink check cannot be atomic with the loader's read,
+  so the residual concurrent-writer window is documented in
+  `ConfigError::UnsafeSymlink`, the user's guide and the ADR rather than
+  overstated. The contents index warns that vendored relative links open the
+  local guide and points at the provenance mapping; the provenance note checks
+  both tag commits when diagnosing drift. The ignored-test constraint now
+  prohibits only new ignores, and the Green paragraph reconciles the earlier
+  nine-case count with the final in-process set. The merge-authority bullet
+  attributes readiness and squash-merge to the maintainer's assignment for this
+  session; absent that assignment they remain the maintainer's decision.
 - 2026-12-04: Scope-tolerance revision after the assessment rounds. The
   non-ExecPlan diff measures 2,479 net added lines across 22 files: 535 in code
   and tests, 3 in configuration and 1,941 in documentation. That exceeds the
