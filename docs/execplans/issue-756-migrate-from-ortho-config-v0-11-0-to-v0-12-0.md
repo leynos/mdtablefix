@@ -199,6 +199,20 @@ on the new head.
 
 ## Decision log
 
+- 2026-12-04: Disposed of CodeRabbit's pre-merge warnings on the repaired
+  candidate. Developer Documentation: the ADR's `## Decision` section is
+  restored byte-identical to `715ae51`, and the v0.12.0 loader order and
+  symlink confinement are recorded in a dated `## Revision history` section
+  instead. Testing (Property / Proof): the containment invariant now has fixed
+  cases for every branch — escape, same-directory link, link into a
+  subdirectory, symlinked configuration root, and non-regular entry (whose
+  message is now asserted) — and a generated test would exercise
+  `Path::starts_with` over canonical paths without a new oracle, so none was
+  added. The optional snapshot for the conflict diagnostic was not adopted
+  because this repository deliberately asserts stable fragments rather than
+  pinning third-party wording. The user-facing advisory is met with an
+  `[Unreleased]` changelog entry; the 0.7.0 migration guide remains scoped to
+  the tracing-event change it documents.
 - 2026-12-04: Restore an effective symlink boundary rather than only
   inspecting the target. The pre-scan canonicalizes each candidate, compares
   the target with the canonical candidate directory, and refuses a target that

@@ -161,10 +161,66 @@ fn a_candidate_that_is_not_a_regular_file_is_left_to_the_loader() {
     let error = resolve(&["mdtablefix"], &environment)
         .expect_err("the loader refuses a candidate it will not read");
 
+    let rendered = error.to_string();
     assert!(
         !matches!(&error, ConfigError::UnsupportedExtends { .. }),
         "the pre-scan must not read this candidate: {error:?}"
     );
+    assert!(
+        rendered.contains("not a regular file"),
+        "the loader names the reason: {rendered}"
+    );
+}
+
+/// A link into a subdirectory of the candidate's directory is still read.
+///
+/// The refusal is about leaving the candidate's directory, not about changing
+/// directories within it. A dotfile link into a checked-in subdirectory is
+/// therefore followed like a same-directory link, and a declaration there is
+/// refused as `UnsupportedExtends`.
+#[cfg(unix)]
+#[test]
+fn a_link_into_a_subdirectory_is_judged_by_its_target() {
+    let fixture = Fixture::new();
+    let directory = fixture.base("xdg").join("mdtablefix");
+    let shared = directory.join("shared");
+    std::fs::create_dir_all(&shared).expect("create the shared directory");
+    write(&shared.join("base.toml"), "extends = \"parent.toml\"\n");
+    let link = directory.join("config.toml");
+    std::os::unix::fs::symlink("shared/base.toml", &link).expect("create the symlink");
+    let environment = fixture.environment();
+
+    let error =
+        resolve(&["mdtablefix"], &environment).expect_err("a declaration in the target is refused");
+
+    assert!(
+        matches!(&error, ConfigError::UnsupportedExtends { .. }),
+        "the target inside the directory must be judged by its contents: {error:?}"
+    );
+}
+
+/// A symlinked configuration root is not mistaken for an escaping target.
+///
+/// The candidate's directory is canonicalized before containment is judged, so
+/// a configuration root that is itself a link to another directory is allowed;
+/// only the target's relationship to that directory matters.
+#[cfg(unix)]
+#[test]
+fn a_symlinked_configuration_root_is_not_an_escape() {
+    let fixture = Fixture::new();
+    let real = fixture.base("xdg");
+    write(
+        &real.join("mdtablefix").join("config.toml"),
+        "wrap = true\n",
+    );
+    let linked = fixture.root().join("linked-xdg");
+    std::os::unix::fs::symlink(&real, &linked).expect("create the directory symlink");
+    let mut environment = fixture.environment();
+    environment.insert("XDG_CONFIG_HOME", linked.clone());
+
+    let settings = resolve(&["mdtablefix"], &environment).expect("the directory link is allowed");
+
+    assert!(settings.opts.wrap, "the discovered file must load");
 }
 
 /// Installs a link that climbs out of the candidate's directory.

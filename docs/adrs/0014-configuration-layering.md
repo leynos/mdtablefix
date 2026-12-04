@@ -189,7 +189,7 @@ file — a credentials file is not valid TOML, which is precisely what makes it
 echo — and one line of that file would appear in a CI log. The read alone is
 bad; printing is what makes it a leak.
 
-No supported knob closes this from outside. Version 0.10.0 had no feature flag,
+No supported knob closes this from outside. Version 0.10.0 has no feature flag,
 no builder or policy option, and both the selected-file and automatic paths
 expand the chain unconditionally through `load_config_file_as_chain`, before a
 consumer can observe the files involved. `FileLayerOutcome` exposes the layers
@@ -198,23 +198,22 @@ only after they have been parsed, which is too late.
 `src/config_extends.rs` therefore checks first. It computes the files the
 policy is about to load — the selected path when `MDTABLEFIX_CONFIG_PATH` names
 one, otherwise the automatic candidates the policy will walk — and reads each
-the way the loader does, in the loader's order. From v0.12.0 that order begins
-with canonicalization: the candidate is resolved with
-`ortho_config::file::canonicalise`, the target's parent directory is opened as a
-`cap_std` capability, and only a regular file the capability accepts is read
-through that same handle. It refuses any whose parsed top-level table contains
-`extends`.
+the way the loader does, in the loader's order. It asks the candidate's parent
+directory, opened as a `cap_std` capability, for the entry's metadata, and only
+a regular file that the capability accepts is then canonicalized with
+`ortho_config::file::canonicalise` and read through that same handle. It
+refuses any whose parsed top-level table contains `extends`.
 
-The order is the whole of the agreement, and the boundary is part of it. The
-v0.12.0 loader follows a symlink wherever it points and quotes a line from a
-malformed target, so a committed dotfile link could disclose any readable file.
-The pre-scan therefore canonicalizes the candidate, compares the target with
-the canonical candidate directory, and refuses a target that leaves it with a
-path-only `UnsafeSymlink` error before the loader runs. A same-directory
-relative link, or a link into a subdirectory, is still read and judged by its
-contents; statting before reading keeps the pre-scan from blocking on a FIFO
-the loader rejects, and a non-regular entry is left to the loader, whose
-diagnostic is path-only and names no content.
+The order is the whole of the agreement, and getting it wrong is not cosmetic.
+The loader stats before it canonicalizes, so a symlink whose target leaves the
+candidate's directory, or an entry that is not a regular file, is refused there
+without a byte being read. A pre-scan that canonicalized first would follow
+such a link and read a file the loader never would — and one that opened the
+candidate rather than statting it would block forever on a FIFO. Repeating the
+loader's sequence keeps the two from disagreeing about which files are in play:
+a same-directory relative symlink is judged by its target's contents on both
+sides, while an escaping one or a non-regular entry is left to the loader,
+whose diagnostic is path-only and names no content.
 
 Reading is safe because the check reads only the declaring file, never a
 parent; a file the loader will not read, or cannot resolve, read or parse, is
@@ -479,6 +478,24 @@ entry point is added, because the binary is not named that and nobody invokes
 it through Cargo. No `--config-path` option is added either: explicit selection
 is `MDTABLEFIX_CONFIG_PATH` alone, which keeps `--help` free of any
 configuration flag.
+
+## Revision history: 2026-12-04 (v0.12.0 loader order)
+
+The `ortho_config` v0.12.0 migration (issue #756) changed the loader in two
+ways this record must account for without rewriting the decision above. The
+loader now canonicalizes a candidate before it checks or reads it, and it
+follows a symlink wherever the target points, quoting a line from a malformed
+target into its diagnostic. The second change reopens the disclosure class the
+`extends` refusal exists to close, because a committed `.mdtablefix.toml`
+symlink could name any readable file.
+
+The pre-scan therefore performs the canonicalization itself and refuses a
+target that leaves the candidate's canonical directory with a path-only
+`ConfigError::UnsafeSymlink`, before the loader runs. A same-directory relative
+link, or a link into a subdirectory, is still read and judged by its contents.
+This is a deliberate narrowing of the newer loader, restoring the confinement
+the v0.10.0-era loader applied. It changes the order described in "Refuse the
+inherited `extends` key" above rather than the decision there, which stands.
 
 ## Consequences
 
