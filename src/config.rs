@@ -47,7 +47,7 @@ pub(crate) use self::schema::ConfigFile;
 use self::schema::{APP_NAME, CONFIGURED_ARGUMENTS, ENV_PREFIX, ENV_SEPARATOR, SELECTOR_VARIABLE};
 use crate::{
     command::{Cli, FormatOpts, is_typed},
-    select::extensions::{ExtensionFilter, parse_extension},
+    select::extensions::ExtensionFilter,
 };
 
 /// The settings the driver consumes, after every layer is merged.
@@ -116,7 +116,7 @@ impl Settings {
 
         Ok(Self {
             opts: formatting_options(&config, cli),
-            md_exts: extension_filter(&config, cli)?,
+            md_exts: extension::filter(&config, cli)?,
             // A typed path always means a file run: a positional argument is the
             // user's own statement of what to act on, so it outranks a
             // configured `git` rather than being silently overridden by it.
@@ -346,45 +346,19 @@ fn formatting_options(config: &ConfigFile, cli: &Cli) -> FormatOpts {
     }
 }
 
-/// The extension filter configuration supplied, or the command line's.
-///
-/// Configuration values did not pass through clap's `value_parser`, so they are
-/// parsed here with the same function. A rejected value names the key rather
-/// than silently narrowing the selection.
-///
-/// An empty list is rejected for the reason [`parse_extension`] refuses an
-/// empty value: a filter that matches nothing selects nothing, and a `--git`
-/// run would then report an empty selection the user could not explain from the
-/// file they wrote. The command line cannot reach the state — `--md-exts`
-/// requires at least one value — so this is the one path where the guard is
-/// needed.
-fn extension_filter(config: &ConfigFile, cli: &Cli) -> Result<ExtensionFilter, ConfigError> {
-    let Some(values) = config.md_exts.as_deref() else {
-        return Ok(cli.extensions());
-    };
-    if values.is_empty() {
-        return Err(ConfigError::InvalidValue {
-            key: String::from("md_exts"),
-            message: String::from("the extension list must name at least one extension"),
-        });
-    }
-
-    values
-        .iter()
-        .map(|value| {
-            parse_extension(value).map_err(|error| ConfigError::InvalidValue {
-                key: String::from("md_exts"),
-                message: error.to_string(),
-            })
-        })
-        .collect()
-}
-
+#[cfg(test)]
+#[path = "config_env_tests.rs"]
+mod env_tests;
 #[cfg(test)]
 #[path = "config_error_tests.rs"]
 mod error_tests;
 #[path = "config_extends.rs"]
 mod extends;
+#[cfg(test)]
+#[path = "config_extends_tests.rs"]
+mod extends_tests;
+#[path = "config_extension.rs"]
+mod extension;
 #[cfg(test)]
 #[path = "config_missing_file_tests.rs"]
 mod missing_file_tests;

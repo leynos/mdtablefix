@@ -1,6 +1,6 @@
 //! Refusing the inherited `extends` key before any file is loaded.
 //!
-//! `ortho_config` 0.10.0 expands an `extends` chain itself: a file that names a
+//! `ortho_config` expands an `extends` chain itself: a file that names a
 //! parent causes the parent to be read and parsed first. Neither the crate's
 //! features nor its builder offers a way to turn that off, and the selector
 //! machinery that could load files by hand is private. A configuration file in a
@@ -29,15 +29,16 @@
 //! discovery and the same environment source to both, so the two cannot disagree
 //! about *where* to look.
 //!
-//! It also reads each file the way the loader does, in the loader's order: ask
-//! the parent-directory capability for the candidate's metadata without
-//! resolving the link, then canonicalize, then read through that capability.
-//! The order is load-bearing. Canonicalizing first would read a symlink's
-//! target even when the target escapes the candidate's own directory, which the
-//! loader refuses unread; and opening the candidate before statting it would
-//! block forever on a FIFO the loader rejects. Either way the pre-scan would be
-//! looking at bytes the loader never would, so it repeats the sequence rather
-//! than approximating it.
+//! It also reads each file the way the loader does, in the loader's order:
+//! canonicalize the candidate, ask the canonical target's parent-directory
+//! capability for its metadata, then read a regular file through that
+//! capability. The order is load-bearing. The loader canonicalizes first, so a
+//! symlink is resolved before either side inspects it; a pre-scan that statted
+//! the unresolved name would skip a target the loader is about to read, and a
+//! declaration there could reach the loader unseen. Conversely, opening a
+//! candidate before statting it would block forever on a FIFO the loader
+//! rejects. Either way the pre-scan would be looking at bytes the loader never
+//! would, so it repeats the sequence rather than approximating it.
 
 use std::{
     ffi::OsString,
@@ -57,10 +58,10 @@ const EXTENDS_KEY: &str = "extends";
 ///
 /// The check runs before resolution, so a refused file stops the run rather
 /// than being loaded and reported afterwards. A file the loader will not read —
-/// absent, outside the directory the candidate names, not a regular file — and
-/// one that is not valid TOML are all left alone: the loader meets them next
-/// and reports them with the diagnostic this tool already documents, so the
-/// pre-scan changes nothing about how those failures look.
+/// absent or not a regular file — and one that is not valid TOML are all left
+/// alone: the loader meets them next and reports them with the diagnostic this
+/// tool already documents, so the pre-scan changes nothing about how those
+/// failures look.
 pub(super) fn refuse(
     discovery: &ConfigDiscovery,
     lookup: &dyn EnvSource,
@@ -98,29 +99,28 @@ fn selected_path(lookup: &dyn EnvSource) -> Option<PathBuf> {
 
 /// Whether `path` is valid TOML declaring a top-level `extends` key.
 ///
-/// The loader does two things before it parses anything, and this repeats both
-/// in its order. It first asks its parent-directory capability for the
-/// candidate's metadata *without* resolving the link, and only then
-/// canonicalizes and reads what that resolves to. A candidate the loader would
-/// refuse — one outside the directory it names, or one that is not a regular
-/// file — is therefore left alone here as well, and the loader reports it in
-/// the words this tool already documents.
+/// The loader canonicalizes a candidate before it checks or reads it, and this
+/// repeats that order: the resolved target is statted through its own parent
+/// capability, and only a regular file is read. A candidate the loader would
+/// refuse — one that does not resolve, or one that is not a regular file — is
+/// therefore left alone here as well, and the loader reports it in the words
+/// this tool already documents.
 ///
-/// Getting that order wrong is not cosmetic. Canonicalizing first would read a
-/// symlink's target even when the target lies outside the candidate's
-/// directory, which the loader never does; and opening a candidate rather than
-/// statting it would block forever on a FIFO that the loader rejects unread.
+/// Matching the order is not cosmetic. The loader follows a symlink whose
+/// target lies outside the candidate's directory, so skipping that target here
+/// would let the loader expand a chain this module never saw. Statting before
+/// reading still keeps the pre-scan from blocking on a FIFO the loader rejects.
 ///
 /// A type other than string still counts: `extends = 5` is refused here rather
 /// than left for the loader to reject, because the key is the thing this module
 /// exists to keep out of the loader's reach.
 fn declares_extends(path: &Path) -> bool {
-    if !is_loadable_candidate(path) {
-        return false;
-    }
     let Ok(resolved) = canonicalise(path) else {
         return false;
     };
+    if !is_regular_file(&resolved) {
+        return false;
+    }
     let Ok(text) = read_file(&resolved) else {
         return false;
     };
@@ -131,14 +131,13 @@ fn declares_extends(path: &Path) -> bool {
     document.get(EXTENDS_KEY).is_some()
 }
 
-/// Whether the loader would go on to read `path` at all.
+/// Whether `path` names a regular file the loader would go on to read.
 ///
-/// This mirrors `file_exists_and_is_regular` exactly: the same
-/// `open_parent_dir_and_name`, the same metadata query on the unresolved name.
-/// The capability is what enforces the boundary — a symlink is followed only
-/// when its target stays inside the directory — so the pre-scan follows one in
-/// precisely the cases the loader will.
-fn is_loadable_candidate(path: &Path) -> bool {
+/// `path` is a canonical target, so its final component is not a symlink. The
+/// parent is still opened as a capability and the entry statted relative to it,
+/// which is the check the loader applies before it reads. A directory, FIFO,
+/// socket, or device is refused without being opened.
+fn is_regular_file(path: &Path) -> bool {
     let Some((directory, file_name)) = parent_capability(path) else {
         return false;
     };
@@ -149,10 +148,9 @@ fn is_loadable_candidate(path: &Path) -> bool {
 /// Opens `path`'s parent as a capability, with the bare name inside it.
 ///
 /// The parent is opened as a capability rather than the file being opened by
-/// absolute path, so the read is confined to the directory the path names even
-/// when a component of that path is a symlink to somewhere else. Returning the
-/// pair lets the metadata query and the read share one resolution step, so
-/// they cannot disagree about which entry is meant.
+/// absolute path, so the read is confined to the directory the path names.
+/// Returning the pair lets the metadata query and the read share one resolution
+/// step, so they cannot disagree about which entry is meant.
 fn parent_capability(path: &Path) -> Option<(Dir, OsString)> {
     let parent = path
         .parent()

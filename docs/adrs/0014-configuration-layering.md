@@ -6,7 +6,7 @@ Accepted.
 
 ## Date
 
-2026-10-27.
+2026-10-27, revised 2026-12-04.
 
 ## Context
 
@@ -56,6 +56,14 @@ four-digit prefix. `docs/documentation-style-guide.md` instead prescribes
 `docs/adrs/` deviates from that template in the same way, so following the
 local form is the consistent choice; changing the convention is a
 repository-wide decision and is not made here.
+
+Revision note (2026-12-04): the dependency moved to `ortho_config` v0.12.0
+under issue #756. The policy recorded here is unchanged, but two implementation
+details moved with the framework. The file loader now canonicalizes a candidate
+before it checks or reads it, so the `extends` pre-scan below does the same; and
+`CsvEnv` now rejects a key set as both a scalar and an object instead of
+letting enumeration order choose. The vendored guides and their provenance note
+record the current release.
 
 ## Decision
 
@@ -179,7 +187,7 @@ file — a credentials file is not valid TOML, which is precisely what makes it
 echo — and one line of that file would appear in a CI log. The read alone is
 bad; printing is what makes it a leak.
 
-No supported knob closes this from outside. Version 0.10.0 has no feature flag,
+No supported knob closes this from outside. Version 0.10.0 had no feature flag,
 no builder or policy option, and both the selected-file and automatic paths
 expand the chain unconditionally through `load_config_file_as_chain`, before a
 consumer can observe the files involved. `FileLayerOutcome` exposes the layers
@@ -188,22 +196,22 @@ only after they have been parsed, which is too late.
 `src/config_extends.rs` therefore checks first. It computes the files the
 policy is about to load — the selected path when `MDTABLEFIX_CONFIG_PATH` names
 one, otherwise the automatic candidates the policy will walk — and reads each
-the way the loader does, in the loader's order. It asks the candidate's parent
-directory, opened as a `cap_std` capability, for the entry's metadata, and only
-a regular file that the capability accepts is then canonicalized with
-`ortho_config::file::canonicalise` and read through that same handle. It
-refuses any whose parsed top-level table contains `extends`.
+the way the loader does, in the loader's order. From v0.12.0 that order begins
+with canonicalization: the candidate is resolved with
+`ortho_config::file::canonicalise`, the target's parent directory is opened as a
+`cap_std` capability, and only a regular file the capability accepts is read
+through that same handle. It refuses any whose parsed top-level table contains
+`extends`.
 
 The order is the whole of the agreement, and getting it wrong is not cosmetic.
-The loader stats before it canonicalizes, so a symlink whose target leaves the
-candidate's directory, or an entry that is not a regular file, is refused there
-without a byte being read. A pre-scan that canonicalized first would follow
-such a link and read a file the loader never would — and one that opened the
-candidate rather than statting it would block forever on a FIFO. Repeating the
-loader's sequence keeps the two from disagreeing about which files are in play:
-a same-directory relative symlink is judged by its target's contents on both
-sides, while an escaping one or a non-regular entry is left to the loader,
-whose diagnostic is path-only and names no content.
+The v0.12.0 loader follows a symlink whose target leaves the candidate's
+directory, so a pre-scan that statted the unresolved name would skip exactly
+the file the loader is about to read, and a chain this module never saw would
+be expanded. Canonicalizing first makes both walks inspect the same bytes;
+statting before reading still keeps the two from blocking on a FIFO the loader
+rejects. A same-directory relative symlink and an outward link are both judged
+by their target's contents on both sides, while a non-regular entry is left to
+the loader, whose diagnostic is path-only and names no content.
 
 Reading is safe because the check reads only the declaring file, never a
 parent; a file the loader will not read, or cannot resolve, read or parse, is
@@ -507,17 +515,23 @@ configuration flag.
 
 ## References
 
-- [`ortho_config` v0.10.0 user's guide](../ortho-config-users-guide.md), the
+- [`ortho_config` v0.12.0 user's guide](../ortho-config-users-guide.md), the
   vendored reference for discovery, the environment provider, and merging.
-- [Provenance of the vendored guides](../ortho-config-v0-10-0-provenance.md),
-  the tag, commit, and checksums the guides were imported from.
+- [Provenance of the vendored guides](../ortho-config-provenance.md), the tags,
+  commits, and checksums the guides were imported from.
+- [Migrating `ortho_config` to v0.12.0](../ortho-config-v0-12-0-migration-guide.md),
+  the v0.11.0-to-v0.12.0 delta.
 - [Migrating `ortho_config` to v0.10.0](../ortho-config-v0-10-0-migration-guide.md),
-  the v0.9.0-to-v0.10.0 delta.
+  the retained v0.9.0-to-v0.10.0 delta from the original adoption.
 - [Environment seam taxonomy](0012-environment-seam-taxonomy.md), the policy
   that requires the environment source to be injected.
 - [Git file selection](0010-git-file-selection.md), the selection whose
   extension list and switches the schema configures.
 - [Issue #666](https://github.com/leynos/mdtablefix/issues/666), which requested
   this adoption and the behaviour-preservation constraint.
+- [Issue #756](https://github.com/leynos/mdtablefix/issues/756), which moved the
+  dependency to v0.12.0.
 - [`ortho_config` issue #627](https://github.com/leynos/ortho-config/issues/627),
-  why the dependency carries default features.
+  the feature report that explained why the dependency carried default features
+  at adoption; the current reason is that the binary needs both the TOML and
+  `serde_json` providers.

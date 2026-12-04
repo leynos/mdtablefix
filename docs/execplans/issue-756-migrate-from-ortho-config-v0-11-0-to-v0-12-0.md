@@ -101,20 +101,61 @@ Hard invariants that must not be violated.
 
 ## Progress
 
-- [ ] EP-M1: Import the v0.12.0 release documentation and record provenance.
-- [ ] EP-M2: Align the manifest and lockfile at 0.12.0 and compile the locked
-  graph.
-- [ ] EP-M3: Add the migration regression tests and record applicability for
-  every migration-guide row.
-- [ ] EP-M4: Update maintained documentation (ADR 0014 note, developers' guide,
-  contents index).
-- [ ] EP-M5: Run every gate, compare the test inventory with the baseline, and
-  commit.
-- [ ] EP-M6: Push, open the draft pull request, clear CodeRabbit, and babysit to
+- [x] Baseline: compiler, gates and test inventory on `715ae51`; 3,158 tests
+  passed, 45 doctests passed with 21 intentional ignores.
+- [x] EP-M1: imported the v0.12.0 guides and provenance; commit `7bf1aee`;
+  docs gates pass (`/tmp/docs756-*.out`).
+- [x] EP-M2: regression tests authored; red state observed on v0.11.0 for the
+  environment conflict and the outward-symlink cases (`/tmp/red-*-756.out`).
+- [x] EP-M3: `Cargo.toml` and the three locked packages moved to 0.12.0; the
+  pre-scan canonicalizes first; the in-process migration cases (10) and the
+  process-level failure binary (15) pass (`/tmp/green-*-756.out`).
+- [x] EP-M4: ADR 0014, the user's guide and the developers' guide updated.
+- [x] EP-M5: all five gates pass (`/tmp/final756-*.out`): check-fmt 8 s,
+  lint 6 min 50 s, test 30 min 55 s, markdownlint 4 s, nixie 2 s. The libtest
+  inventory is 3,165 passed, 0 failed, 0 ignored (+7 exactly: five new
+  environment cases and two process-boundary cases; the `extends` move keeps
+  its five instances). Doctests are unchanged at 45 passed and 21 ignored.
+- [ ] EP-M6: push, open the draft pull request, clear CodeRabbit, merge at
   equilibrium.
+
+The red run has four discriminating failures. In process,
+`a_scalar_and_object_environment_conflict_is_reported` resolved the pair
+silently (`wrap: true`) instead of reporting a conflict;
+`an_escaping_symlink_target_declaring_extends_is_refused` failed with the old
+loader's `PermissionDenied` ("a path led outside of the filesystem"). At the
+process boundary, `a_scalar_and_object_environment_conflict_exits_two` exited 2
+with `invalid type: map, expected a boolean` instead of the dotted-key
+diagnostic, and
+`candidate_refusals::an_escaping_project_symlink_is_judged_by_its_target`
+reported the old loader refusal instead of the tool's `extends` refusal. The
+other new cases passed on v0.11.0 as regression guards.
+
+Green: the same nine in-process cases and the fifteen-case failure binary pass
+on the migrated tree. The targeted
+`cargo update -p ortho_config --precise 0.12.0` changed only `ortho_config`,
+`ortho_config_macros` and `ortho_l10n`, each by version and checksum;
+`cargo tree -i ortho_config` reports 0.12.0 with `mdtablefix` as its only
+dependent.
 
 ## Surprises & discoveries
 
+- 2026-12-04: The local Windows cross-check is limited to production code.
+  `cargo check --target x86_64-pc-windows-msvc --all-targets --all-features`
+  fails in `alloca v0.4.0`, whose build script reports "GNU compiler is not
+  supported for this target". `alloca` enters through `criterion`, a
+  dev-dependency of the `wrap_observer` bench, and Cargo builds package
+  dev-dependencies for *any* test target, so `--tests` and explicit `--test`
+  selections include it too. The local proxy is therefore
+  `--lib --bin mdtablefix`, which compiles every production source for the
+  Windows target; the unit and integration test binaries are covered by the
+  native Windows CI job. The baseline tree would fail the wider check
+  identically, so this is an environment limitation rather than a defect.
+- 2026-12-04: `cargo check --no-default-features` succeeds but emits four
+  `unused_crate_dependencies` warnings (`anyhow`, `clap`, `rayon`, `thiserror`)
+  because those crates are reached only by the feature-gated binary modules.
+  The repository has no gate for that combination, the warnings are not errors,
+  and the library-only build proves the feature boundary still holds.
 - 2026-12-04: v0.12.0's file loader changed its candidate order: it now
   canonicalises a candidate before it stats or reads it, so an outward symlink
   is followed and its target is read. The `extends` pre-scan in
@@ -127,6 +168,13 @@ Hard invariants that must not be violated.
 
 ## Decision log
 
+- 2026-12-04: Split the configured-extension validator out of `src/config.rs`
+  into `src/config_extension.rs`. Whitaker's `module_max_lines` rejected
+  `src/config.rs` at 404 lines after the two new test-module declarations; the
+  validator is a coherent responsibility, and the split leaves the production
+  module at 372 lines without dropping documentation. The developers' guide's
+  file count and list are updated, and the new file names no framework, so the
+  dependency contract's allow-list is unchanged.
 - 2026-12-04: Treat the maintainer's issue text as the approved specification.
   Rationale: the instruction names the deliverable, the acceptance criteria and
   the review loop; no further design choice remains that would need a gate.
@@ -348,6 +396,11 @@ Compare the migrated test inventory with the baseline and explain every skip.
 Commit in coherent units.
 
 Acceptance: every gate passes; the inventory delta equals the new tests.
+
+The final gate run recorded `check-fmt` 8 s, `lint` 6 min 50 s (Clippy and
+Whitaker clean), `test` 30 min 55 s, `markdownlint` 4 s and `nixie` 2 s. The
+libtest total moved from 3,158 to 3,165, and the doctest totals were unchanged,
+so every added test is accounted for and nothing else moved.
 
 ### EP-M6: Delivery
 

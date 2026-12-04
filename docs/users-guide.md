@@ -279,7 +279,7 @@ A committed `.mdtablefix.toml` that switched it on would let an
 tree the user had merely checked out. The flag itself is unchanged, so the
 escape hatch is still there for a user who types it.
 
-Seven failures are worth recognizing, all of which exit `2` with the diagnostic
+Eight failures are worth recognizing, all of which exit `2` with the diagnostic
 on standard error and nothing on standard output:
 
 - `MDTABLEFIX_CONFIG_PATH` names a file that does not exist. A named file is
@@ -304,6 +304,12 @@ on standard error and nothing on standard output:
   is checked and its provenance is gone. To locate it, search the merged
   configuration files and the `MDTABLEFIX_*` variables that were set for the
   offending value — the quoted `yes`, in this example.
+- Two environment variables set the same key as both a plain value and a nested
+  object — `MDTABLEFIX_WRAP` and `MDTABLEFIX_WRAP__INNER`, for example. The
+  provider cannot merge the two shapes, so it reports the overlapping key and
+  both types: ``environment key `wrap` conflicts: found object and string``.
+  The schema has no nested keys, so removing the unintended variable restores
+  the run.
 - A configured `md_exts` holds an extension this tool rejects. These values did
   not pass through the command line's parser, so the diagnostic names the key:
   `invalid configuration value for md_exts: ...`.
@@ -326,11 +332,14 @@ on standard error and nothing on standard output:
   entirely.
 
   Only files this tool would actually load are examined. A candidate that is
-  not a regular file, or a symbolic link whose target leaves the directory the
-  candidate names, is reported by the configuration loader itself — naming the
-  path and the reason, and quoting no content — rather than being treated as a
-  declaration. A relative link to a file in the same directory is followed, so
-  a dotfile repository can link `config.toml` to a checked-in file.
+  not a regular file is reported by the configuration loader itself — naming
+  the path and the reason, and quoting no content — rather than being treated
+  as a declaration. A symbolic link is resolved before it is judged: the loader
+  reads the target, so a relative link to a file in the same directory and a
+  link whose target lies elsewhere are both examined, and a declaration in the
+  target is refused like any other. A dotfile repository can therefore link
+  `config.toml` to a checked-in file, and a link that leaves the tree cannot
+  hide an inheritance chain.
 
 An unknown key is ignored, so a file written for a newer version still loads. A
 missing file at an automatic location is not an error; it simply contributes

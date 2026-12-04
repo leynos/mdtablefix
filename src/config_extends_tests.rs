@@ -1,0 +1,182 @@
+//! Tests for the `extends` refusal and its agreement with the file loader.
+//!
+//! The pre-scan in [`super::extends`] reads the files the policy is about to
+//! load, so these cases are about the two walks seeing the same bytes rather
+//! than about the general failure vocabulary. A file is refused because its
+//! parsed table declares `extends`; a candidate the loader will not read is
+//! left to the loader's own diagnostic.
+//!
+//! Every case drives the shared in-process fixture, so nothing here reads or
+//! mutates the process environment.
+
+#[cfg(unix)]
+use std::path::Path;
+
+use super::{
+    ConfigError,
+    test_support::{Fixture, Scope, resolve, write},
+};
+
+/// An `extends` key is refused before the parent is opened.
+///
+/// The parent is written beside the declaring file and is valid TOML, so the
+/// refusal cannot be explained by a path that resolves to nothing or by a
+/// parent the loader could not parse: the only reason this run fails is that
+/// the key itself is refused. The diagnostic names the declaring file and
+/// never the parent, so nothing derived from the parent's bytes can reach it.
+///
+/// The `..` form of the disclosure is covered at the process level, where the
+/// parent really does live outside the working directory.
+#[test]
+fn an_extends_key_is_refused_before_the_parent_is_read() {
+    let fixture = Fixture::new();
+    let parent = fixture.root().join("parent-that-must-not-be-read.toml");
+    write(&parent, "wrap = true\n");
+    let environment = fixture.selecting("extends = \"parent-that-must-not-be-read.toml\"\n");
+
+    let error = resolve(&["mdtablefix"], &environment).expect_err("inheritances are refused");
+
+    let rendered = error.to_string();
+    assert!(
+        matches!(&error, ConfigError::UnsupportedExtends { .. }),
+        "{error:?}"
+    );
+    assert!(rendered.contains("does not support"), "{rendered}");
+    assert!(
+        !rendered.contains("parent-that-must-not-be-read"),
+        "the diagnostic must not name the parent: {rendered}"
+    );
+}
+
+/// The refusal applies to a discovered file, not only a selected one.
+#[test]
+fn an_extends_key_in_a_discovered_file_is_refused() {
+    let fixture = Fixture::new();
+    fixture.place(Scope::User, "extends = \"base.toml\"\n");
+
+    let error = resolve(&["mdtablefix"], &fixture.environment())
+        .expect_err("a discovered inheritance is refused");
+
+    assert!(
+        matches!(&error, ConfigError::UnsupportedExtends { .. }),
+        "{error:?}"
+    );
+}
+
+/// A candidate reached through a symlink is judged by its target's contents.
+///
+/// The pre-scan and the loader must agree about which file a path names. A
+/// relative symlink inside the candidate's directory stays inside the
+/// capability both open, so both follow it; a read that stopped at the link
+/// itself would see no `extends` and let the loader expand the chain.
+///
+/// The target is deliberately valid TOML that declares `extends`, so the file
+/// is loadable by the loader and refused only by this module. A malformed file
+/// would prove nothing, because the loader would reject it too.
+#[cfg(unix)]
+#[test]
+fn a_candidate_reached_through_a_symlink_is_judged_by_its_target() {
+    let fixture = Fixture::new();
+    let link = fixture.base("xdg").join("mdtablefix").join("config.toml");
+    let directory = link.parent().expect("the link has a parent").to_path_buf();
+    std::fs::create_dir_all(&directory).expect("create the configuration directory");
+    write(
+        &directory.join("dotfiles.toml"),
+        "extends = \"somewhere.toml\"\n",
+    );
+    // A relative target, because the capability both sides open follows one
+    // inside its own directory and refuses an absolute path even when that
+    // path names the same directory.
+    std::os::unix::fs::symlink("dotfiles.toml", &link).expect("create the symlink");
+    let environment = fixture.environment();
+
+    let error = resolve(&["mdtablefix"], &environment)
+        .expect_err("a symlinked declaration is refused like any other");
+
+    assert!(
+        matches!(&error, ConfigError::UnsupportedExtends { .. }),
+        "the pre-scan must judge the target, not the link: {error:?}"
+    );
+}
+
+/// An outward symlink is judged by the target the loader will read.
+///
+/// The file loader canonicalises a candidate before it checks or reads it, so
+/// an absolute symlink is followed even when its target leaves the candidate's
+/// directory. The pre-scan repeats that order, so the target's `extends` is
+/// seen and refused.
+///
+/// The parent the target names is malformed and holds a marker. A pre-scan
+/// that skipped this candidate would let the loader read the parent, whose
+/// parse diagnostic quotes the offending line; the marker's absence is
+/// therefore the contract rather than an incidental detail.
+#[cfg(unix)]
+#[test]
+fn an_escaping_symlink_target_declaring_extends_is_refused() {
+    let fixture = Fixture::new();
+    let outside = fixture.base("outside");
+    let target = outside.join("target.toml");
+    write(&target, "extends = \"parent.toml\"\n");
+    write(&outside.join("parent.toml"), "api_key = hunter2\n");
+    let candidate = fixture.base("xdg").join("mdtablefix").join("config.toml");
+    std::fs::create_dir_all(candidate.parent().expect("the candidate has a parent"))
+        .expect("create the configuration directory");
+    escaping_symlink(&candidate, &target);
+    let environment = fixture.environment();
+
+    let error = resolve(&["mdtablefix"], &environment)
+        .expect_err("the declaration is refused like any other");
+
+    assert!(
+        matches!(&error, ConfigError::UnsupportedExtends { .. }),
+        "the pre-scan must judge the loader's target: {error:?}"
+    );
+    assert!(
+        !error.to_string().contains("hunter2"),
+        "the parent's content must never reach the diagnostic: {error}"
+    );
+}
+
+/// A candidate that is not a regular file is left to the loader.
+///
+/// The loader stats a candidate before it opens it, so a FIFO is refused
+/// without its bytes being read. The pre-scan repeats that sequence and skips
+/// the entry, so the diagnostic is the loader's own file error and not this
+/// module's refusal. A pre-scan that opened the candidate rather than statting
+/// it would block forever, which is why this is worth pinning rather than
+/// leaving to inspection.
+#[cfg(unix)]
+#[test]
+fn a_candidate_that_is_not_a_regular_file_is_left_to_the_loader() {
+    let fixture = Fixture::new();
+    let candidate = fixture.base("xdg").join("mdtablefix").join("config.toml");
+    std::fs::create_dir_all(candidate.parent().expect("the candidate has a parent"))
+        .expect("create the configuration directory");
+    fifo(&candidate);
+    let environment = fixture.environment();
+
+    let error = resolve(&["mdtablefix"], &environment)
+        .expect_err("the loader refuses a candidate it will not read");
+
+    assert!(
+        !matches!(&error, ConfigError::UnsupportedExtends { .. }),
+        "the pre-scan must not read this candidate: {error:?}"
+    );
+}
+
+/// Installs a link that climbs out of the candidate's directory.
+#[cfg(unix)]
+fn escaping_symlink(candidate: &Path, target: &Path) {
+    std::os::unix::fs::symlink(target, candidate).expect("create the symlink");
+}
+
+/// Installs a FIFO, which is not a regular file.
+#[cfg(unix)]
+fn fifo(candidate: &Path) {
+    let status = std::process::Command::new("mkfifo")
+        .arg(candidate)
+        .status()
+        .expect("run mkfifo");
+
+    assert!(status.success(), "mkfifo failed: {status}");
+}

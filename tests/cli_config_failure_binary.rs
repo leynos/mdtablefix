@@ -51,6 +51,52 @@ fn a_malformed_selected_file_exits_two_with_no_standard_output() {
     );
 }
 
+/// A scalar/object environment conflict is reported on standard error.
+///
+/// The provider previously resolved the pair by enumeration order, so the run
+/// could succeed or fail depending on which variable it saw last. It now
+/// rejects the overlap, naming the dotted key, and this boundary assertion
+/// pins the exit status and stream split as well as the diagnostic.
+#[test]
+fn a_scalar_and_object_environment_conflict_exits_two() {
+    let fixture = Fixture::new();
+
+    let run = Fixture::finish(
+        fixture
+            .command()
+            .env("MDTABLEFIX_WRAP", "true")
+            .env("MDTABLEFIX_WRAP__INNER", "true")
+            .args(["--check", "drift.md"])
+            .write_stdin(""),
+    );
+
+    assert_failure(&run, 2, &["environment key `wrap` conflicts"]);
+}
+
+/// A broken selected file is fatal beside a valid discovered file.
+///
+/// The discovered file formats a witness without the selector, so a resolver
+/// that treated the selector as optional would fall back to it and succeed.
+/// The run must instead report the selected file's parse failure.
+#[test]
+fn a_broken_selector_is_fatal_beside_a_valid_discovered_file() {
+    let fixture = Fixture::new();
+    fixture.write("xdg/mdtablefix/config.toml", "ellipsis = true\n");
+    fixture.write("clean.md", "a...b\n");
+
+    let without_selector = fixture.run(&["clean.md"], "");
+    assert_clean_success(&without_selector, "a…b\n");
+
+    let selected = fixture.write("broken.toml", "wrap = \n");
+    let run = fixture.run_selected(&selected, &["clean.md"], "");
+
+    assert_failure(
+        &run,
+        2,
+        &["cannot resolve configuration", "TOML parse error"],
+    );
+}
+
 /// An `extends` parent outside the working directory is refused unread.
 ///
 /// The parent is deliberately *not* valid TOML: were it read, the loader would
