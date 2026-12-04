@@ -187,8 +187,8 @@ shared blocking finding: v0.12.0's loader follows an outward symlink, so a
 malformed target's line could reach the diagnostic even though no `extends`
 parent was opened. The pre-scan now refuses an outward target before the loader
 reads it. The selector non-vacuity, retained-guide mapping and tolerance
-findings are repaired at the same time, and the final gate and reassessment run
-on the new head.
+findings are repaired at the same time, and the next gate and reassessment run
+on the repaired head.
 
 ## Surprises & discoveries
 
@@ -543,10 +543,12 @@ Commit in coherent units.
 
 Acceptance: every gate passes; the inventory delta equals the new tests.
 
-The final gate run recorded `check-fmt` 8 s, `lint` 6 min 50 s (Clippy and
-Whitaker clean), `test` 30 min 55 s, `markdownlint` 4 s and `nixie` 2 s. The
-libtest total moved from 3,158 to 3,165, and the doctest totals were unchanged,
-so every added test is accounted for and nothing else moved.
+An earlier gate run recorded `check-fmt` 8 s, `lint` 6 min 50 s (Clippy and
+Whitaker clean), `test` 30 min 55 s, `markdownlint` 4 s and `nixie` 2 s, with
+the libtest total moving from 3,158 to 3,165. That was superseded by the
+definitive six-gate run on `7ea0cbe`, which recorded 3,169 libtest tests after
+the assessment-requested cases were added; the doctest totals were unchanged in
+both runs.
 
 ### EP-M6: Delivery
 
