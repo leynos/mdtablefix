@@ -216,6 +216,13 @@ on the new head.
 
 ## Decision log
 
+- 2026-12-04: Split the generated containment cases into
+  `src/config_contains_tests.rs`. Whitaker's `module_max_lines` rejected
+  `src/config_extends_tests.rs` at 402 lines once the end-to-end property test
+  was added; the named refusal cases and the generated layouts are separate
+  concerns, and the split leaves both files well inside the limit.
+  `src/config.rs` stays at 392 lines, the new module joins the Whitaker
+  filesystem exclusions, and the developers' guide records the tenth file.
 - 2026-12-04: Disposed of CodeRabbit's pre-merge warnings on the repaired
   candidate. Developer Documentation: the ADR's `## Decision` section is
   restored byte-identical to `715ae51`, the v0.12.0 loader order and symlink

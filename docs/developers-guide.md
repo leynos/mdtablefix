@@ -2173,7 +2173,8 @@ resolution table in `src/config_tests.rs`, the failure cases in
 `src/config_error_tests.rs`, the missing-selector case in
 `src/config_missing_file_tests.rs`, the environment and selector cases in
 `src/config_env_tests.rs`, the `extends` agreement cases in
-`src/config_extends_tests.rs`, and the refusal itself in
+`src/config_extends_tests.rs`, the generated symlink-layout cases in
+`src/config_contains_tests.rs`, and the refusal itself in
 `src/config_extends.rs`.
 
 The `extends` pre-scan and the loader have to agree about which file is in play.

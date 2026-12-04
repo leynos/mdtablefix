@@ -363,6 +363,9 @@ fn formatting_options(config: &ConfigFile, cli: &Cli) -> FormatOpts {
     }
 }
 
+#[cfg(all(test, unix))]
+#[path = "config_contains_tests.rs"]
+mod contains_tests;
 #[cfg(test)]
 #[path = "config_env_tests.rs"]
 mod env_tests;
