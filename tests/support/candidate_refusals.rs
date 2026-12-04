@@ -6,13 +6,13 @@
 //! pieces of code, and these are its process-level cases: the ones that need a
 //! working directory, or a process that must terminate, to be visible at all.
 //!
-//! The two walks must use the loader's own order. It canonicalizes a candidate
-//! before it checks or reads it, so an outward symlink's target is the file in
-//! play; the pre-scan must inspect that target rather than skipping the link.
-//! A candidate that is not a regular file is still refused without being
-//! opened, which is what keeps a FIFO from blocking the run. A repository can
-//! commit either shape, which is why they are pinned here rather than left to
-//! inspection.
+//! The two walks must agree about which file is in play. The loader follows a
+//! symlink wherever it points, so the pre-scan refuses a target that leaves the
+//! candidate's directory before the loader can read it; otherwise a committed
+//! dotfile link could disclose a line of any readable file. A candidate that is
+//! not a regular file is still refused without being opened, which is what
+//! keeps a FIFO from blocking the run. A repository can commit either shape,
+//! which is why they are pinned here rather than left to inspection.
 //!
 //! A module of its own for the same reason as `permission_denial`: each
 //! integration-test binary compiles its own copy of a `#[path]` module, and
@@ -31,29 +31,24 @@ use super::fixture::Fixture;
 /// file, and it is only reached on the regression it exists to catch.
 const HANG_CEILING: Duration = Duration::from_secs(20);
 
-/// An escaping project symlink is judged by the target the loader reads.
+/// An escaping project symlink is refused before its target is read.
 ///
 /// A `.mdtablefix.toml` symlink climbing out of the checkout is the shape a
-/// repository could commit. The loader canonicalizes a candidate before it
-/// checks or reads it, so it follows the link; the pre-scan repeats that order
-/// and reads the same target. The target declares `extends`, and the parent it
-/// names is deliberately malformed, so a pre-scan that skipped the link would
-/// let the loader open the parent and quote that line in its diagnostic. The
-/// tool's own refusal must appear instead, and the marker must not.
+/// repository could commit. The loader follows it and quotes a line from a
+/// malformed target into its diagnostic, which the composition root prints, so
+/// the pre-scan refuses the link itself. The target is deliberately malformed
+/// and holds a marker; neither stream may carry it.
 #[test]
-fn an_escaping_project_symlink_is_judged_by_its_target() {
+fn an_escaping_project_symlink_is_refused_before_its_target_is_read() {
     let fixture = Fixture::new();
-    let outside = fixture.write("outside/elsewhere.toml", "extends = \"p.toml\"\n");
-    let parent = fixture.write("outside/p.toml", "api_key = hunter2\n");
+    let neighbouring = tempfile::tempdir().expect("create a directory beside the fixture tree");
+    let outside = neighbouring.path().join("credentials");
+    std::fs::write(&outside, "api_key = hunter2\n").expect("write the credential file");
     let project = fixture.root().join(".mdtablefix.toml");
     std::os::unix::fs::symlink(&outside, &project).expect("create the symlink");
     assert!(
         outside.is_file(),
         "the target must exist, or the refusal proves nothing"
-    );
-    assert!(
-        parent.is_file(),
-        "the parent must exist, or the disclosure path is not exercised"
     );
 
     let run = fixture.run(&["--check", "drift.md"], "");
@@ -64,13 +59,19 @@ fn an_escaping_project_symlink_is_judged_by_its_target() {
         run.stdout, run.stderr
     );
     assert!(
-        run.stderr.contains("does not support"),
-        "the pre-scan must refuse the target it read: {}",
+        run.stdout.is_empty(),
+        "standard output must stay empty: {}",
+        run.stdout
+    );
+    assert!(
+        run.stderr.contains("symbolic link"),
+        "the pre-scan must refuse the link itself: {}",
         run.stderr
     );
     assert!(
-        !run.stderr.contains("hunter2"),
-        "the parent's content must never reach the diagnostic: {}",
+        !run.stdout.contains("hunter2") && !run.stderr.contains("hunter2"),
+        "the target's content must never reach either stream: stdout: {} stderr: {}",
+        run.stdout,
         run.stderr
     );
 }

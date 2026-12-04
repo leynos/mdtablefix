@@ -60,10 +60,12 @@ repository-wide decision and is not made here.
 Revision note (2026-12-04): the dependency moved to `ortho_config` v0.12.0
 under issue #756. The policy recorded here is unchanged, but two implementation
 details moved with the framework. The file loader now canonicalizes a candidate
-before it checks or reads it, so the `extends` pre-scan below does the same; and
-`CsvEnv` now rejects a key set as both a scalar and an object instead of
-letting enumeration order choose. The vendored guides and their provenance note
-record the current release.
+before it checks or reads it, so the `extends` pre-scan below does the same;
+the pre-scan also refuses a symlink target that leaves the candidate's
+directory, restoring the confinement the v0.11.0 loader applied; and `CsvEnv`
+now rejects a key set as both a scalar and an object instead of letting
+enumeration order choose. The vendored guides and their provenance note record
+the current release.
 
 ## Decision
 
@@ -203,15 +205,16 @@ with canonicalization: the candidate is resolved with
 through that same handle. It refuses any whose parsed top-level table contains
 `extends`.
 
-The order is the whole of the agreement, and getting it wrong is not cosmetic.
-The v0.12.0 loader follows a symlink whose target leaves the candidate's
-directory, so a pre-scan that statted the unresolved name would skip exactly
-the file the loader is about to read, and a chain this module never saw would
-be expanded. Canonicalizing first makes both walks inspect the same bytes;
-statting before reading still keeps the two from blocking on a FIFO the loader
-rejects. A same-directory relative symlink and an outward link are both judged
-by their target's contents on both sides, while a non-regular entry is left to
-the loader, whose diagnostic is path-only and names no content.
+The order is the whole of the agreement, and the boundary is part of it. The
+v0.12.0 loader follows a symlink wherever it points and quotes a line from a
+malformed target, so a committed dotfile link could disclose any readable file.
+The pre-scan therefore canonicalizes the candidate, compares the target with
+the canonical candidate directory, and refuses a target that leaves it with a
+path-only `UnsafeSymlink` error before the loader runs. A same-directory
+relative link, or a link into a subdirectory, is still read and judged by its
+contents; statting before reading keeps the pre-scan from blocking on a FIFO
+the loader rejects, and a non-regular entry is left to the loader, whose
+diagnostic is path-only and names no content.
 
 Reading is safe because the check reads only the declaring file, never a
 parent; a file the loader will not read, or cannot resolve, read or parse, is

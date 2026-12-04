@@ -134,14 +134,15 @@ impl Settings {
 
 /// Everything that can go wrong while resolving configuration.
 ///
-/// Three variants, each with a producer. `UnsupportedExtends` is this module's
-/// own refusal, raised before the framework reads any file; the other two come
-/// from outside it. The framework's own vocabulary distinguishes a file that
-/// failed to load from a merge that failed, but both arrive here as an
-/// [`OrthoError`]: its variants are opaque enough that re-splitting them would
-/// invent distinctions the framework does not promise to keep. The path a file
-/// error names is inside the wrapped error's own message, so the diagnostic
-/// still says which file to fix.
+/// Four variants, each with a producer. `UnsupportedExtends` and
+/// `UnsafeSymlink` are this module's own refusals, raised before the framework
+/// reads any file; `InvalidValue` and the wrapped merge errors have their own
+/// producers in resolution. The framework's own vocabulary distinguishes a
+/// file that failed to load from a merge that failed, but both arrive here as
+/// an [`OrthoError`]: its variants are opaque enough that re-splitting them
+/// would invent distinctions the framework does not promise to keep. The path
+/// a file error names is inside the wrapped error's own message, so the
+/// diagnostic still says which file to fix.
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
     /// A configuration source supplied a value that cannot be used.
@@ -165,6 +166,22 @@ pub enum ConfigError {
     )]
     UnsupportedExtends {
         /// The file that declared the key.
+        path: std::path::PathBuf,
+    },
+    /// A candidate is a symbolic link whose target leaves its directory.
+    ///
+    /// The loader follows such a link, and a malformed target would put one of
+    /// its lines into the diagnostic the composition root prints. Refusing the
+    /// link before it is read closes that route, as the loader's own
+    /// confinement did before v0.12.0. See [`extends`].
+    #[error(
+        "configuration file '{}' is a symbolic link whose target leaves its directory, \
+         which this tool does not follow: name the target directly, or link within the \
+         same directory",
+        path.display()
+    )]
+    UnsafeSymlink {
+        /// The candidate path, never its target.
         path: std::path::PathBuf,
     },
     /// The layered merge rejected the combination of sources.

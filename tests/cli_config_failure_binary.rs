@@ -73,11 +73,12 @@ fn a_scalar_and_object_environment_conflict_exits_two() {
     assert_failure(&run, 2, &["environment key `wrap` conflicts"]);
 }
 
-/// A broken selected file is fatal beside a valid discovered file.
+/// A valid selector loads, and a broken one is fatal beside a discovered file.
 ///
-/// The discovered file formats a witness without the selector, so a resolver
-/// that treated the selector as optional would fall back to it and succeed.
-/// The run must instead report the selected file's parse failure.
+/// The discovered file turns `a...b` into `a…b`, which proves it loaded when no
+/// selector is named. A valid selector states the opposite, so its clean run
+/// proves the selector path works and takes precedence. The broken selector
+/// must then fail rather than fall back to the discovered value.
 #[test]
 fn a_broken_selector_is_fatal_beside_a_valid_discovered_file() {
     let fixture = Fixture::new();
@@ -86,6 +87,10 @@ fn a_broken_selector_is_fatal_beside_a_valid_discovered_file() {
 
     let without_selector = fixture.run(&["clean.md"], "");
     assert_clean_success(&without_selector, "a…b\n");
+
+    let valid = fixture.write("valid.toml", "ellipsis = false\n");
+    let with_selector = fixture.run_selected(&valid, &["clean.md"], "");
+    assert_clean_success(&with_selector, "a...b\n");
 
     let selected = fixture.write("broken.toml", "wrap = \n");
     let run = fixture.run_selected(&selected, &["clean.md"], "");

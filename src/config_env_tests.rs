@@ -110,6 +110,10 @@ fn a_missing_selector_is_fatal_beside_a_valid_discovered_file() {
     let error = resolve(&["mdtablefix"], &environment).expect_err("the selected file is required");
 
     assert!(
+        matches!(&error, ConfigError::Merge(_)),
+        "the missing required file must reach the merge failure: {error:?}"
+    );
+    assert!(
         error
             .to_string()
             .contains("required configuration file not found"),

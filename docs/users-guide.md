@@ -334,12 +334,13 @@ on standard error and nothing on standard output:
   Only files this tool would actually load are examined. A candidate that is
   not a regular file is reported by the configuration loader itself — naming
   the path and the reason, and quoting no content — rather than being treated
-  as a declaration. A symbolic link is resolved before it is judged: the loader
-  reads the target, so a relative link to a file in the same directory and a
-  link whose target lies elsewhere are both examined, and a declaration in the
-  target is refused like any other. A dotfile repository can therefore link
-  `config.toml` to a checked-in file, and a link that leaves the tree cannot
-  hide an inheritance chain.
+  as a declaration. A symbolic link is resolved before it is judged, but only a
+  target that stays inside the candidate's directory is read: a relative link
+  to a file in the same directory is followed, so a dotfile repository can link
+  `config.toml` to a checked-in file, while a link that leaves the directory is
+  refused path-only before its target is opened. That refusal is what keeps a
+  committed dotfile link from reading, or quoting a line from, an unrelated
+  file.
 
 An unknown key is ignored, so a file written for a newer version still loads. A
 missing file at an automatic location is not an error; it simply contributes

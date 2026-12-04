@@ -99,25 +99,23 @@ fn a_candidate_reached_through_a_symlink_is_judged_by_its_target() {
     );
 }
 
-/// An outward symlink is judged by the target the loader will read.
+/// An outward symlink is refused before its target is read.
 ///
-/// The file loader canonicalises a candidate before it checks or reads it, so
-/// an absolute symlink is followed even when its target leaves the candidate's
-/// directory. The pre-scan repeats that order, so the target's `extends` is
-/// seen and refused.
+/// The loader follows a link wherever it points, and a malformed target would
+/// put one of its lines into the diagnostic the composition root prints. A
+/// committed dotfile link could therefore disclose any readable file, so the
+/// pre-scan refuses the link itself, path-only, and never reads the target.
 ///
-/// The parent the target names is malformed and holds a marker. A pre-scan
-/// that skipped this candidate would let the loader read the parent, whose
-/// parse diagnostic quotes the offending line; the marker's absence is
-/// therefore the contract rather than an incidental detail.
+/// The target is deliberately malformed and holds a marker: without the
+/// refusal the loader would read it and quote that line, so the marker's
+/// absence is the contract rather than an incidental detail.
 #[cfg(unix)]
 #[test]
-fn an_escaping_symlink_target_declaring_extends_is_refused() {
+fn an_outward_symlink_is_refused_before_its_target_is_read() {
     let fixture = Fixture::new();
     let outside = fixture.base("outside");
-    let target = outside.join("target.toml");
-    write(&target, "extends = \"parent.toml\"\n");
-    write(&outside.join("parent.toml"), "api_key = hunter2\n");
+    let target = outside.join("credentials");
+    write(&target, "api_key = hunter2\n");
     let candidate = fixture.base("xdg").join("mdtablefix").join("config.toml");
     std::fs::create_dir_all(candidate.parent().expect("the candidate has a parent"))
         .expect("create the configuration directory");
@@ -125,15 +123,20 @@ fn an_escaping_symlink_target_declaring_extends_is_refused() {
     let environment = fixture.environment();
 
     let error = resolve(&["mdtablefix"], &environment)
-        .expect_err("the declaration is refused like any other");
+        .expect_err("the link is refused before its target is read");
 
     assert!(
-        matches!(&error, ConfigError::UnsupportedExtends { .. }),
-        "the pre-scan must judge the loader's target: {error:?}"
+        matches!(&error, ConfigError::UnsafeSymlink { .. }),
+        "the pre-scan must refuse the link itself: {error:?}"
+    );
+    let rendered = error.to_string();
+    assert!(
+        rendered.contains("symbolic link"),
+        "the diagnostic names the link: {rendered}"
     );
     assert!(
-        !error.to_string().contains("hunter2"),
-        "the parent's content must never reach the diagnostic: {error}"
+        !rendered.contains("hunter2"),
+        "the target's content must never reach the diagnostic: {rendered}"
     );
 }
 

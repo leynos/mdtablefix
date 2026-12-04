@@ -87,6 +87,13 @@ file, or on nothing at all. These tables are the mapping to use instead.
 | `adrs/adr-0029-windows-path-shapes-in-injected-working-directories.md`     | migration guide       | unresolved: this repository has no ADR 0029                                                                                        |
 | `cargo-orthohelp-api-guide.md`                                             | migration guide       | unresolved: not vendored                                                                                                           |
 
+### The retained v0.10.0 migration guide
+
+| Link as written                                                                                                                                                                         | Appears in          | Local target                                                                                                                                                                                                                                      |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `users-guide.md#export-identifier-artefacts-for-tooling`, `#switch-a-boolean-off-from-the-command-line`, `#switch-between-named-profiles`, and `#use-the-generated-message-identifiers` | retained guide (×4) | **wrong file**: resolves to this repository's `docs/users-guide.md`. The wanted copy is `ortho-config-users-guide.md`, but those fragments describe v0.10.0 and no longer exist there; read them from the v0.10.0 upstream commit recorded above. |
+| `../ortho_l10n/README.md`                                                                                                                                                               | retained guide      | unresolved: this repository has no `ortho_l10n/` directory                                                                                                                                                                                        |
+
 The entries marked **wrong file** are the ones worth knowing about, because
 they resolve *successfully* to a plausible document about something else. The
 rest fail visibly, which is merely inconvenient. An unresolved link is not a
