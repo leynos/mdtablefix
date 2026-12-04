@@ -41,9 +41,15 @@ as a configuration error rather than resolved by enumeration order.
 
 Hard invariants that must not be violated.
 
-- No user-visible behaviour change: same formatting output, same `--help`,
-  same diagnostic wording for existing failures, and the same exit statuses 0,
-  1 and 2. A run with no configuration present must remain identical.
+- Formatting output, `--help`, and the exit statuses 0, 1 and 2 for existing
+  failures are unchanged. A run with no configuration present remains
+  identical. Two configuration behaviours deliberately change and are
+  documented: a scalar/object environment conflict is now a deterministic error
+  rather than an enumeration-order outcome, and an outward configuration
+  symlink is refused path-only before its target is read, restoring the
+  confinement the v0.11.0 loader applied. These are the only intended
+  user-visible exceptions; the assessment record asked for them to be explicit
+  rather than denied.
 - The library (`src/lib.rs` and every module it reaches) must not name
   `ortho_config`; only the binary-only modules listed in
   `tests/cli_config_dependency_contract.rs` may. A new test module that names
@@ -131,11 +137,13 @@ Hard invariants that must not be violated.
   48 s, markdownlint 4 s, nixie 1 s, with 3,169 libtest tests passed, 0 failed,
   0 ignored and 45 doctests passed with 21 ignored. The current round-5
   candidate keeps that inventory.
-- [ ] EP-M6: PR 763 is open. Four assessment rounds have been addressed: the
-  blocking outward-symlink disclosure, selector non-vacuity, retained-guide
-  mappings (inline and reference-style), the baseline record, and an end-to-end
-  symlink property test. The current candidate awaits its final local gate,
-  push and reassessment; merge follows at equilibrium.
+- [ ] EP-M6: PR 763 is open. Repair commits: `8d574c3` (outward-symlink
+  refusal), `f1b340b` (ADR restoration, branch cases, link mapping), `9da01f2`
+  (positive same-directory load, first property test), `133cbef` (end-to-end
+  candidate-symlink property test, conflict type names, documentation), and
+  `7ea0cbe` (test-module split for the 400-line limit). The current candidate
+  awaits the final five-gate run, push and reassessment; merge follows at
+  equilibrium.
 
 The red run has four discriminating failures. In process,
 `a_scalar_and_object_environment_conflict_is_reported` resolved the pair
@@ -216,6 +224,13 @@ on the new head.
 
 ## Decision log
 
+- 2026-12-04: Reconciled the "no user-visible change" constraint with the
+  dependency's two deliberate configuration changes. The scalar/object
+  environment conflict can turn a previously order-dependent success into an
+  error, and the outward-symlink refusal changes that diagnostic while
+  restoring the v0.11.0 loader's confinement. Both are documented in the user's
+  guide and the 0.7.0 migration guide; formatting, help text and the existing
+  exit-status contract are unchanged.
 - 2026-12-04: Split the generated containment cases into
   `src/config_contains_tests.rs`. Whitaker's `module_max_lines` rejected
   `src/config_extends_tests.rs` at 402 lines once the end-to-end property test
