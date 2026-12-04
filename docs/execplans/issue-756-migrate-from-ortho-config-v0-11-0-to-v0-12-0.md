@@ -1,0 +1,365 @@
+# Migrate from `ortho_config` v0.11.0 to v0.12.0
+
+This ExecPlan (execution plan) is a living document. The sections `Constraints`,
+`Tolerances (exception triggers)`, `Risks`, `Progress`,
+`Surprises & discoveries`, `Decision log`, `Outcomes & retrospective`,
+`Conformance basis`, and `Verification plan` must be kept up to date as work
+proceeds.
+
+Status: IN PROGRESS — 2026-12-04, on branch
+`issue-756-migrate-from-ortho-config-v0-11-0-to-v0-12-0` (base commit
+`715ae51`). The issue that governs this plan is
+[leynos/mdtablefix#756](https://github.com/leynos/mdtablefix/issues/756):
+upgrade the published `ortho_config` release from v0.11.0 to v0.12.0 while
+preserving the application's configuration, CLI, localization and
+generated-output contracts, and deliver a tested draft pull request.
+
+The maintainer's instruction to implement and deliver the issue is the standing
+approval for this plan; the plan is written before the first source edit and is
+kept current as evidence accumulates.
+
+## Purpose / big picture
+
+`mdtablefix` layers its command-line settings over configuration files and a
+`MDTABLEFIX_` environment through `ortho_config`. The repository adopted the
+framework at v0.10.0 (ADR 0014), rolled forward to v0.11.0, and now must move
+to v0.12.0, whose release notes name four breaking changes: explicit
+configuration selectors fail closed, typed subcommand loaders require
+`RequiredConfigSchema`, `CsvEnv` deep-merges nested siblings and rejects
+scalar/object conflicts, and documentation/agent metadata gained fields.
+
+After this change, a user observes no difference in formatting, help text, exit
+statuses, configuration discovery or diagnostics. Internally, the dependency
+and its lockfile resolve at 0.12.0, the release documentation is vendored
+byte-for-byte with recorded provenance, and regression tests pin the
+migration-guide behaviours that could silently regress: an invalid explicit
+selector fails even beside a valid automatic candidate, nested environment
+siblings remain harmless, and a scalar/object environment conflict is reported
+as a configuration error rather than resolved by enumeration order.
+
+## Constraints
+
+Hard invariants that must not be violated.
+
+- No user-visible behaviour change: same formatting output, same `--help`,
+  same diagnostic wording for existing failures, and the same exit statuses 0,
+  1 and 2. A run with no configuration present must remain identical.
+- The library (`src/lib.rs` and every module it reaches) must not name
+  `ortho_config`; only the binary-only modules listed in
+  `tests/cli_config_dependency_contract.rs` may. A new test module that names
+  the framework must join that list and the developers' guide's count.
+- Tests must not mutate the process environment. In-process cases inject one
+  `MapEnv` as both shared sources; process-level cases use `Command::env`.
+- Vendored upstream guides are byte-for-byte copies. Do not edit them to fix
+  local links; record link mappings in the provenance note instead.
+- `make check-fmt`, `make lint`, `make test`, `make markdownlint` and
+  `make nixie` must pass. No warning suppression and no ignored test.
+- `rust-version = "1.89"` stays; upstream declares 1.89.0. The pinned nightly
+  stays unless a gate proves it must move.
+- The pull request starts as a draft. The requested babysitting cycle may mark
+  it ready and squash-merge it once it reaches equilibrium; no release is
+  published, tagged or deployed.
+
+## Tolerances (exception triggers)
+
+- Scope: more than 600 net lines across more than 12 non-ExecPlan files, or any
+  change outside `Cargo.toml`, `Cargo.lock`, `src/config*.rs`, `tests/`,
+  `docs/`, and the ExecPlan itself, stops and escalates.
+- Interface: any public library signature change stops and escalates.
+- Dependency: any new direct dependency beyond the version bump stops and
+  escalates.
+- Iterations: a gate still failing after three fix attempts for one defect
+  stops and escalates with the captured log.
+- Ambiguity: a byte-for-byte import that cannot coexist with `check-fmt`, or a
+  migration-guide row with two materially different readings, stops and
+  presents the trade-offs.
+- Host: if `/tmp` or the working filesystem fills, stop and report.
+- ExecPlan files are excluded from every size budget above.
+
+## Risks
+
+- Risk: the v0.12.0 derive emits code that trips the workspace's
+  `allow_attributes` or `missing_docs_in_private_items` denies. Severity:
+  medium, likelihood: low. Mitigation: the first post-bump compile and
+  `make lint` settle it; the upstream workspace denies the same lints.
+- Risk: `CsvEnv`'s new conflict detection rejects a variable combination the
+  repository's own tests or users rely on. Severity: medium, likelihood: low.
+  Mitigation: the schema is flat; only a parent/child pair such as
+  `MDTABLEFIX_WRAP` and `MDTABLEFIX_WRAP__X` can conflict, and a regression
+  test pins the error rather than a silent resolution.
+- Risk: the upstream v0.12.0 guides are not fixed points under this tool's
+  `make check-fmt` rule set, so a byte-for-byte import fails formatting.
+  Severity: medium, likelihood: low. Mitigation: run `mdtablefix --check` on
+  the imported files before committing; if one drifts, escalate rather than
+  edit the import.
+- Risk: targeted `cargo update` moves unrelated packages and changes test
+  behaviour. Severity: low, likelihood: low. Mitigation: record the before and
+  after inverse trees, and inspect every package whose version moved.
+- Risk: compile admission is shared with other agents, making gates slow.
+  Severity: low, likelihood: high. Mitigation: allow the queue; never bypass
+  admission; read existing logs rather than re-running a gate.
+
+## Progress
+
+- [ ] EP-M1: Import the v0.12.0 release documentation and record provenance.
+- [ ] EP-M2: Align the manifest and lockfile at 0.12.0 and compile the locked
+  graph.
+- [ ] EP-M3: Add the migration regression tests and record applicability for
+  every migration-guide row.
+- [ ] EP-M4: Update maintained documentation (ADR 0014 note, developers' guide,
+  contents index).
+- [ ] EP-M5: Run every gate, compare the test inventory with the baseline, and
+  commit.
+- [ ] EP-M6: Push, open the draft pull request, clear CodeRabbit, and babysit to
+  equilibrium.
+
+## Surprises & discoveries
+
+- 2026-12-04: v0.12.0's file loader changed its candidate order: it now
+  canonicalises a candidate before it stats or reads it, so an outward symlink
+  is followed and its target is read. The `extends` pre-scan in
+  `src/config_extends.rs` repeated the old order (stat the unresolved name,
+  then canonicalise), so the two no longer agree. Left unmodified, an outward
+  symlink whose target declares `extends` would slip past the pre-scan and the
+  loader would expand the chain — the disclosure path ADR 0014 closes. The
+  pre-scan is therefore updated to canonicalise first and to stat and read the
+  canonical target, and the symlink tests move beside it.
+
+## Decision log
+
+- 2026-12-04: Treat the maintainer's issue text as the approved specification.
+  Rationale: the instruction names the deliverable, the acceptance criteria and
+  the review loop; no further design choice remains that would need a gate.
+- 2026-12-04: Vendored guides keep upstream names with the local
+  `ortho-config-` prefix. The users guide is replaced by the v0.12.0 copy; the
+  v0.10.0 migration guide is retained as history; the version-specific
+  provenance note becomes a version-neutral `ortho-config-provenance.md`.
+  Rationale: the old note would otherwise claim the users guide is v0.10.0,
+  which becomes false.
+- 2026-12-04: Move the `extends` and non-regular-file tests from
+  `src/config_error_tests.rs` into `src/config_extends_tests.rs`. Rationale:
+  the pre-scan's order changes with the loader, so those tests are about the
+  pre-scan/loader agreement rather than the general failure vocabulary; the
+  move keeps both files under the 400-line cap and colocates the tests with the
+  module they pin.
+
+## Outcomes & retrospective
+
+- (completed at delivery)
+
+## Conformance basis
+
+- Issue
+  [leynos/mdtablefix#756](https://github.com/leynos/mdtablefix/issues/756),
+  imported from the repository's issue tracker on 2026-12-04.
+- Upstream tag `v0.12.0`, annotated tag object
+  `33317381aeab22b4639aa1733658b1c23e2baa2a`, peeled commit
+  `00d273c3bf3fa0b8009195c67be354df907c4a41`; `docs/users-guide.md` SHA-256
+  `cf9bfb6f8d1b51a6153cca43d1c3b11d1ce9078a62e1163e7d889772bd5e7eaf` and
+  `docs/v0-12-0-migration-guide.md` SHA-256
+  `1df1d8a62835f0208af65ea88121fb4c6a8a2c174bfe1e8a679077a9d77447e1`.
+- [ADR 0014](../adrs/0014-configuration-layering.md): accepted decision that
+  introduced the layering, its selector mode, the `extends` refusal and the
+  environment dialect.
+- [ADR 0012](../adrs/0012-environment-seam-taxonomy.md): environment injection
+  policy the migration must not weaken.
+- Repository instructions in `AGENTS.md` and the global agent instructions.
+
+## Context and orientation
+
+The binary's configuration lives in `src/config.rs` (resolution and error type),
+`src/config_schema.rs` (schema and constants), `src/config_extends.rs` (the
+pre-load `extends` refusal), `src/config_test_support.rs` (fixtures) and the
+adjacent test modules. `src/main.rs` declares them; `src/lib.rs` does not.
+
+The repository uses `ConfigFilePolicy` with `ExplicitMode::RequiredExclusive`,
+`AutomaticMode::StackScopes`, and the scope order system/user/project. It
+composes file layers, a
+`CsvEnv::prefixed("MDTABLEFIX_").uppercase(true).split("__")` layer, and a
+command-line layer built from clap's value provenance, then folds them with the
+derived `ConfigFile::merge_from_layers`.
+
+Upstream v0.12.0 changed `ConfigDiscoveryBuilder::env_var` and
+`add_required_path` to fail closed, but `ConfigFilePolicy` is unchanged, so
+this repository's selected-path semantics already match. `CsvEnv` now
+deep-merges nested siblings and rejects scalar/object conflicts; the flat
+schema makes sibling merging unobservable except as ignored unknown keys, while
+the conflict is observable through `ConfigError::Merge`.
+
+### Baseline evidence
+
+The baseline was measured on commit `715ae51` before any edit, with the
+repository's own commit gates:
+
+- Compiler: `rustc 1.102.0-nightly (8eb778d04 2026-11-12)`,
+  `cargo 1.102.0-nightly (ede6cefea 2026-11-11)`.
+- `make check-fmt`: PASS in 6 s; `mdtablefix --check` left 51 files unchanged.
+- `make lint`: PASS in 37 min 49 s; interrogate, the static-regex and
+  verification-ledger checks, Clippy, Whitaker, yamllint and actionlint were
+  all clean.
+- `make test`: PASS in 59 min 04 s. The `--all-targets --all-features` run
+  executed 70 libtest binaries with 3,158 passed, 0 failed, 0 ignored and 0
+  filtered out, plus the criterion bench target, which reported success without
+  a libtest summary by design. The doctest run executed 45 passed, 0 failed and
+  21 ignored; every ignored doctest is an intentional `ignore` annotation (list
+  in the pull-request evidence).
+- Admission was healthy throughout (`capacity 4, held 4, healthy`). Queue
+  notices and uncached-compilation notices were logged; neither is a failure.
+- The baseline tree was clean before and after the gates.
+
+Queued work was slow because other agents shared the compile pool; no gate was
+re-run speculatively and no admission control was bypassed.
+
+Test entry points are `src/config_tests.rs` (precedence),
+`src/config_error_tests.rs` (failure vocabulary),
+`src/config_missing_file_tests.rs` (missing selector), process-level
+`tests/cli_config_binary.rs` and `tests/cli_config_failure_binary.rs`, and the
+boundary test `tests/cli_config_dependency_contract.rs`.
+
+## Verification plan
+
+No new invariant beyond those already documented in ADR 0014 is introduced; the
+migration preserves them. The obligations are:
+
+1. The locked graph resolves `ortho_config`, `ortho_config_macros` and
+   `ortho_l10n` at 0.12.0, and only those packages move. Evidence:
+   `cargo tree -i ortho_config` before and after, and `cargo metadata` version
+   inspection.
+2. The vendored guides are byte-identical to the recorded commit.
+   Evidence: `sha256sum` pairs matching the values in `Conformance basis`.
+3. An invalid explicit selector fails even beside a valid discovered file.
+   Evidence: new in-process cases that assert `ConfigError::Merge` and a
+   process-level case that asserts exit 2, empty stdout and the diagnostic on
+   stderr. Non-vacuity: the same fixture with a valid selector resolves
+   successfully, and the discovered file is demonstrably readable.
+4. The `extends` pre-scan sees exactly the files v0.12.0's loader will read,
+   including an outward symlink target. Evidence: a Unix-only case where the
+   symlink target declares `extends` and names a malformed parent holding a
+   marker; the run must fail with `UnsupportedExtends` and the marker must not
+   appear. Non-vacuity: without the pre-scan update the loader reads the parent
+   and the error either is not `UnsupportedExtends` or quotes the marker.
+5. A scalar/object environment conflict is a configuration error naming the
+   dotted key. Evidence: new in-process case asserting the message, and a
+   process-level case asserting exit 2. Non-vacuity: the same variables without
+   the child key resolve successfully.
+6. Nested sibling variables remain harmless unknown configuration.
+   Evidence: a new case with two children under one unknown parent resolving to
+   the same settings as no variables.
+7. Every existing behaviour is unchanged. Evidence: the baseline and migrated
+   test inventories, plus `make check-fmt`, `make lint`, `make test`,
+   `make markdownlint`, `make nixie`.
+8. The library still cannot reach the framework. Evidence: the module-graph
+   contract test; the new test modules either avoid the framework's name or are
+   added to the allow-list.
+
+### Applicability of the migration guide
+
+| Section                                | Applies                  | Decision and evidence                                                                                                                                                                                                                           |
+| -------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Update dependencies                    | Yes                      | `Cargo.toml` and the three locked packages move to 0.12.0.                                                                                                                                                                                      |
+| Check nested environment keys          | Partly                   | The schema is flat, so sibling merging is observable only as ignored unknown keys. The scalar/object conflict is new and observable; both are tested.                                                                                           |
+| Review CLI and key precedence          | Already held             | The CLI layer is built from `ValueSource::CommandLine`, so a typed value equal to the default already wins; the existing precedence and typed-false tables cover it. Serde aliases, append vectors and null resets do not exist in this schema. |
+| Handle missing required values         | No                       | Every `ConfigFile` field is an `Option`, so `MissingRequiredValues` is unreachable; diagnostics are the merge's own.                                                                                                                            |
+| Update subcommand bounds               | No                       | The binary has no subcommands and no typed subcommand loader.                                                                                                                                                                                   |
+| Check explicit configuration selectors | Already held, now pinned | `ExplicitMode::RequiredExclusive` already failed closed; new in-process and process-level cases pin it beside a valid automatic candidate.                                                                                                      |
+| Review Windows path shapes             | No                       | No test or production path injects a working directory; discovery uses the process source. The cross-target check still compiles the new code for Windows.                                                                                      |
+| Check very deep `extends` chains       | No                       | The pre-scan refuses any file declaring `extends` before the loader can expand a chain, so the depth limit is unreachable.                                                                                                                      |
+| Correct nested `cli(...)` keys         | No                       | The schema declares no `cli(...)` attributes.                                                                                                                                                                                                   |
+| Update metadata construction           | No                       | No `cargo-orthohelp` or metadata literals are used.                                                                                                                                                                                             |
+| Update roff helper calls               | No                       | No roff helpers are called.                                                                                                                                                                                                                     |
+| Review generated documentation         | No                       | No generated man pages, schemas, agent context or localized summaries are shipped.                                                                                                                                                              |
+| Adopt new capabilities                 | No                       | Per-field environment parsers, structured output, skill validation and Fluent isolation are not needed by the existing contracts; the default Boolean parsing remains the documented one.                                                       |
+
+The migration rows that do not apply are recorded with a reason in
+`Decision log` rather than tested: Serde aliases, append vectors and null
+resets (no such schema features), required values and `MissingRequiredValues`
+(every field is an `Option`), typed subcommands and `RequiredConfigSchema` (no
+subcommands), nested `cli(...)` keys (no such attributes), metadata literals,
+roff escaping, root type paths, localized summaries and generated schemas (no
+`cargo-orthohelp` artefacts), per-field environment parsers (default Boolean
+parsing is the documented contract), and Fluent isolation (no localization).
+Windows path anchoring applies only to an injected working directory, which
+this repository does not use; the process source is the production path and
+unchanged on Unix-likes.
+
+## Milestones
+
+### EP-M1: Import the release documentation
+
+Copy `docs/users-guide.md` to `docs/ortho-config-users-guide.md` and
+`docs/v0-12-0-migration-guide.md` to
+`docs/ortho-config-v0-12-0-migration-guide.md` from the recorded commit,
+retaining `docs/ortho-config-v0-10-0-migration-guide.md`. Replace the
+version-specific provenance note with `docs/ortho-config-provenance.md`
+recording source and destination paths, both release imports, both tags, both
+commits, SHA-256 values, line counts and relative-link mappings for every
+vendored guide.
+
+Acceptance: `sha256sum` matches the values above; the files are fixed points
+under `mdtablefix --check`; `docs/contents.md` links resolve.
+
+### EP-M2: Author the regression tests and observe the red state
+
+Add the test modules and process-level cases described in EP-M3 while the
+dependency is still v0.11.0 and the pre-scan still uses the old order. Run the
+focused tests and capture the failures: the conflict case must fail because the
+old provider resolves the pair silently, and the outward-symlink case must fail
+because the old loader refuses the link before the pre-scan can judge its
+target.
+
+Acceptance: both intended failures are observed for the stated reasons, and the
+remaining new cases pass on v0.11.0 as regression guards.
+
+### EP-M3: Align the manifest, lockfile and pre-scan
+
+Change the `ortho_config` requirement to `0.12.0` and run a targeted
+`cargo update -p ortho_config --precise 0.12.0`. Confirm the macro and
+localization crates moved with it and that no unrelated package changed
+version. Update `src/config_extends.rs` to canonicalize before statting and
+reading, and move the `extends` tests beside it; the moved module stages
+fixtures with ambient filesystem calls, so name
+`mdtablefix::config::extends_tests` in `dylint.toml`'s `excluded_paths` beside
+the existing configuration test modules. Compile `--all-features` and
+`--no-default-features`, and the Windows target if the toolchain is available.
+
+Acceptance: `cargo tree -i ortho_config` shows 0.12.0 with the binary as the
+only dependent; `cargo metadata` reports 0.12.0 for all three packages;
+`cargo check --all-targets --all-features` succeeds; the red cases from EP-M2
+now pass.
+
+### EP-M4: Update maintained documentation
+
+Add a dated revision note to ADR 0014 that records the v0.12.0 migration
+without rewriting the accepted decision's history, and align its `extends`
+subsection with the canonicalize-first order. Update `docs/users-guide.md` so
+the symlink paragraph describes the target being judged and the failure list
+gains the scalar/object environment conflict. Update `docs/developers-guide.md`
+for the new test modules and file count. Update `docs/contents.md` for the
+imported guides, provenance note and this ExecPlan.
+
+Acceptance: `make markdownlint` and `make nixie` pass; the contents index
+matches the tree.
+
+### EP-M5: Gates and commit
+
+Run `make check-fmt`, `make lint`, `make test`, `make markdownlint`,
+`make nixie`, and the Windows cross-check where available, sequentially.
+Compare the migrated test inventory with the baseline and explain every skip.
+Commit in coherent units.
+
+Acceptance: every gate passes; the inventory delta equals the new tests.
+
+### EP-M6: Delivery
+
+Push over SSH, open a draft pull request titled with `(#756)` and body
+containing `Closes #756` and a `## References` section with the Lody session
+link and documentation provenance. Request `coderabbit review --agent` after
+the deterministic gates are green, clear findings, then babysit to equilibrium
+and merge.
+
+Acceptance: the PR is merged with all required checks green, or an intractable
+impasse is reported with evidence.
+
+## Revision note
+
+- 2026-12-04: Initial draft, written before implementation.
