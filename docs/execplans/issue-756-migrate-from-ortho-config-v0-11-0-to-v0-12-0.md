@@ -258,10 +258,11 @@ on the new head.
   restored byte-identical to `715ae51`, the v0.12.0 loader order and symlink
   confinement are recorded in a dated `## Revision history` section, and the
   developers' guide now documents the pre-scan. Testing (Property / Proof): the
-  containment invariant has fixed cases for every branch and a `proptest` that
-  generates one to three path segments under zero to two parent hops, including
-  prefix-sharing names such as `mdtablefix2`; the oracle is the generated hop
-  count, so a string-prefix implementation fails. The optional snapshot for the
+  containment invariant has fixed cases for every branch. An initial `proptest`
+  over canonical paths (one to three segments, zero to two parent hops) was
+  historical and is superseded by the end-to-end candidate-symlink property
+  test in `config_contains_tests`, which uses each generated layout's
+  construction-time classification as its oracle. The optional snapshot for the
   conflict diagnostic was not adopted because this repository deliberately
   asserts stable fragments rather than pinning third-party wording. The
   user-facing documentation warning is met by a new section in
