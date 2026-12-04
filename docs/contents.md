@@ -83,14 +83,23 @@
   breaks and other trailing-space-sensitive content.
 - [rstest-bdd user's guide](rstest-bdd-users-guide.md): Vendored guide to the
   `rstest-bdd` framework, whose scenarios drive the reporting tests.
-- [`ortho_config` user's guide](ortho-config-users-guide.md): Vendored v0.10.0
+- [`ortho_config` user's guide](ortho-config-users-guide.md): Vendored v0.12.0
   guide to the configuration framework the binary adopts.
+- [Migrating `ortho_config` to v0.12.0](ortho-config-v0-12-0-migration-guide.md):
+  Vendored v0.11.0-to-v0.12.0 migration guide.
 - [Migrating `ortho_config` to v0.10.0](ortho-config-v0-10-0-migration-guide.md):
-  Vendored v0.9.0-to-v0.10.0 migration guide.
-- [`ortho_config` provenance](ortho-config-v0-10-0-provenance.md): Tag, commit,
-  and checksums for the two vendored guides, and how to re-sync them.
+  Retained v0.9.0-to-v0.10.0 migration guide from the original adoption.
+- [`ortho_config` provenance](ortho-config-provenance.md): Tags, commits,
+  checksums, and relative-link mappings for the vendored guides, and how to
+  re-sync them.
+
 - [Reliable testing in Rust via dependency injection](reliable-testing-in-rust-via-dependency-injection.md):
   Vendored guide to making tests deterministic by injecting their dependencies.
+
+The vendored guides keep upstream's relative links, so a `users-guide.md` link
+inside one opens this repository's user's guide rather than the `ortho_config`
+guide. The [provenance mapping](ortho-config-provenance.md) records the
+intended targets; the vendored files stay byte-identical.
 
 ## Execution plans
 
@@ -119,6 +128,8 @@
   `LEM-FENCE-NORMALIZATION-PRESERVES-REGIONS` proof.
 - [Adopting `ortho_config` v0.10.0](execplans/issue-666-adopt-ortho-config-v0-10-0-for-the-mdtablefix-cli.md):
   Plan for layered configuration in the command-line interface.
+- [Migrating `ortho_config` to v0.12.0](execplans/issue-756-migrate-from-ortho-config-v0-11-0-to-v0-12-0.md):
+  Plan for the v0.11.0-to-v0.12.0 dependency migration.
 
 ## Debugging records
 

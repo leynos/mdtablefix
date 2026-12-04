@@ -65,6 +65,8 @@ excluded_paths = [
     "mdtablefix::select::fs_probe",
     "mdtablefix::config::test_support",
     "mdtablefix::config::error_tests",
+    "mdtablefix::config::contains_tests",
+    "mdtablefix::config::extends_tests",
     "mdtablefix::config::tests",
     "mdtablefix::tests",
     "mdtablefix::driver::in_place_tests",

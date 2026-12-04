@@ -1,17 +1,18 @@
-//! The two candidates the loader refuses before it reads a byte.
+//! The process-level cases for what the loader and the `extends` pre-scan read.
 //!
-//! The `extends` pre-scan in `src/config_extends.rs` exists to read the files
-//! the loader is about to read, so that no parent named by `extends` is ever
-//! opened. "The files the loader is about to read" is therefore a contract
-//! between two pieces of code, and these are its process-level cases: the ones
-//! that need a working directory, or a process that must terminate, to be
-//! visible at all.
+//! The pre-scan in `src/config_extends.rs` exists to read the files the loader
+//! is about to read, so that no parent named by `extends` is ever opened. "The
+//! files the loader is about to read" is therefore a contract between two
+//! pieces of code, and these are its process-level cases: the ones that need a
+//! working directory, or a process that must terminate, to be visible at all.
 //!
-//! Both were once wrong in the same direction. The pre-scan canonicalized
-//! before asking whether the loader would read the candidate at all, so it
-//! followed a link out of the checkout and opened an entry the loader rejects
-//! unread. A repository can commit either shape, which is why they are pinned
-//! here rather than left to inspection.
+//! The two walks must agree about which file is in play. The loader follows a
+//! symlink wherever it points, so the pre-scan refuses a target that leaves the
+//! candidate's directory before the loader can read it; otherwise a committed
+//! dotfile link could disclose a line of any readable file. A candidate that is
+//! not a regular file is still refused without being opened, which is what
+//! keeps a FIFO from blocking the run. A repository can commit either shape,
+//! which is why they are pinned here rather than left to inspection.
 //!
 //! A module of its own for the same reason as `permission_denial`: each
 //! integration-test binary compiles its own copy of a `#[path]` module, and
@@ -30,18 +31,19 @@ use super::fixture::Fixture;
 /// file, and it is only reached on the regression it exists to catch.
 const HANG_CEILING: Duration = Duration::from_secs(20);
 
-/// A project candidate the loader refuses is reported by the loader, exit 2.
+/// An escaping project symlink is refused before its target is read.
 ///
 /// A `.mdtablefix.toml` symlink climbing out of the checkout is the shape a
-/// repository could commit. The target is valid TOML declaring `extends`, so
-/// the failure is discriminating: a pre-scan that canonicalized before asking
-/// the capability whether the candidate was readable would have reported this
-/// as its own `extends` refusal, having read a file outside the tree. The
-/// loader refuses it path-only, and that is the diagnostic that must appear.
+/// repository could commit. The loader follows it and quotes a line from a
+/// malformed target into its diagnostic, which the composition root prints, so
+/// the pre-scan refuses the link itself. The target is deliberately malformed
+/// and holds a marker; neither stream may carry it.
 #[test]
-fn an_escaping_project_symlink_is_refused_by_the_loader() {
+fn an_escaping_project_symlink_is_refused_before_its_target_is_read() {
     let fixture = Fixture::new();
-    let outside = fixture.write("outside/elsewhere.toml", "extends = \"p.toml\"\n");
+    let neighbouring = tempfile::tempdir().expect("create a directory beside the fixture tree");
+    let outside = neighbouring.path().join("credentials");
+    std::fs::write(&outside, "api_key = hunter2\n").expect("write the credential file");
     let project = fixture.root().join(".mdtablefix.toml");
     std::os::unix::fs::symlink(&outside, &project).expect("create the symlink");
     assert!(
@@ -57,13 +59,19 @@ fn an_escaping_project_symlink_is_refused_by_the_loader() {
         run.stdout, run.stderr
     );
     assert!(
-        !run.stderr.contains("extends"),
-        "the pre-scan must not have read the target: {}",
+        run.stdout.is_empty(),
+        "standard output must stay empty: {}",
+        run.stdout
+    );
+    assert!(
+        run.stderr.contains("symbolic link"),
+        "the pre-scan must refuse the link itself: {}",
         run.stderr
     );
     assert!(
-        run.stderr.contains("path led outside"),
-        "the loader's own refusal must be the one reported: {}",
+        !run.stdout.contains("hunter2") && !run.stderr.contains("hunter2"),
+        "the target's content must never reach either stream: stdout: {} stderr: {}",
+        run.stdout,
         run.stderr
     );
 }
