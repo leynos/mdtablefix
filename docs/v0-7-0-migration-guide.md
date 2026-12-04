@@ -1,9 +1,10 @@
 # Migrating to 0.7.0
 
-This note is for consumers of the `mdtablefix` library who read the structured
-`tracing` events the inline wrapper emits. It covers the behaviour change in
-the 0.7.0 release and the migration action required for it
-([#309](https://github.com/leynos/mdtablefix/issues/309)).
+This note covers the behaviour changes in the 0.7.0 release and the migration
+actions they require. The first section is for consumers of the library who
+read the structured `tracing` events the inline wrapper emits
+([#309](https://github.com/leynos/mdtablefix/issues/309)); the second is for
+any user who sets configuration through the environment.
 
 ## Content-free `fragment classified` event
 
@@ -33,3 +34,16 @@ the 0.7.0 release and the migration action required for it
 
 The event's level, message, and every other field are unchanged, so a
 subscriber that does not key on `token` or `truncated` needs no change.
+
+## Environment conflicts are errors
+
+- **What changed:** Configuration resolution now rejects an environment key
+  set as both a plain value and a nested object, such as `MDTABLEFIX_WRAP` with
+  `MDTABLEFIX_WRAP__INNER`. The diagnostic names the overlapping key:
+  ``environment key `wrap` conflicts: found object and string``. Previously the
+  provider resolved the pair by enumeration order.
+- **Who is affected:** A run that exported both shapes for the same key. The
+  schema has no nested keys, so the child variable is almost always a typo.
+- **Migration action:** Remove the unintended variable, or rename one side so
+  the parent and the leaf no longer overlap. A run without such a pair is
+  unchanged.

@@ -92,7 +92,7 @@ pub(super) fn refuse(
 /// subdirectory — is allowed; anything else is refused before the loader can
 /// read it. A parent that does not canonicalize is left to the loader, which
 /// reports the missing directory itself.
-fn escapes_directory(path: &Path, resolved: &Path) -> bool {
+pub(super) fn escapes_directory(path: &Path, resolved: &Path) -> bool {
     let parent = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())

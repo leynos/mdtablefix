@@ -12,6 +12,8 @@
 #[cfg(unix)]
 use std::path::Path;
 
+use proptest::prelude::*;
+
 use super::{
     ConfigError,
     test_support::{Fixture, Scope, resolve, write},
@@ -221,6 +223,74 @@ fn a_symlinked_configuration_root_is_not_an_escape() {
     let settings = resolve(&["mdtablefix"], &environment).expect("the directory link is allowed");
 
     assert!(settings.opts.wrap, "the discovered file must load");
+}
+
+/// A same-directory candidate symlink loads valid configuration.
+///
+/// The refusal is about leaving the directory, not about links in general. A
+/// dotfile link to a checked-in file in the same directory is followed, and
+/// the target's settings apply.
+#[cfg(unix)]
+#[test]
+fn a_same_directory_symlink_loads_valid_configuration() {
+    let fixture = Fixture::new();
+    let directory = fixture.base("xdg").join("mdtablefix");
+    std::fs::create_dir_all(&directory).expect("create the configuration directory");
+    write(&directory.join("dotfiles.toml"), "wrap = true\n");
+    std::os::unix::fs::symlink("dotfiles.toml", directory.join("config.toml"))
+        .expect("create the symlink");
+    let environment = fixture.environment();
+
+    let settings = resolve(&["mdtablefix"], &environment).expect("the linked file loads");
+
+    assert!(settings.opts.wrap, "the target's setting must apply");
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// The containment decision matches canonical component paths.
+    ///
+    /// A target with one or more parent hops leaves the candidate directory
+    /// even when its first name shares a prefix with that directory; a string
+    /// prefix check would wrongly admit `mdtablefix2`. Zero hops stays inside
+    /// at any depth. The oracle is the generated hop count, not the function
+    /// under test.
+    #[test]
+    fn containment_matches_canonical_component_paths(
+        inner in prop::collection::vec(
+            prop::sample::select(vec![
+                "sub", "nested", "conf", "config", "configx", "mdtablefix2",
+            ]),
+            1..4,
+        ),
+        parent_hops in 0usize..3,
+    ) {
+        let fixture = Fixture::new();
+        let candidate_dir = fixture.base("xdg").join("mdtablefix");
+        std::fs::create_dir_all(&candidate_dir).expect("create the candidate directory");
+        let mut target = candidate_dir.clone();
+        for _ in 0..parent_hops {
+            target.push("..");
+        }
+        for segment in &inner {
+            target.push(segment);
+        }
+        write(&target, "wrap = true\n");
+        let candidate = candidate_dir.join("candidate.toml");
+        let resolved = std::fs::canonicalize(&target).expect("canonicalize the target");
+
+        let escapes = super::extends::escapes_directory(&candidate, &resolved);
+
+        prop_assert_eq!(
+            escapes,
+            parent_hops > 0,
+            "target {:?} under {:?} with {} parent hops",
+            target,
+            candidate_dir,
+            parent_hops
+        );
+    }
 }
 
 /// Installs a link that climbs out of the candidate's directory.

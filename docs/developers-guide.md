@@ -2176,6 +2176,17 @@ resolution table in `src/config_tests.rs`, the failure cases in
 `src/config_extends_tests.rs`, and the refusal itself in
 `src/config_extends.rs`.
 
+The `extends` pre-scan and the loader have to agree about which file is in play.
+`src/config_extends.rs` runs `refuse()` before resolution: it canonicalizes
+each candidate, refuses a canonical target that leaves the candidate's
+directory with a path-only `ConfigError::UnsafeSymlink` (the v0.12.0 loader
+follows such a link and quotes a malformed target's line, so the refusal
+restores the confinement the older loader applied), and otherwise reads a
+regular in-directory target and refuses a top-level `extends`. A same-directory
+link, or a link into a subdirectory, is still judged by its target's contents.
+The order matches the loader's canonicalize-first order, so the two cannot
+inspect different files.
+
 `tests/cli_config_dependency_contract.rs` holds that boundary by scanning every
 file under `src/` for the framework's name and allowing it only in the six
 files named by its `BINARY_ONLY` constant, so a new module that names the

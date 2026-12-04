@@ -155,6 +155,14 @@ on the migrated tree. The targeted
 `cargo tree -i ortho_config` reports 0.12.0 with `mdtablefix` as its only
 dependent.
 
+The third assessment round (head `f1b340b`) asked for a baseline-record
+correction and a positive same-directory link test. The record now says
+`tests/env_access_enforcement.rs` existed at the surveyed commit and was
+removed by `f3a43a4` before the base; the positive loading case and a
+containment property test are added, and the developers' and 0.7.0 migration
+guides document the new behaviour. The next gate run expects 3,169 libtest
+tests.
+
 Both pre-readiness assessments returned `incomplete` on head `8b99990` with a
 shared blocking finding: v0.12.0's loader follows an outward symlink, so a
 malformed target's line could reach the diagnostic even though no `extends`
@@ -201,18 +209,18 @@ on the new head.
 
 - 2026-12-04: Disposed of CodeRabbit's pre-merge warnings on the repaired
   candidate. Developer Documentation: the ADR's `## Decision` section is
-  restored byte-identical to `715ae51`, and the v0.12.0 loader order and
-  symlink confinement are recorded in a dated `## Revision history` section
-  instead. Testing (Property / Proof): the containment invariant now has fixed
-  cases for every branch — escape, same-directory link, link into a
-  subdirectory, symlinked configuration root, and non-regular entry (whose
-  message is now asserted) — and a generated test would exercise
-  `Path::starts_with` over canonical paths without a new oracle, so none was
-  added. The optional snapshot for the conflict diagnostic was not adopted
-  because this repository deliberately asserts stable fragments rather than
-  pinning third-party wording. The user-facing advisory is met with an
-  `[Unreleased]` changelog entry; the 0.7.0 migration guide remains scoped to
-  the tracing-event change it documents.
+  restored byte-identical to `715ae51`, the v0.12.0 loader order and symlink
+  confinement are recorded in a dated `## Revision history` section, and the
+  developers' guide now documents the pre-scan. Testing (Property / Proof): the
+  containment invariant has fixed cases for every branch and a `proptest` that
+  generates one to three path segments under zero to two parent hops, including
+  prefix-sharing names such as `mdtablefix2`; the oracle is the generated hop
+  count, so a string-prefix implementation fails. The optional snapshot for the
+  conflict diagnostic was not adopted because this repository deliberately
+  asserts stable fragments rather than pinning third-party wording. The
+  user-facing documentation warning is met by a new section in
+  `docs/v0-7-0-migration-guide.md` as well as the `[Unreleased]` changelog
+  entry.
 - 2026-12-04: Restore an effective symlink boundary rather than only
   inspecting the target. The pre-scan canonicalizes each candidate, compares
   the target with the canonical candidate directory, and refuses a target that
@@ -232,10 +240,13 @@ on the new head.
   and the target fragments no longer exist in the v0.12.0 guide, so the note
   points readers at the v0.10.0 upstream commit instead.
 - 2026-12-04: `tests/env_access_enforcement.rs`, named by the issue's baseline
-  survey, does not exist at `715ae51` or at the surveyed commit. The
-  environment-access policy is enforced by `tests/env_access_policy.rs`, the
-  Clippy `disallowed_methods` deny and `clippy.toml`; the absence is recorded
-  rather than papered over by inventing a file.
+  survey, existed at the surveyed commit
+  `be79cc1e0062f88d1e9f9316e299e0eaef0cef9b` and was removed by `f3a43a4`
+  ("Delete the Clippy-fires test that compiled a fixture", #759) before the
+  comparison base; it is absent at `715ae51`. The current
+  `tests/env_access_policy.rs` checks policy configuration and gate wiring and
+  is not the same executable fixture test. The Clippy `disallowed_methods` deny
+  and `clippy.toml` carry the ambient-environment prohibition.
 - 2026-12-04: CodeRabbit's local review
   (`coderabbit review --agent --base main`) reported one minor documentation
   finding: the developers' guide said eight files belonged to `src/config.rs`
@@ -362,9 +373,13 @@ migration preserves them. The obligations are:
    malformed target holds a marker; the run must fail with
    `ConfigError::UnsafeSymlink`, standard output must stay empty, and neither
    stream may carry the marker. Non-vacuity: without the refusal the v0.12
-   loader reads the target and its parse diagnostic quotes the marker, while a
-   same-directory symlink declaring `extends` is still judged by its target and
-   refused as `UnsupportedExtends`.
+   loader reads the target and its parse diagnostic quotes the marker; a
+   same-directory symlink to a valid file loads and its setting applies; a
+   same-directory link declaring `extends` is judged by its target and refused
+   as `UnsupportedExtends`; and the
+   `containment_matches_canonical_component_paths` property test generates zero
+   to two parent hops over prefix-sharing names, with the hop count as its
+   independent oracle.
 5. A scalar/object environment conflict is a configuration error naming the
    dotted key. Evidence: new in-process case asserting the message, and a
    process-level case asserting exit 2. Non-vacuity: the same variables without
