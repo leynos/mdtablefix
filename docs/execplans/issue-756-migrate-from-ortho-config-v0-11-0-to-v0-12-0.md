@@ -28,14 +28,15 @@ configuration selectors fail closed, typed subcommand loaders require
 `RequiredConfigSchema`, `CsvEnv` deep-merges nested siblings and rejects
 scalar/object conflicts, and documentation/agent metadata gained fields.
 
-After this change, a user observes no difference in formatting, help text, exit
-statuses, configuration discovery or diagnostics. Internally, the dependency
-and its lockfile resolve at 0.12.0, the release documentation is vendored
-byte-for-byte with recorded provenance, and regression tests pin the
-migration-guide behaviours that could silently regress: an invalid explicit
-selector fails even beside a valid automatic candidate, nested environment
-siblings remain harmless, and a scalar/object environment conflict is reported
-as a configuration error rather than resolved by enumeration order.
+After this change, formatting, help text and the existing exit-status contract
+are unchanged, while two configuration behaviours deliberately change and are
+documented (see `Constraints`). Internally, the dependency and its lockfile
+resolve at 0.12.0, the release documentation is vendored byte-for-byte with
+recorded provenance, and regression tests pin the migration-guide behaviours
+that could silently regress: an invalid explicit selector fails even beside a
+valid automatic candidate, nested environment siblings remain harmless, and a
+scalar/object environment conflict is reported as a configuration error rather
+than resolved by enumeration order.
 
 ## Constraints
 
@@ -141,9 +142,10 @@ Hard invariants that must not be violated.
   refusal), `f1b340b` (ADR restoration, branch cases, link mapping), `9da01f2`
   (positive same-directory load, first property test), `133cbef` (end-to-end
   candidate-symlink property test, conflict type names, documentation), and
-  `7ea0cbe` (test-module split for the 400-line limit). The current candidate
-  awaits the final five-gate run, push and reassessment; merge follows at
-  equilibrium.
+  `7ea0cbe` (test-module split for the 400-line limit), and `ec586ae`
+  (constraint reconciliation). The six deterministic gates pass on `7ea0cbe`
+  with `check-fmt` re-run on `ec586ae`, the branch is pushed, and the final
+  reassessment is in progress; merge follows at equilibrium.
 
 The red run has four discriminating failures. In process,
 `a_scalar_and_object_environment_conflict_is_reported` resolved the pair

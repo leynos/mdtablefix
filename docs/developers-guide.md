@@ -2162,7 +2162,7 @@ deterministically.
 ## Configuration layering
 
 `src/config.rs` is a binary-only module: `src/main.rs` declares it and
-`src/lib.rs` does not, so the reusable library never names `ortho_config`. Nine
+`src/lib.rs` does not, so the reusable library never names `ortho_config`. Ten
 more files belong to it. `src/config_schema.rs` holds the schema and the
 constants, and `src/config_extension.rs` parses the extension list a
 configuration source supplies; each is split out because the resolution logic
