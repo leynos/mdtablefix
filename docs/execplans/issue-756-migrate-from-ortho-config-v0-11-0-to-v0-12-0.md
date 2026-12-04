@@ -137,11 +137,13 @@ Hard invariants that must not be violated.
   pre-scan canonicalizes first; the in-process migration cases (10) and the
   process-level failure binary (15) pass (`/tmp/green-*-756.out`).
 - [x] EP-M4: ADR 0014, the user's guide and the developers' guide updated.
-- [x] EP-M5: the five gates pass on each committed head. The latest completed
-  run (`/tmp/round4-756-*.out`) is check-fmt 6 s, lint 2 min 35 s, test 12 min
-  48 s, markdownlint 4 s, nixie 1 s, with 3,169 libtest tests passed, 0 failed,
-  0 ignored and 45 doctests passed with 21 ignored. The current round-5
-  candidate keeps that inventory.
+- [x] EP-M5: the six deterministic gates pass on the code commit `7ea0cbe`
+  (`/tmp/round6-756-*.out`: check-fmt 5 s, lint 254 s, typecheck 27 s, test 459
+  s, markdownlint 4 s, nixie 0.4 s) with 3,169 libtest tests passed, 0 failed,
+  0 ignored and 45 doctests passed with 21 ignored. Every later head changes
+  documentation only; `check-fmt` was re-run on `ec586ae` and `f3bd508`
+  (`/tmp/round6b-756-check-fmt.out`, `/tmp/final2-check-fmt-756.out`), and
+  Markdown lint was re-run on the final head.
 - [ ] EP-M6: PR 763 is open. Repair commits: `8d574c3` (outward-symlink
   refusal), `f1b340b` (ADR restoration, branch cases, link mapping), `9da01f2`
   (positive same-directory load, first property test), `133cbef` (end-to-end
@@ -422,8 +424,11 @@ migration preserves them. The obligations are:
    same-directory link declaring `extends` is judged by its target and refused
    as `UnsupportedExtends`; and the
    `config::contains_tests::candidate_symlinks_are_classified_by_their_target`
-   property test generates real candidate symlinks with zero to two parent hops
-   over prefix-sharing names, with the hop count as its independent oracle.
+   property test builds real candidate symlinks — relative inside targets,
+   chained inside and outside links, sibling directories whose names share the
+   candidate's prefix, and a symlinked configuration root — and uses each
+   layout's construction-time inside/outside classification as its independent
+   oracle.
 5. A scalar/object environment conflict is a configuration error naming the
    dotted key. Evidence: new in-process case asserting the message, and a
    process-level case asserting exit 2. Non-vacuity: the same variables without
@@ -564,7 +569,7 @@ impasse is reported with evidence.
   documentation findings (commits `8d574c3`, `f1b340b`, `9da01f2`, `133cbef`).
 - 2026-12-04: Split the generated containment cases to satisfy the 400-line
   module limit, reconciled the no-change constraint with the two documented
-  exceptions, and recorded the final gate results and scope revision (commits
-  `7ea0cbe`, `ec586ae`, `6a27215`). The six deterministic gates pass on
-  `7ea0cbe` with `check-fmt` re-run on the final head; hosted CI is green on
-  `ec586ae` and running on `6a27215`.
+  exceptions, and recorded the scope revision (commits `7ea0cbe`, `ec586ae`,
+  `6a27215`, `f3bd508`). The definitive six-gate run is on `7ea0cbe`; every
+  later head changes documentation only, with `check-fmt` and Markdown lint
+  re-run. Hosted CI is green on `ec586ae` and running on the final head.
