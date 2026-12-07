@@ -247,12 +247,12 @@ on the repaired head.
   overstated. The contents index warns that vendored relative links open the
   local guide and points at the provenance mapping; the provenance note checks
   both tag commits when diagnosing drift. The ignored-test constraint now
-  prohibits only new ignores, and the Green paragraph and EP-M3 state that the
-  earlier nine-case count was corrected to ten in-process cases at `8d574c3`
-  (five environment and five extends), with the final set at fourteen. The
-  merge-authority bullet attributes readiness and squash-merge to the
-  maintainer's assignment for this session; absent that assignment they remain
-  the maintainer's decision.
+  prohibits only new ignores. This entry records the nine-to-ten correction;
+  the Green paragraph and EP-M3 record the corrected ten in-process cases at
+  `8d574c3` (five environment and five extends), with the final set at
+  fourteen. The merge-authority bullet attributes readiness and squash-merge to
+  the maintainer's assignment for this session; absent that assignment they
+  remain the maintainer's decision.
 - 2026-12-04: Scope-tolerance revision after the assessment rounds. The
   non-ExecPlan diff measures 2,479 net added lines across 22 files: 535 in code
   and tests, 3 in configuration and 1,941 in documentation. That exceeds the
