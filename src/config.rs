@@ -176,10 +176,10 @@ pub enum ConfigError {
     /// confinement did before v0.12.0. See [`extends`].
     ///
     /// The check and the loader's read are separate filesystem operations. A
-    /// local process that replaces the candidate after the check can still
-    /// make the loader follow a new target. This guard covers a committed or
-    /// accidental link, not a concurrent writer that already controls the
-    /// candidate's directory.
+    /// local process that replaces the candidate, or a file the candidate
+    /// traverses, after the check can still make the loader follow a new
+    /// target. This guard covers a committed or accidental link, not a
+    /// concurrent writer that can modify the path the loader later reads.
     #[error(
         "configuration file '{}' is a symbolic link whose target leaves its directory, \
          which this tool does not follow: name the target directly, or link within the \

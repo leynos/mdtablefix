@@ -499,9 +499,10 @@ inherited `extends` key" above rather than the decision there, which stands.
 The Date above records this revision and the References below were updated in
 place; the Decision text is byte-identical to the accepted version. The scan
 and the loader's read are separate filesystem operations, so a concurrent
-writer that replaces the candidate between them can still redirect the read;
-the guard covers a committed or accidental link, not a writer who already
-controls the candidate's directory.
+writer that replaces the candidate, or a file the candidate traverses, between
+them can still redirect the read; a writable subdirectory the candidate passes
+through is therefore part of the exposure. The guard covers a committed or
+accidental link, not a writer who can modify the path the loader later reads.
 
 ## Consequences
 

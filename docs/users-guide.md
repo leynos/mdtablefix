@@ -340,8 +340,8 @@ on standard error and nothing on standard output:
   `config.toml` to a checked-in file, while a link that leaves the directory is
   refused path-only before its target is opened. That refusal is what keeps a
   committed dotfile link from reading, or quoting a line from, an unrelated
-  file. A process that replaces the candidate after the check is outside this
-  guarantee.
+  file. A process that replaces the candidate, or a file the candidate
+  traverses, after the check is outside this guarantee.
 
 An unknown key is ignored, so a file written for a newer version still loads. A
 missing file at an automatic location is not an error; it simply contributes
