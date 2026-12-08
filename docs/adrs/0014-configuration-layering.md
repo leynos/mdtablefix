@@ -6,7 +6,7 @@ Accepted.
 
 ## Date
 
-2026-10-27.
+2026-10-27, revised 2026-12-04.
 
 ## Context
 
@@ -56,6 +56,16 @@ four-digit prefix. `docs/documentation-style-guide.md` instead prescribes
 `docs/adrs/` deviates from that template in the same way, so following the
 local form is the consistent choice; changing the convention is a
 repository-wide decision and is not made here.
+
+Revision note (2026-12-04): the dependency moved to `ortho_config` v0.12.0
+under issue #756. The policy recorded here is unchanged, but two implementation
+details moved with the framework. The file loader now canonicalizes a candidate
+before it checks or reads it, so the `extends` pre-scan below does the same;
+the pre-scan also refuses a symlink target that leaves the candidate's
+directory, restoring the confinement the v0.11.0 loader applied; and `CsvEnv`
+now rejects a key set as both a scalar and an object instead of letting
+enumeration order choose. The vendored guides and their provenance note record
+the current release.
 
 ## Decision
 
@@ -469,6 +479,31 @@ it through Cargo. No `--config-path` option is added either: explicit selection
 is `MDTABLEFIX_CONFIG_PATH` alone, which keeps `--help` free of any
 configuration flag.
 
+## Revision history: 2026-12-04 (v0.12.0 loader order)
+
+The `ortho_config` v0.12.0 migration (issue #756) changed the loader in two
+ways this record must account for without rewriting the decision above. The
+loader now canonicalizes a candidate before it checks or reads it, and it
+follows a symlink wherever the target points, quoting a line from a malformed
+target into its diagnostic. The second change reopens the disclosure class the
+`extends` refusal exists to close, because a committed `.mdtablefix.toml`
+symlink could name any readable file.
+
+The pre-scan therefore performs the canonicalization itself and refuses a
+target that leaves the candidate's canonical directory with a path-only
+`ConfigError::UnsafeSymlink`, before the loader runs. A same-directory relative
+link, or a link into a subdirectory, is still read and judged by its contents.
+This is a deliberate narrowing of the newer loader, restoring the confinement
+the v0.10.0-era loader applied. It changes the order described in "Refuse the
+inherited `extends` key" above rather than the decision there, which stands.
+The Date above records this revision and the References below were updated in
+place; the Decision text is byte-identical to the accepted version. The scan
+and the loader's read are separate filesystem operations, so a concurrent
+writer that replaces the candidate, or a file the candidate traverses, between
+them can still redirect the read; a writable subdirectory the candidate passes
+through is therefore part of the exposure. The guard covers a committed or
+accidental link, not a writer who can modify the path the loader later reads.
+
 ## Consequences
 
 - With no file, no `MDTABLEFIX_CONFIG_PATH`, and no `MDTABLEFIX_*` variable, the
@@ -507,17 +542,23 @@ configuration flag.
 
 ## References
 
-- [`ortho_config` v0.10.0 user's guide](../ortho-config-users-guide.md), the
+- [`ortho_config` v0.12.0 user's guide](../ortho-config-users-guide.md), the
   vendored reference for discovery, the environment provider, and merging.
-- [Provenance of the vendored guides](../ortho-config-v0-10-0-provenance.md),
-  the tag, commit, and checksums the guides were imported from.
+- [Provenance of the vendored guides](../ortho-config-provenance.md), the tags,
+  commits, and checksums the guides were imported from.
+- [Migrating `ortho_config` to v0.12.0](../ortho-config-v0-12-0-migration-guide.md),
+  the v0.11.0-to-v0.12.0 delta.
 - [Migrating `ortho_config` to v0.10.0](../ortho-config-v0-10-0-migration-guide.md),
-  the v0.9.0-to-v0.10.0 delta.
+  the retained v0.9.0-to-v0.10.0 delta from the original adoption.
 - [Environment seam taxonomy](0012-environment-seam-taxonomy.md), the policy
   that requires the environment source to be injected.
 - [Git file selection](0010-git-file-selection.md), the selection whose
   extension list and switches the schema configures.
 - [Issue #666](https://github.com/leynos/mdtablefix/issues/666), which requested
   this adoption and the behaviour-preservation constraint.
+- [Issue #756](https://github.com/leynos/mdtablefix/issues/756), which moved the
+  dependency to v0.12.0.
 - [`ortho_config` issue #627](https://github.com/leynos/ortho-config/issues/627),
-  why the dependency carries default features.
+  the feature report that explained why the dependency carried default features
+  at adoption; the current reason is that the binary needs both the TOML and
+  `serde_json` providers.

@@ -2162,33 +2162,60 @@ deterministically.
 ## Configuration layering
 
 `src/config.rs` is a binary-only module: `src/main.rs` declares it and
-`src/lib.rs` does not, so the reusable library never names `ortho_config`. Five
+`src/lib.rs` does not, so the reusable library never names `ortho_config`. Ten
 more files belong to it. `src/config_schema.rs` holds the schema and the
-constants, split out because the resolution logic and the type it folds over
-read better apart. Four `#[path]` modules follow their declaring file: the
-shared fixture `src/config_test_support.rs`, the resolution table in
-`src/config_tests.rs`, the failure cases in `src/config_error_tests.rs`, and the
-`extends` refusal in `src/config_extends.rs`.
+constants, and `src/config_extension.rs` parses the extension list a
+configuration source supplies; each is split out because the resolution logic
+and the concern it carries read better apart, and the split keeps the
+production module inside the 400-line limit. The other `#[path]` modules follow
+their declaring file: the shared fixture `src/config_test_support.rs`, the
+resolution table in `src/config_tests.rs`, the failure cases in
+`src/config_error_tests.rs`, the missing-selector case in
+`src/config_missing_file_tests.rs`, the environment and selector cases in
+`src/config_env_tests.rs`, the `extends` agreement cases in
+`src/config_extends_tests.rs`, the generated symlink-layout cases in
+`src/config_contains_tests.rs`, and the refusal itself in
+`src/config_extends.rs`.
+
+The `extends` pre-scan and the loader have to agree about which file is in play.
+`src/config_extends.rs` runs `refuse()` before resolution: it canonicalizes
+each candidate, refuses a canonical target that leaves the candidate's
+directory with a path-only `ConfigError::UnsafeSymlink` (the v0.12.0 loader
+follows such a link and quotes a malformed target's line, so the refusal
+restores the confinement the older loader applied), and otherwise reads a
+regular in-directory target and refuses a top-level `extends`. A same-directory
+link, or a link into a subdirectory, is still judged by its target's contents.
+The order matches the loader's canonicalize-first order, but the check and the
+read remain separate operations: a writer that replaces the candidate, or a
+traversed entry, after the pre-scan can still make the loader inspect a
+different file. That is the documented limitation, not a guarantee that both
+reads see the same bytes. The unit cases live in `src/config_extends_tests.rs`,
+the process-level refusals in `tests/support/candidate_refusals.rs`, and
+[ADR 0014](adrs/0014-configuration-layering.md) records the change in its dated
+revision history.
 
 `tests/cli_config_dependency_contract.rs` holds that boundary by scanning every
-file under `src/` for the framework's name and allowing it only in those six
-files, so a new module that names the framework fails the suite until it is
-declared binary-only as well. The list is a constant in the test, and adding a
-file to it is a deliberate statement that the file cannot be reached from
-`src/lib.rs`; the second test asserts the reachability half rather than
-trusting the list. It does so by walking the module graph from `src/lib.rs` with
-`tests/support/module_graph.rs`, which follows `mod` declarations, `#[path]`
-attributes and `include!` alike, because text cannot see that
-`#[path = "config.rs"] mod settings;` reaches the same file under a name no
-literal check would recognize. A declaration naming no existing file is an
-error rather than a skipped edge, so a resolver that quietly stopped following
-one would fail rather than pass. The walker expands no macros, so a macro whose
-body or arguments write `mod` is reported as unanalysable instead of skipped: a
-`sneak!()` emitting `#[path = "config_schema.rs"] mod settings;` would
-otherwise reach a binary-only file while every file the walk reads stayed
-clean. A macro invoked elsewhere with a body that writes no `mod` token remains
-undetectable, and that residual gap is recorded in the ExecPlan's
-`Residual gaps` rather than claimed away.
+file under `src/` for the framework's name and allowing it only in the six
+files named by its `BINARY_ONLY` constant, so a new module that names the
+framework fails the suite until it is declared binary-only as well. Five of
+those six currently name it; an allowed file that does not is harmless, because
+the constant is a permission rather than a claim about content. The list is a
+constant in the test, and adding a file to it is a deliberate statement that
+the file cannot be reached from `src/lib.rs`; the second test asserts the
+reachability half rather than trusting the list. It does so by walking the
+module graph from `src/lib.rs` with `tests/support/module_graph.rs`, which
+follows `mod` declarations, `#[path]` attributes and `include!` alike, because
+text cannot see that `#[path = "config.rs"] mod settings;` reaches the same
+file under a name no literal check would recognize. A declaration naming no
+existing file is an error rather than a skipped edge, so a resolver that
+quietly stopped following one would fail rather than pass. The walker expands
+no macros, so a macro whose body or arguments write `mod` is reported as
+unanalysable instead of skipped: a `sneak!()` emitting
+`#[path = "config_schema.rs"] mod settings;` would otherwise reach a
+binary-only file while every file the walk reads stayed clean. A macro invoked
+elsewhere with a body that writes no `mod` token remains undetectable, and that
+residual gap is recorded in the ExecPlan's `Residual gaps` rather than claimed
+away.
 
 The manifest carries a second, coarser half of the same boundary.
 `ortho_config` and `serde` are `optional`, the default-on `cli` feature is what

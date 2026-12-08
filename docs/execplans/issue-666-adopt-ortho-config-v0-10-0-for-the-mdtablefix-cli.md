@@ -267,9 +267,14 @@ actual current state of the work.
       `docs/ortho-config-users-guide.md` and
       `docs/ortho-config-v0-10-0-migration-guide.md`; their SHA-256 values
       still match the tag blobs exactly. Provenance lives in a separate
-      `docs/ortho-config-v0-10-0-provenance.md`, so the copies stay
-      byte-identical, and all three files are indexed from
-      `docs/contents.md`.
+      `docs/ortho-config-provenance.md` (renamed after this plan from
+      `docs/ortho-config-v0-10-0-provenance.md`; the v0.10.0 details now sit
+      under "Retained historical guide"), so the copies stay byte-identical,
+      and all three files are indexed from `docs/contents.md`. The v0.10.0
+      user's guide is no longer vendored: the current
+      `docs/ortho-config-users-guide.md` is the v0.12.0 copy, so the
+      user's-guide hash in this record is historical. The migration guide
+      remains byte-identical.
 - [x] EP-M2: write ADR 0014 and the design-document section; update
       `docs/contents.md` and the two stale sentences in
       `docs/execplans/check-option.md`. Done 2026-10-27:
@@ -1648,15 +1653,14 @@ plan status to `BLOCKED` until the deviation is accepted.
   `cargo-mdtablefix` and is not invoked through Cargo. Date/Author: 2026-10-26,
   planning agent.
 - Decision: the imported guides stay byte-identical to the tag blobs, and
-  their provenance lives in `docs/ortho-config-v0-10-0-provenance.md` rather
-  than in a header inside each guide, departing from the
-  `docs/rstest-bdd-users-guide.md` precedent. Rationale: the issue requires
-  provenance *and* an auditable identity for each imported file, and those two
-  requirements conflict the moment text is prepended, because the hash then
-  covers the added paragraph rather than upstream's document. A separate note
-  satisfies both: `sha256sum` of the copy matches the recorded upstream blob,
-  and the re-sync procedure is a plain diff. Date/Author: 2026-10-26,
-  implementation agent.
+  their provenance lives in `docs/ortho-config-provenance.md` rather than in a
+  header inside each guide, departing from the `docs/rstest-bdd-users-guide.md`
+  precedent. Rationale: the issue requires provenance *and* an auditable
+  identity for each imported file, and those two requirements conflict the
+  moment text is prepended, because the hash then covers the added paragraph
+  rather than upstream's document. A separate note satisfies both: `sha256sum`
+  of the copy matches the recorded upstream blob, and the re-sync procedure is
+  a plain diff. Date/Author: 2026-10-26, implementation agent.
 - Decision: ADR 0014 mirrors ADR 0012's shape — a bare
   `# Configuration layering` title, `Status`, `Date`, prose `Context`,
   `Decision` with `###` subsections, bulleted `Consequences`, and bulleted
@@ -1846,8 +1850,8 @@ plan status to `BLOCKED` until the deviation is accepted.
 - Decision (CodeRabbit round two, rejected twice): do not retarget the links
   inside `docs/ortho-config-users-guide.md` or
   `docs/ortho-config-v0-10-0-migration-guide.md`. Rationale:
-  `docs/ortho-config-v0-10-0-provenance.md` states the invariant — both files
-  are byte-for-byte copies of their tag blobs, with SHA-256 values recorded per
+  `docs/ortho-config-provenance.md` states the invariant — both files are
+  byte-for-byte copies of their tag blobs, with SHA-256 values recorded per
   file, "this note is kept beside them rather than inside them, precisely so
   they stay byte-identical." Editing a link is an edit to a vendored artefact,
   and the provenance check would then fail. Date/Author: 2026-10-27,
@@ -1913,10 +1917,10 @@ were the same defect reported twice and are closed by one change.
   location the code cannot supply. Date/Author: 2026-10-27, implementation
   agent.
 - Decision (accepted, documentation only): record the re-sync check for each
-  vendored file separately in `docs/ortho-config-v0-10-0-provenance.md`.
-  Rationale: the two copies come from different upstream files, so a matching
-  hash for one says nothing about the other, and a single combined check would
-  let the second drift unnoticed. Date/Author: 2026-10-27, implementation agent.
+  vendored file separately in `docs/ortho-config-provenance.md`. Rationale: the
+  two copies come from different upstream files, so a matching hash for one
+  says nothing about the other, and a single combined check would let the
+  second drift unnoticed. Date/Author: 2026-10-27, implementation agent.
 - Decision (duplicate): the two findings about the reachability check describe
   the same defect — one named the missing resolution rule, the other the
   declaration form that hides it. Both are closed by the walk, and the negative
@@ -2742,11 +2746,11 @@ repository.
 EP-M1, the document import. Add `docs/ortho-config-users-guide.md` and
 `docs/ortho-config-v0-10-0-migration-guide.md`, byte-identical to the blobs at
 commit `38812c563e3953a490e3efc202609f37e21a0517`. Provenance goes in a third
-file, `docs/ortho-config-v0-10-0-provenance.md`, carrying the repository, the
-tag, the tag object, the commit, each upstream path, and each SHA-256, plus the
-re-sync recipe and the version boundary. Keeping it beside the copies rather
-than inside them is what preserves byte-identity: a prepended provenance
-paragraph changes the file, and so changes its hash. Add all three files to
+file, `docs/ortho-config-provenance.md`, carrying the repository, the tag, the
+tag object, the commit, each upstream path, and each SHA-256, plus the re-sync
+recipe and the version boundary. Keeping it beside the copies rather than
+inside them is what preserves byte-identity: a prepended provenance paragraph
+changes the file, and so changes its hash. Add all three files to
 `docs/contents.md` under "Reference material".
 
 EP-M2, the design record. Add `docs/adrs/0014-configuration-layering.md` with
@@ -3044,7 +3048,7 @@ $ wc -l docs/ortho-config-users-guide.md docs/ortho-config-v0-10-0-migration-gui
 
 Nothing is then edited into either file: the checksum check re-runs and must
 produce the same hashes, and the provenance, re-sync recipe, and version
-boundary are written to `docs/ortho-config-v0-10-0-provenance.md` instead:
+boundary are written to `docs/ortho-config-provenance.md` instead:
 
 ```console
 $ sha256sum docs/ortho-config-users-guide.md \

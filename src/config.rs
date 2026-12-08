@@ -47,7 +47,7 @@ pub(crate) use self::schema::ConfigFile;
 use self::schema::{APP_NAME, CONFIGURED_ARGUMENTS, ENV_PREFIX, ENV_SEPARATOR, SELECTOR_VARIABLE};
 use crate::{
     command::{Cli, FormatOpts, is_typed},
-    select::extensions::{ExtensionFilter, parse_extension},
+    select::extensions::ExtensionFilter,
 };
 
 /// The settings the driver consumes, after every layer is merged.
@@ -116,7 +116,7 @@ impl Settings {
 
         Ok(Self {
             opts: formatting_options(&config, cli),
-            md_exts: extension_filter(&config, cli)?,
+            md_exts: extension::filter(&config, cli)?,
             // A typed path always means a file run: a positional argument is the
             // user's own statement of what to act on, so it outranks a
             // configured `git` rather than being silently overridden by it.
@@ -134,14 +134,15 @@ impl Settings {
 
 /// Everything that can go wrong while resolving configuration.
 ///
-/// Three variants, each with a producer. `UnsupportedExtends` is this module's
-/// own refusal, raised before the framework reads any file; the other two come
-/// from outside it. The framework's own vocabulary distinguishes a file that
-/// failed to load from a merge that failed, but both arrive here as an
-/// [`OrthoError`]: its variants are opaque enough that re-splitting them would
-/// invent distinctions the framework does not promise to keep. The path a file
-/// error names is inside the wrapped error's own message, so the diagnostic
-/// still says which file to fix.
+/// Four variants, each with a producer. `UnsupportedExtends` and
+/// `UnsafeSymlink` are this module's own refusals, raised before the framework
+/// reads any file; `InvalidValue` and the wrapped merge errors have their own
+/// producers in resolution. The framework's own vocabulary distinguishes a
+/// file that failed to load from a merge that failed, but both arrive here as
+/// an [`OrthoError`]: its variants are opaque enough that re-splitting them
+/// would invent distinctions the framework does not promise to keep. The path
+/// a file error names is inside the wrapped error's own message, so the
+/// diagnostic still says which file to fix.
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
     /// A configuration source supplied a value that cannot be used.
@@ -165,6 +166,28 @@ pub enum ConfigError {
     )]
     UnsupportedExtends {
         /// The file that declared the key.
+        path: std::path::PathBuf,
+    },
+    /// A candidate is a symbolic link whose target leaves its directory.
+    ///
+    /// The loader follows such a link, and a malformed target would put one of
+    /// its lines into the diagnostic the composition root prints. Refusing the
+    /// link before it is read closes that route, as the loader's own
+    /// confinement did before v0.12.0. See [`extends`].
+    ///
+    /// The check and the loader's read are separate filesystem operations. A
+    /// local process that replaces the candidate, or a file the candidate
+    /// traverses, after the check can still make the loader follow a new
+    /// target. This guard covers a committed or accidental link, not a
+    /// concurrent writer that can modify the path the loader later reads.
+    #[error(
+        "configuration file '{}' is a symbolic link whose target leaves its directory, \
+         which this tool does not follow: name the target directly, or link within the \
+         same directory",
+        path.display()
+    )]
+    UnsafeSymlink {
+        /// The candidate path, never its target.
         path: std::path::PathBuf,
     },
     /// The layered merge rejected the combination of sources.
@@ -346,45 +369,22 @@ fn formatting_options(config: &ConfigFile, cli: &Cli) -> FormatOpts {
     }
 }
 
-/// The extension filter configuration supplied, or the command line's.
-///
-/// Configuration values did not pass through clap's `value_parser`, so they are
-/// parsed here with the same function. A rejected value names the key rather
-/// than silently narrowing the selection.
-///
-/// An empty list is rejected for the reason [`parse_extension`] refuses an
-/// empty value: a filter that matches nothing selects nothing, and a `--git`
-/// run would then report an empty selection the user could not explain from the
-/// file they wrote. The command line cannot reach the state — `--md-exts`
-/// requires at least one value — so this is the one path where the guard is
-/// needed.
-fn extension_filter(config: &ConfigFile, cli: &Cli) -> Result<ExtensionFilter, ConfigError> {
-    let Some(values) = config.md_exts.as_deref() else {
-        return Ok(cli.extensions());
-    };
-    if values.is_empty() {
-        return Err(ConfigError::InvalidValue {
-            key: String::from("md_exts"),
-            message: String::from("the extension list must name at least one extension"),
-        });
-    }
-
-    values
-        .iter()
-        .map(|value| {
-            parse_extension(value).map_err(|error| ConfigError::InvalidValue {
-                key: String::from("md_exts"),
-                message: error.to_string(),
-            })
-        })
-        .collect()
-}
-
+#[cfg(all(test, unix))]
+#[path = "config_contains_tests.rs"]
+mod contains_tests;
+#[cfg(test)]
+#[path = "config_env_tests.rs"]
+mod env_tests;
 #[cfg(test)]
 #[path = "config_error_tests.rs"]
 mod error_tests;
 #[path = "config_extends.rs"]
 mod extends;
+#[cfg(test)]
+#[path = "config_extends_tests.rs"]
+mod extends_tests;
+#[path = "config_extension.rs"]
+mod extension;
 #[cfg(test)]
 #[path = "config_missing_file_tests.rs"]
 mod missing_file_tests;

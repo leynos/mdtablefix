@@ -1,6 +1,6 @@
 //! Refusing the inherited `extends` key before any file is loaded.
 //!
-//! `ortho_config` 0.10.0 expands an `extends` chain itself: a file that names a
+//! `ortho_config` expands an `extends` chain itself: a file that names a
 //! parent causes the parent to be read and parsed first. Neither the crate's
 //! features nor its builder offers a way to turn that off, and the selector
 //! machinery that could load files by hand is private. A configuration file in a
@@ -16,7 +16,9 @@
 //!
 //! This module closes the route before the loader runs. It reads the same files
 //! the policy is about to read and refuses any that declares a top-level
-//! `extends`, so no parent is ever opened. Refusing is a deliberate narrowing
+//! `extends`. For a stable path, then, no parent is ever opened; a concurrent
+//! replacement after the pre-scan can still redirect the loader, as
+//! [`ConfigError::UnsafeSymlink`] documents. Refusing is a deliberate narrowing
 //! rather than a loss: inheritance has never been documented for this tool, its
 //! settings are a flat list of switches, and a file that wants to share them can
 //! state them directly.
@@ -29,15 +31,19 @@
 //! discovery and the same environment source to both, so the two cannot disagree
 //! about *where* to look.
 //!
-//! It also reads each file the way the loader does, in the loader's order: ask
-//! the parent-directory capability for the candidate's metadata without
-//! resolving the link, then canonicalize, then read through that capability.
-//! The order is load-bearing. Canonicalizing first would read a symlink's
-//! target even when the target escapes the candidate's own directory, which the
-//! loader refuses unread; and opening the candidate before statting it would
-//! block forever on a FIFO the loader rejects. Either way the pre-scan would be
-//! looking at bytes the loader never would, so it repeats the sequence rather
-//! than approximating it.
+//! It also reads each file the way the loader does, in the loader's order:
+//! canonicalize the candidate, refuse it when the resolved target leaves the
+//! candidate's directory, ask the target's parent-directory capability for its
+//! metadata, then open a separate capability to read a regular file. The
+//! metadata check and the read are therefore separate operations; a concurrent
+//! replacement between them can change the entry observed, as
+//! [`ConfigError::UnsafeSymlink`] documents. The order is load-bearing. The loader follows a
+//! symlink wherever it points, so a committed dotfile link could make it read, and quote a line
+//! from, any file the user can read; refusing an outward target before the loader runs
+//! restores the confinement the pre-v0.12 loader enforced. Opening a candidate
+//! before statting it would block forever on a FIFO the loader rejects. Either
+//! way the pre-scan would be looking at bytes the loader never would, so it
+//! repeats the sequence rather than approximating it.
 
 use std::{
     ffi::OsString,
@@ -53,25 +59,53 @@ use super::{ConfigError, schema::SELECTOR_VARIABLE};
 /// The key whose presence makes a file refuse to load.
 const EXTENDS_KEY: &str = "extends";
 
-/// Rejects any configuration file the policy would load that declares `extends`.
+/// Rejects a candidate that leaves its directory, or declares `extends`.
 ///
 /// The check runs before resolution, so a refused file stops the run rather
-/// than being loaded and reported afterwards. A file the loader will not read —
-/// absent, outside the directory the candidate names, not a regular file — and
-/// one that is not valid TOML are all left alone: the loader meets them next
-/// and reports them with the diagnostic this tool already documents, so the
-/// pre-scan changes nothing about how those failures look.
+/// than being loaded and reported afterwards. A candidate whose canonical
+/// target lies outside the candidate's directory is refused path-only: the
+/// loader would read that target, and a malformed file would put one of its
+/// lines into the diagnostic the composition root prints. A file the loader
+/// will not read — absent or not a regular file — and one that is not valid
+/// TOML are otherwise left alone: the loader meets them next and reports them
+/// with the diagnostic this tool already documents.
 pub(super) fn refuse(
     discovery: &ConfigDiscovery,
     lookup: &dyn EnvSource,
 ) -> Result<(), ConfigError> {
     for path in inputs(discovery, lookup) {
-        if declares_extends(&path) {
+        let Ok(resolved) = canonicalise(&path) else {
+            continue;
+        };
+        if escapes_directory(&path, &resolved) {
+            return Err(ConfigError::UnsafeSymlink { path });
+        }
+        if declares_extends(&resolved) {
             return Err(ConfigError::UnsupportedExtends { path });
         }
     }
 
     Ok(())
+}
+
+/// Whether `resolved` lies outside the directory `path` names.
+///
+/// `resolved` is the canonical target; the candidate's parent is canonicalized
+/// too, so a symlinked parent component does not look like an escape. A target
+/// beneath that directory — a same-directory relative link, or a link into a
+/// subdirectory — is allowed; anything else is refused before the loader can
+/// read it. A parent that does not canonicalize is left to the loader, which
+/// reports the missing directory itself.
+fn escapes_directory(path: &Path, resolved: &Path) -> bool {
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let Ok(directory) = canonicalise(parent) else {
+        return false;
+    };
+
+    !resolved.starts_with(directory)
 }
 
 /// The files the policy will attempt to load, in the order it attempts them.
@@ -96,32 +130,24 @@ fn selected_path(lookup: &dyn EnvSource) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// Whether `path` is valid TOML declaring a top-level `extends` key.
+/// Whether `resolved` is valid TOML declaring a top-level `extends` key.
 ///
-/// The loader does two things before it parses anything, and this repeats both
-/// in its order. It first asks its parent-directory capability for the
-/// candidate's metadata *without* resolving the link, and only then
-/// canonicalizes and reads what that resolves to. A candidate the loader would
-/// refuse — one outside the directory it names, or one that is not a regular
-/// file — is therefore left alone here as well, and the loader reports it in
-/// the words this tool already documents.
-///
-/// Getting that order wrong is not cosmetic. Canonicalizing first would read a
-/// symlink's target even when the target lies outside the candidate's
-/// directory, which the loader never does; and opening a candidate rather than
-/// statting it would block forever on a FIFO that the loader rejects unread.
+/// `resolved` is a canonical target that stayed inside the candidate's
+/// directory. It is statted through its own parent capability, and only a
+/// regular file is read; a file that is not a regular file is left to the
+/// loader, which reports it path-only, while one that is not valid TOML is
+/// also left to the loader, whose diagnostic quotes the offending line rather
+/// than reporting only the path. Statting before reading still keeps the
+/// pre-scan from blocking on a FIFO the loader rejects.
 ///
 /// A type other than string still counts: `extends = 5` is refused here rather
 /// than left for the loader to reject, because the key is the thing this module
 /// exists to keep out of the loader's reach.
-fn declares_extends(path: &Path) -> bool {
-    if !is_loadable_candidate(path) {
+fn declares_extends(resolved: &Path) -> bool {
+    if !is_regular_file(resolved) {
         return false;
     }
-    let Ok(resolved) = canonicalise(path) else {
-        return false;
-    };
-    let Ok(text) = read_file(&resolved) else {
+    let Ok(text) = read_file(resolved) else {
         return false;
     };
     let Ok(document) = toml::from_str::<toml::Value>(&text) else {
@@ -131,14 +157,13 @@ fn declares_extends(path: &Path) -> bool {
     document.get(EXTENDS_KEY).is_some()
 }
 
-/// Whether the loader would go on to read `path` at all.
+/// Whether `path` names a regular file the loader would go on to read.
 ///
-/// This mirrors `file_exists_and_is_regular` exactly: the same
-/// `open_parent_dir_and_name`, the same metadata query on the unresolved name.
-/// The capability is what enforces the boundary — a symlink is followed only
-/// when its target stays inside the directory — so the pre-scan follows one in
-/// precisely the cases the loader will.
-fn is_loadable_candidate(path: &Path) -> bool {
+/// `path` is a canonical target, so its final component is not a symlink. The
+/// parent is still opened as a capability and the entry statted relative to it,
+/// which is the check the loader applies before it reads. A directory, FIFO,
+/// socket, or device is refused without being opened.
+fn is_regular_file(path: &Path) -> bool {
     let Some((directory, file_name)) = parent_capability(path) else {
         return false;
     };
@@ -149,10 +174,11 @@ fn is_loadable_candidate(path: &Path) -> bool {
 /// Opens `path`'s parent as a capability, with the bare name inside it.
 ///
 /// The parent is opened as a capability rather than the file being opened by
-/// absolute path, so the read is confined to the directory the path names even
-/// when a component of that path is a symlink to somewhere else. Returning the
-/// pair lets the metadata query and the read share one resolution step, so
-/// they cannot disagree about which entry is meant.
+/// absolute path, so the read is confined to the directory the path names.
+/// Each caller opens its own capability: `is_regular_file` and `read_file` are
+/// separate operations, so a concurrent replacement between them can change
+/// which entry is observed. That race is documented on
+/// `ConfigError::UnsafeSymlink`.
 fn parent_capability(path: &Path) -> Option<(Dir, OsString)> {
     let parent = path
         .parent()
