@@ -16,7 +16,9 @@
 //!
 //! This module closes the route before the loader runs. It reads the same files
 //! the policy is about to read and refuses any that declares a top-level
-//! `extends`, so no parent is ever opened. Refusing is a deliberate narrowing
+//! `extends`. For a stable path, then, no parent is ever opened; a concurrent
+//! replacement after the pre-scan can still redirect the loader, as
+//! [`ConfigError::UnsafeSymlink`] documents. Refusing is a deliberate narrowing
 //! rather than a loss: inheritance has never been documented for this tool, its
 //! settings are a flat list of switches, and a file that wants to share them can
 //! state them directly.
@@ -32,10 +34,12 @@
 //! It also reads each file the way the loader does, in the loader's order:
 //! canonicalize the candidate, refuse it when the resolved target leaves the
 //! candidate's directory, ask the target's parent-directory capability for its
-//! metadata, then read a regular file through that capability. The order is
-//! load-bearing. The loader follows a symlink wherever it points, so a
-//! committed dotfile link could make it read, and quote a line from, any file
-//! the user can read; refusing an outward target before the loader runs
+//! metadata, then open a separate capability to read a regular file. The
+//! metadata check and the read are therefore separate operations; a concurrent
+//! replacement between them can change the entry observed, as
+//! [`ConfigError::UnsafeSymlink`] documents. The order is load-bearing. The loader follows a
+//! symlink wherever it points, so a committed dotfile link could make it read, and quote a line
+//! from, any file the user can read; refusing an outward target before the loader runs
 //! restores the confinement the pre-v0.12 loader enforced. Opening a candidate
 //! before statting it would block forever on a FIFO the loader rejects. Either
 //! way the pre-scan would be looking at bytes the loader never would, so it
