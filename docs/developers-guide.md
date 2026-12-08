@@ -2185,8 +2185,11 @@ follows such a link and quotes a malformed target's line, so the refusal
 restores the confinement the older loader applied), and otherwise reads a
 regular in-directory target and refuses a top-level `extends`. A same-directory
 link, or a link into a subdirectory, is still judged by its target's contents.
-The order matches the loader's canonicalize-first order, so the two cannot
-inspect different files. The unit cases live in `src/config_extends_tests.rs`,
+The order matches the loader's canonicalize-first order, but the check and the
+read remain separate operations: a writer that replaces the candidate, or a
+traversed entry, after the pre-scan can still make the loader inspect a
+different file. That is the documented limitation, not a guarantee that both
+reads see the same bytes. The unit cases live in `src/config_extends_tests.rs`,
 the process-level refusals in `tests/support/candidate_refusals.rs`, and
 [ADR 0014](adrs/0014-configuration-layering.md) records the change in its dated
 revision history.

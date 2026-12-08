@@ -270,7 +270,11 @@ actual current state of the work.
       `docs/ortho-config-provenance.md` (renamed after this plan from
       `docs/ortho-config-v0-10-0-provenance.md`; the v0.10.0 details now sit
       under "Retained historical guide"), so the copies stay byte-identical,
-      and all three files are indexed from `docs/contents.md`.
+      and all three files are indexed from `docs/contents.md`. The v0.10.0
+      user's guide is no longer vendored: the current
+      `docs/ortho-config-users-guide.md` is the v0.12.0 copy, so the
+      user's-guide hash in this record is historical. The migration guide
+      remains byte-identical.
 - [x] EP-M2: write ADR 0014 and the design-document section; update
       `docs/contents.md` and the two stale sentences in
       `docs/execplans/check-option.md`. Done 2026-10-27:
