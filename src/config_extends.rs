@@ -130,9 +130,11 @@ fn selected_path(lookup: &dyn EnvSource) -> Option<PathBuf> {
 ///
 /// `resolved` is a canonical target that stayed inside the candidate's
 /// directory. It is statted through its own parent capability, and only a
-/// regular file is read; a file that is not a regular file, or is not valid
-/// TOML, is left to the loader, which reports it path-only. Statting before
-/// reading still keeps the pre-scan from blocking on a FIFO the loader rejects.
+/// regular file is read; a file that is not a regular file is left to the
+/// loader, which reports it path-only, while one that is not valid TOML is
+/// also left to the loader, whose diagnostic quotes the offending line rather
+/// than reporting only the path. Statting before reading still keeps the
+/// pre-scan from blocking on a FIFO the loader rejects.
 ///
 /// A type other than string still counts: `extends = 5` is refused here rather
 /// than left for the loader to reject, because the key is the thing this module
@@ -169,8 +171,10 @@ fn is_regular_file(path: &Path) -> bool {
 ///
 /// The parent is opened as a capability rather than the file being opened by
 /// absolute path, so the read is confined to the directory the path names.
-/// Returning the pair lets the metadata query and the read share one resolution
-/// step, so they cannot disagree about which entry is meant.
+/// Each caller opens its own capability: `is_regular_file` and `read_file` are
+/// separate operations, so a concurrent replacement between them can change
+/// which entry is observed. That race is documented on
+/// `ConfigError::UnsafeSymlink`.
 fn parent_capability(path: &Path) -> Option<(Dir, OsString)> {
     let parent = path
         .parent()
