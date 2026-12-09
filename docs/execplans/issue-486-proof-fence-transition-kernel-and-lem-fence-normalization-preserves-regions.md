@@ -2368,3 +2368,33 @@ is the honest form recorded in the ledger.
   conflict and nothing to adopt. The two rebase records are kept as separate
   entries rather than rewritten into one, because each names the head it was
   audited against.
+- 2026-12-09: Rebased onto `origin/main` at `778f720`, which had advanced
+  twenty-nine commits since `26c094d`. All sixteen branch commits replayed;
+  Weave auto-resolved the three shared-file overlaps (`tests/verus_harness.rs`
+  twice, `Makefile`, `.github/workflows/verus.yml`) and `range-diff` reports
+  every commit unchanged. Both sides' intent survived in each file: main's
+  `lifetime_declaration` ledger case sits beside the `TestDir` fixture, the
+  split `lint-clippy`/`lint-whitaker` targets sit above this branch's two new
+  mutation targets, and the workflow keeps both main's `run_id` concurrency
+  group and this branch's emission and blank-tag steps. Main's new material is
+  pertinent and the branch now meets it: the Whitaker suite with the
+  macro-aware cognitive-complexity gate at 9 (#688, #740) and the strict
+  `yamllint`/`actionlint` targets (#749) are part of `make lint`, the declared
+  MSRV of Rust 1.89 (#760) is checked with `cargo +1.89.0 check`, development
+  builds default to LLVM again (#719), and `std::env::set_current_dir` is
+  forbidden (#723) — the branch's tests already pass directories through
+  `Command::current_dir`, so no code change was needed for that rule.
+- 2026-12-10: Acted on CodeRabbit's pre-merge "Testing (Overall)" error, which
+  found that the two contract gates' pinned strings were not negatively tested:
+  deleting any single `grep` from a gate left every Rust case passing. The pins
+  moved into an `expected_pins` array in each gate and a shared `has_all_pins`
+  helper in `scripts/verus-mutation-mirror.sh`, so each pin is now a separately
+  testable claim. Six fake modes were added — three per gate — each producing a
+  located postcondition failure inside the expected modules that omits exactly
+  one pin (the clause or witness name, the failed postcondition, or the
+  `verification results::` line). Both rstest tables gained the three cases and
+  the harness now covers twelve shapes; the guides were updated to say so. The
+  second CodeRabbit row, "Developer Documentation", is stale rather than
+  actionable: it reports ADR edits made by `main` between `26c094d` and
+  `778f720` (commits `e40c2ed`, `dddcc35`, `0bf125a`, `778f720`), and this
+  branch changes no ADR relative to `origin/main`.

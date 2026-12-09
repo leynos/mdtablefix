@@ -353,9 +353,12 @@ They are evidence, not proof, and none should be cited as a theorem.
   it is never a failed postcondition it rejects the run rather than hiding
   beside the intended failure. A `note:` or `warning:` header ends the error
   block it follows, so a trigger suggestion's own location is not counted as a
-  second one. Both gates are exercised in nine shapes by
-  `tests/support/verus_mutation_checks.rs`, where only the intended rejection —
-  plain, or followed by a trigger-suggestion note — may succeed.
+  second one. The pinned strings that name the clause or witness are then
+  required by `has_all_pins`, so a failure of a different obligation in the
+  same module is refused. Both gates are exercised in twelve shapes by
+  `tests/support/verus_mutation_checks.rs` — the nine attribution shapes plus
+  one that omits each pinned string in turn — and only the intended rejection,
+  plain or followed by a trigger-suggestion note, may succeed.
 
 ## Remaining external contracts
 

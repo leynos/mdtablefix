@@ -108,6 +108,57 @@ verification results:: 228 verified, 2 errors
 OUT
             exit 1
             ;;
+        emission_clause_pin_missing)
+            cat <<'OUT'
+error: postcondition not satisfied
+  --> verus/.emission-mutation-fake/plan_spec_emission.rs:71:13
+
+error: postcondition not satisfied
+   --> verus/.emission-mutation-fake/plan_spec_witnesses.rs:260:9
+    |
+258 |   proof fn lemma_witness_normalized_contract_refuses_a_wrong_respelling()
+    |         ----------------------------------------------------------------- at the end of the function body
+    |         |
+    |         failed this postcondition
+
+verification results:: 229 verified, 2 errors
+OUT
+            exit 1
+            ;;
+        emission_witness_pin_missing)
+            cat <<'OUT'
+error: postcondition not satisfied
+  --> verus/.emission-mutation-fake/plan_spec_emission.rs:71:13
+   |
+71 |       ensures spec_delimiter_reads_back(source, emitted),
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition
+
+error: postcondition not satisfied
+   --> verus/.emission-mutation-fake/plan_spec_witnesses.rs:260:9
+    |
+258 |   proof fn lemma_other_witness_checks_a_different_position()
+    |         --------------------------------------------------- at the end of the function body
+
+verification results:: 229 verified, 2 errors
+OUT
+            exit 1
+            ;;
+        emission_results_missing)
+            cat <<'OUT'
+error: postcondition not satisfied
+  --> verus/.emission-mutation-fake/plan_spec_emission.rs:71:13
+   |
+71 |       ensures spec_delimiter_reads_back(source, emitted),
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition
+
+error: postcondition not satisfied
+   --> verus/.emission-mutation-fake/plan_spec_witnesses.rs:260:9
+    |
+258 |   proof fn lemma_witness_normalized_contract_refuses_a_wrong_respelling()
+    |         ----------------------------------------------------------------- at the end of the function body
+OUT
+            exit 1
+            ;;
     esac
 fi
 if [[ "$*" == *".blank-tag-mutation-"* ]]; then
@@ -187,6 +238,42 @@ error[E0425]: cannot find value `spec_delimiter_reads_back` in this scope
 error: aborting due to 2 previous errors
 
 verification results:: 228 verified, 2 errors
+OUT
+            exit 1
+            ;;
+        blank_tag_witness_pin_missing)
+            cat <<'OUT'
+error: postcondition not satisfied
+  --> verus/.blank-tag-mutation-fake/plan_spec_witnesses.rs:293:9
+   |
+293 |         spec_delimiter_reads_back(spec_witness_null_opener(), spec_witness_null_emitted())
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition
+
+verification results:: 230 verified, 1 errors
+OUT
+            exit 1
+            ;;
+        blank_tag_relation_pin_missing)
+            cat <<'OUT'
+error: postcondition not satisfied
+  --> verus/.blank-tag-mutation-fake/plan_spec_witnesses.rs:293:9
+   |
+290 | proof fn lemma_witness_null_specifier_reads_back()
+    |          --------------------------------------- at the end of the function body
+
+verification results:: 230 verified, 1 errors
+OUT
+            exit 1
+            ;;
+        blank_tag_results_missing)
+            cat <<'OUT'
+error: postcondition not satisfied
+  --> verus/.blank-tag-mutation-fake/plan_spec_witnesses.rs:293:9
+   |
+290 | proof fn lemma_witness_null_specifier_reads_back()
+    |          --------------------------------------- at the end of the function body
+293 |         spec_delimiter_reads_back(spec_witness_null_opener(), spec_witness_null_emitted())
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition
 OUT
             exit 1
             ;;

@@ -71,17 +71,28 @@ if ${VERUS_RUN:?VERUS_RUN must be set} \
     exit 1
 fi
 
+# The strings the run must report to count as the intended detection. Each is a
+# separate claim: the verifier reached a verdict, the named witness failed, and
+# the postcondition that failed is the read-back conclusion the dropped
+# disjunct was supposed to carry. They are one parameter so the footer can be
+# exercised against a transcript that omits exactly one of them -- without a
+# case for each, deleting any single grep below would leave every Rust test
+# passing.
+expected_pins=(
+    "verification results::"
+    "lemma_witness_null_specifier_reads_back"
+    "spec_delimiter_reads_back(spec_witness_null_opener(), spec_witness_null_emitted())"
+)
+
 # The gate must fail for the intended reason. The run has to reach the
 # verifier, every error it reports has to be a failed postcondition, and every
 # one of those has to be located in the witness file -- a mutation that broke
-# some unrelated obligation would otherwise look like a detection. The two
+# some unrelated obligation would otherwise look like a detection. The
 # attributions then pin *which* witness and *which* of its stated conclusions
-# the mutation falsified.
+# the mutation falsified, and only once every pinned string is present does the
+# run pin the witness it claims rather than merely failing inside its module.
 if ! assert_failures_attributed "${output_file}" plan_spec_witnesses.rs || \
-    ! grep -Fq "verification results::" "${output_file}" || \
-    ! grep -Fq "lemma_witness_null_specifier_reads_back" "${output_file}" || \
-    ! grep -Fq "spec_delimiter_reads_back(spec_witness_null_opener(), spec_witness_null_emitted())" \
-        "${output_file}"; then
+    ! has_all_pins "${output_file}" "${expected_pins[@]}"; then
     show_mutation_output "${output_file}"
     echo "Blank-tag mutation did not falsify the read-back witness" >&2
     exit 1

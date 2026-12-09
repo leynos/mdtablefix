@@ -26,14 +26,15 @@
 # Re-use policy: source this file from a mutation gate, call
 # `mirror_verus_proof_tree` once after creating an empty proof directory and
 # before writing the mutated copy over it, route every display of verifier
-# output through `show_mutation_output`, and confirm the failure's shape with
-# `assert_failures_attributed` before grepping for its message. It is not a
-# general-purpose helper and has no callers outside
+# output through `show_mutation_output`, confirm the failure's shape with
+# `assert_failures_attributed`, and then require every pinned string with
+# `has_all_pins`. It is not a general-purpose helper and has no callers outside
 # `scripts/check-*-mutation.sh`.
 #
 # Usage: `mirror_verus_proof_tree REPO_ROOT PROOF_DIR`
 #        `show_mutation_output OUTPUT_FILE`
 #        `assert_failures_attributed OUTPUT_FILE EXPECTED_FILE...`
+#        `has_all_pins OUTPUT_FILE PIN...`
 
 mirror_verus_proof_tree() {
     local repo_root="$1"
@@ -200,4 +201,30 @@ assert_failures_attributed() {
         echo "Verifier reported ${total} errors but ${located} source locations" >&2
         return 1
     fi
+}
+
+# Require a run to report every string that pins the detection it claims.
+#
+# `assert_failures_attributed` answers "did it fail where the mutation was
+# applied?". It cannot answer "did it fail the clause the gate pins?", because
+# a run that fails a *different* obligation in the same module satisfies it
+# completely. Each gate therefore names the strings its transcript must carry,
+# and this helper makes each of those names a separately testable claim: the
+# harness drives a transcript that omits exactly one pin, so deleting a pin
+# here fails a Rust test rather than passing silently.
+#
+# Every pin is a fixed string, not a pattern, because the gates quote Verus
+# output verbatim; a pattern would match text the verifier never printed.
+#
+# Usage: `has_all_pins OUTPUT_FILE PIN...`
+has_all_pins() {
+    local output_file="$1"
+    shift
+    local pin
+    for pin in "$@"; do
+        if ! grep -Fq -- "${pin}" "${output_file}"; then
+            echo "Verifier output does not report the pinned text: ${pin}" >&2
+            return 1
+        fi
+    done
 }

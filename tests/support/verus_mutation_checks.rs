@@ -1,14 +1,18 @@
 //! Mutation-gate attribution checks with the existing scoped fake runner.
 //!
 //! A negative control is only evidence if it fails for its stated reason, so
-//! the contract gates are exercised in nine shapes: the intended rejection, the
-//! same rejection followed by a trigger-suggestion note, a run that verifies, a
-//! runner that never reaches the verifier, a failure attributed to an unrelated
-//! module, a failure that is not a failed postcondition at all, a postcondition
-//! failure with no source location, an intended rejection sitting beside a
-//! coded compiler error, and one carrying two source locations. Only the first
-//! two may pass, and the second is there because a note's own location is not a
-//! second location of the error above it.
+//! the contract gates are exercised in twelve shapes: the intended rejection,
+//! the same rejection followed by a trigger-suggestion note, a run that
+//! verifies, a runner that never reaches the verifier, a failure attributed to
+//! an unrelated module, a failure that is not a failed postcondition at all, a
+//! postcondition failure with no source location, an intended rejection sitting
+//! beside a coded compiler error, one carrying two source locations, and three
+//! that fail inside the right module while omitting exactly one of the strings
+//! the gate pins — the clause or witness name, the failed postcondition, or the
+//! verifier's results line. Only the first two may pass, and the second is
+//! there because a note's own location is not a second location of the error
+//! above it. The last three exist because a gate's pinned strings are claims
+//! too: without a case for each, deleting a pin would leave every test passing.
 
 use anyhow::{Context, Result, ensure};
 use rstest::rstest;
@@ -173,6 +177,24 @@ fn mutation_gate_requires_output_classification_failure(
     Some("Verifier reported an error with more than one source location"),
     None
 )]
+#[case::clause_pin_missing(
+    "emission_clause_pin_missing",
+    false,
+    Some("did not falsify the clause's contract"),
+    None
+)]
+#[case::witness_pin_missing(
+    "emission_witness_pin_missing",
+    false,
+    Some("did not falsify the clause's contract"),
+    None
+)]
+#[case::results_line_missing(
+    "emission_results_missing",
+    false,
+    Some("did not falsify the clause's contract"),
+    None
+)]
 fn emission_mutation_gate_requires_an_attributed_rejection(
     #[case] mode: &'static str,
     #[case] should_succeed: bool,
@@ -243,6 +265,24 @@ fn emission_mutation_gate_requires_an_attributed_rejection(
     "blank_tag_double_location",
     false,
     Some("Verifier reported an error with more than one source location"),
+    None
+)]
+#[case::witness_pin_missing(
+    "blank_tag_witness_pin_missing",
+    false,
+    Some("did not falsify the read-back witness"),
+    None
+)]
+#[case::relation_pin_missing(
+    "blank_tag_relation_pin_missing",
+    false,
+    Some("did not falsify the read-back witness"),
+    None
+)]
+#[case::results_line_missing(
+    "blank_tag_results_missing",
+    false,
+    Some("did not falsify the read-back witness"),
     None
 )]
 fn blank_tag_mutation_gate_requires_an_attributed_rejection(
