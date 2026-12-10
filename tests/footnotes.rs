@@ -334,6 +334,24 @@ fn footnotes_snapshot_blockquoted_fence_keeps_footnote_like_text() {
 }
 
 #[test]
+fn footnotes_snapshot_existing_blockquote_definition_skips_conversion() {
+    let input = lines_vec!("> [^1]: Old", "## Footnotes", " 2. New");
+    assert_footnotes_snapshot(
+        "footnotes_existing_blockquote_definition_skips_conversion",
+        &input,
+    );
+}
+
+#[test]
+fn footnotes_snapshot_existing_nested_blockquote_definition_skips_conversion() {
+    let input = lines_vec!("> > [^1]: Old", "## Footnotes", " 2. New");
+    assert_footnotes_snapshot(
+        "footnotes_existing_nested_blockquote_definition_skips_conversion",
+        &input,
+    );
+}
+
+#[test]
 fn test_converts_after_inline_reference_at_bol() {
     let input = lines_vec!("[^1] see note", "## Footnotes", " 1. First");
     let expected = lines_vec!("[^1] see note", "## Footnotes", " [^1]: First");
