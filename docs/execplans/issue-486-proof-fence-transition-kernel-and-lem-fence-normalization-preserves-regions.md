@@ -2476,4 +2476,11 @@ is the honest form recorded in the ledger.
   must report exactly one error, and that error's block must carry the contract
   text. Each gate gained a three-shape harness table whose third shape carries
   the pin in a second error block in the same module, which the old search
-  accepted and the new rule refuses.
+  accepted and the new rule refuses. The five per-gate test functions that
+  resulted made Whitaker reject the harness module at 441 lines and CodeScene
+  flag five structurally similar functions, so the tables moved to one flat
+  table per family — `verus_mutation_checks_contract.rs` and
+  `verus_mutation_checks_production.rs` — behind a shared `GateExpectation`
+  carried as a single case value. The parent keeps the verdict machinery and
+  the classifier's own table, all three files are well under 400 lines, and
+  `cs delta` reports the module back at 10.00.

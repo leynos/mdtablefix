@@ -1,20 +1,21 @@
 //! Mutation-gate attribution checks with the existing scoped fake runner.
 //!
-//! A negative control is only evidence if it fails for its stated reason, so
-//! the contract gates are exercised in thirteen shapes: the intended rejection,
-//! the same rejection followed by a trigger-suggestion note, a run that
-//! verifies, a runner that never reaches the verifier, a failure attributed to
-//! an unrelated module, a failure that is not a failed postcondition at all, a
-//! postcondition failure with no source location, an intended rejection sitting
-//! beside a coded compiler error, one carrying two source locations, three that
-//! fail inside the right module while omitting exactly one of the strings the
-//! gate pins — the clause or witness name, the failed postcondition, or the
-//! verifier's results line — and one that reports every pinned string but not
-//! in the error block that claims it. Only the first two may pass, and the
-//! second is there because a note's own location is not a second location of
-//! the error above it. The last four exist because a gate's pins are claims
-//! too: without a case for each, deleting a pin or searching the whole
-//! transcript would leave every test passing.
+//! A negative control is only evidence if it fails for its stated reason. Each
+//! gate is therefore driven through the fake runner in every shape its logic
+//! distinguishes: the intended rejection, that rejection followed by a
+//! trigger-suggestion note, a run that verifies, a runner that never reaches
+//! the verifier, a failure attributed to an unrelated module, a failure that is
+//! not a failed postcondition, a postcondition failure with no source location,
+//! a coded compiler error, an error with two source locations, the omission of
+//! each pinned string in turn, and a transcript that reports every pin but not
+//! in the error block that claims it.
+//!
+//! This file holds the verdict machinery and the classifier gate's own table.
+//! The contract and production gates share one table each in the child modules
+//! below: they differ only in which target and transcript a case names, so one
+//! function per family keeps every case comparable and gives the tables a
+//! single place to grow. The split also keeps each file under the module-size
+//! ceiling `AGENTS.md` and the Whitaker suite enforce.
 
 use anyhow::{Context, Result, ensure};
 use rstest::rstest;
@@ -23,28 +24,28 @@ use super::{fake_prover_tools, make_command, runner_log};
 
 /// One fake run's shape and the verdict its gate must give it.
 ///
-/// The gates answer the same question and differ only in these six values, so
-/// the expectation travels as one record. Passing them positionally made every
-/// call site a place to transpose two adjacent strings, which would have
-/// swapped a diagnostic for a confirmation without failing to compile.
-#[derive(Clone, Copy)]
-struct GateExpectation {
+/// The attributing gates answer the same question and differ only in these six
+/// values, so the expectation travels as one record. Passing them positionally
+/// made every call site a place to transpose two adjacent strings, which would
+/// have swapped a diagnostic for a confirmation without failing to compile.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct GateExpectation {
     /// The Makefile target under test.
-    target: &'static str,
+    pub(super) target: &'static str,
     /// The fake runner's mode, which selects the injected transcript.
-    mode: &'static str,
+    pub(super) mode: &'static str,
     /// Whether this shape is a detection the gate should accept.
-    should_succeed: bool,
+    pub(super) should_succeed: bool,
     /// Text the gate's standard error must contain on a refusal.
-    diagnostic: Option<&'static str>,
+    pub(super) diagnostic: Option<&'static str>,
     /// Text the gate's standard output must contain on the intended rejection.
-    confirmation: Option<&'static str>,
+    pub(super) confirmation: Option<&'static str>,
     /// The mirror directory the handoff check looks for in the runner's log.
-    proof_dir_marker: &'static str,
+    pub(super) proof_dir_marker: &'static str,
 }
 
 /// The verdict a gate gave a fake run, checked against what it should give.
-fn assert_gate_verdict(expectation: GateExpectation) -> Result<()> {
+pub(super) fn assert_gate_verdict(expectation: GateExpectation) -> Result<()> {
     let GateExpectation {
         target,
         mode,
@@ -123,319 +124,13 @@ fn mutation_gate_requires_output_classification_failure(
     Ok(())
 }
 
-/// The normalized-emission gate rejects only a failure it can attribute.
-#[rstest]
-#[case::consumer_and_witness(
-    "emission_rejected",
-    true,
-    None,
-    Some("confirmed the expected read-back rejection")
-)]
-#[case::intended_rejection_then_note(
-    "emission_trigger_note",
-    true,
-    None,
-    Some("confirmed the expected read-back rejection")
-)]
-#[case::unexpected_success(
-    "emission_accepted",
-    false,
-    Some("Normalized-emission mutation unexpectedly verified"),
-    None
-)]
-#[case::runner_failure(
-    "emission_runner_failure",
-    false,
-    Some("Verifier reported no error at all"),
-    None
-)]
-#[case::unrelated_module(
-    "emission_unrelated_failure",
-    false,
-    Some("Verifier failed outside the expected modules: plan_spec_agreement.rs"),
-    None
-)]
-#[case::not_a_postcondition(
-    "emission_parse_error",
-    false,
-    Some("Verifier failed with an error that was not a failed postcondition"),
-    None
-)]
-#[case::unlocated_postcondition(
-    "emission_unlocated_failure",
-    false,
-    Some("Verifier reported an error with no source location"),
-    None
-)]
-#[case::coded_compiler_error(
-    "emission_coded_error",
-    false,
-    Some("Verifier failed with an error that was not a failed postcondition"),
-    None
-)]
-#[case::two_source_locations(
-    "emission_double_location",
-    false,
-    Some("Verifier reported an error with more than one source location"),
-    None
-)]
-#[case::clause_pin_missing(
-    "emission_clause_pin_missing",
-    false,
-    Some("did not falsify the clause's contract"),
-    None
-)]
-#[case::witness_pin_missing(
-    "emission_witness_pin_missing",
-    false,
-    Some("did not falsify the clause's contract"),
-    None
-)]
-#[case::results_line_missing(
-    "emission_results_missing",
-    false,
-    Some("did not falsify the clause's contract"),
-    None
-)]
-#[case::pin_in_wrong_block(
-    "emission_pin_in_wrong_block",
-    false,
-    Some("did not falsify the clause's contract"),
-    None
-)]
-fn emission_mutation_gate_requires_an_attributed_rejection(
-    #[case] mode: &'static str,
-    #[case] should_succeed: bool,
-    #[case] expected_diagnostic: Option<&'static str>,
-    #[case] expected_confirmation: Option<&'static str>,
-) -> Result<()> {
-    assert_gate_verdict(GateExpectation {
-        target: "verus-emission-mutation",
-        mode,
-        should_succeed,
-        diagnostic: expected_diagnostic,
-        confirmation: expected_confirmation,
-        proof_dir_marker: ".emission-mutation-",
-    })
-}
-
-/// The blank-tag gate rejects only a failure it can attribute.
-#[rstest]
-#[case::witness_postcondition(
-    "blank_tag_rejected",
-    true,
-    None,
-    Some("confirmed the expected read-back rejection")
-)]
-#[case::intended_rejection_then_note(
-    "blank_tag_trigger_note",
-    true,
-    None,
-    Some("confirmed the expected read-back rejection")
-)]
-#[case::unexpected_success(
-    "blank_tag_accepted",
-    false,
-    Some("Blank-tag mutation unexpectedly verified"),
-    None
-)]
-#[case::runner_failure(
-    "blank_tag_runner_failure",
-    false,
-    Some("Verifier reported no error at all"),
-    None
-)]
-#[case::unrelated_module(
-    "blank_tag_unrelated_failure",
-    false,
-    Some("Verifier failed outside the expected modules: plan_spec_emission.rs"),
-    None
-)]
-#[case::not_a_postcondition(
-    "blank_tag_precondition_failure",
-    false,
-    Some("Verifier failed with an error that was not a failed postcondition"),
-    None
-)]
-#[case::unlocated_postcondition(
-    "blank_tag_unlocated_failure",
-    false,
-    Some("Verifier reported an error with no source location"),
-    None
-)]
-#[case::coded_compiler_error(
-    "blank_tag_coded_error",
-    false,
-    Some("Verifier failed with an error that was not a failed postcondition"),
-    None
-)]
-#[case::two_source_locations(
-    "blank_tag_double_location",
-    false,
-    Some("Verifier reported an error with more than one source location"),
-    None
-)]
-#[case::witness_pin_missing(
-    "blank_tag_witness_pin_missing",
-    false,
-    Some("did not falsify the read-back witness"),
-    None
-)]
-#[case::relation_pin_missing(
-    "blank_tag_relation_pin_missing",
-    false,
-    Some("did not falsify the read-back witness"),
-    None
-)]
-#[case::results_line_missing(
-    "blank_tag_results_missing",
-    false,
-    Some("did not falsify the read-back witness"),
-    None
-)]
-#[case::pin_in_wrong_block(
-    "blank_tag_pin_in_wrong_block",
-    false,
-    Some("did not falsify the read-back witness"),
-    None
-)]
-fn blank_tag_mutation_gate_requires_an_attributed_rejection(
-    #[case] mode: &'static str,
-    #[case] should_succeed: bool,
-    #[case] expected_diagnostic: Option<&'static str>,
-    #[case] expected_confirmation: Option<&'static str>,
-) -> Result<()> {
-    assert_gate_verdict(GateExpectation {
-        target: "verus-blank-tag-mutation",
-        mode,
-        should_succeed,
-        diagnostic: expected_diagnostic,
-        confirmation: expected_confirmation,
-        proof_dir_marker: ".blank-tag-mutation-",
-    })
-}
-
-/// The marker-family gate rejects only the specification fault it pins.
+/// The contract gates' shapes, one row per shape and gate.
 ///
-/// This gate mutates the specification rather than production, so its shapes
-/// are the ones that distinguish "the witness failed" from "something in the
-/// transcript mentioned the witness". The intended rejection fails in three
-/// modules — the specification's own lemma, the witness, and the production
-/// closing body — and only the witness's block carries the pinned name.
-#[rstest]
-#[case::witness_rejected(
-    "marker_rejected",
-    true,
-    None,
-    Some("confirmed the expected witness rejection")
-)]
-#[case::unexpected_success(
-    "marker_accepted",
-    false,
-    Some("Marker-family mutation unexpectedly verified"),
-    None
-)]
-#[case::witness_pin_missing(
-    "marker_witness_pin_missing",
-    false,
-    Some("did not falsify the marker witness"),
-    None
-)]
-#[case::unrelated_module(
-    "marker_unrelated_failure",
-    false,
-    Some("Verifier failed outside the expected modules: plan_spec_agreement.rs"),
-    None
-)]
-fn marker_mutation_gate_requires_the_marker_witness(
-    #[case] mode: &'static str,
-    #[case] should_succeed: bool,
-    #[case] expected_diagnostic: Option<&'static str>,
-    #[case] expected_confirmation: Option<&'static str>,
-) -> Result<()> {
-    assert_gate_verdict(GateExpectation {
-        target: "verus-marker-mutation",
-        mode,
-        should_succeed,
-        diagnostic: expected_diagnostic,
-        confirmation: expected_confirmation,
-        proof_dir_marker: ".marker-mutation-",
-    })
-}
+/// Declared here rather than in `plan_spec.rs`'s test neighbours so the table
+/// travels with the verdict machinery it uses.
+#[path = "verus_mutation_checks_contract.rs"]
+mod contract;
 
-/// The fence gate reads its contract pin from the kernel's error block.
-///
-/// The production mutation fails in one module, so a transcript-wide search
-/// would accept a second, unrelated error in that module as long as the
-/// contract text appeared somewhere. The wrong-block shape carries the text in
-/// a different error than the one the mutation produced.
-#[rstest]
-#[case::closing_rule_rejected(
-    "fence_rejected",
-    true,
-    None,
-    Some("confirmed the expected closing-rule rejection")
-)]
-#[case::unexpected_success(
-    "fence_accepted",
-    false,
-    Some("Fence closing-rule mutation unexpectedly verified"),
-    None
-)]
-#[case::pin_in_wrong_block(
-    "fence_pin_in_wrong_block",
-    false,
-    Some("did not falsify the closing rule's contract"),
-    None
-)]
-fn fence_mutation_gate_requires_the_kernel_contract(
-    #[case] mode: &'static str,
-    #[case] should_succeed: bool,
-    #[case] expected_diagnostic: Option<&'static str>,
-    #[case] expected_confirmation: Option<&'static str>,
-) -> Result<()> {
-    assert_gate_verdict(GateExpectation {
-        target: "verus-fence-mutation",
-        mode,
-        should_succeed,
-        diagnostic: expected_diagnostic,
-        confirmation: expected_confirmation,
-        proof_dir_marker: ".fence-mutation-",
-    })
-}
-
-/// The compression gate reads its contract pin from the planner's error block.
-#[rstest]
-#[case::agendum_rejected(
-    "compression_rejected",
-    true,
-    None,
-    Some("confirmed the expected delimiter-agendum rejection")
-)]
-#[case::unexpected_success(
-    "compression_accepted",
-    false,
-    Some("Compression-flag mutation unexpectedly verified"),
-    None
-)]
-#[case::pin_in_wrong_block(
-    "compression_pin_in_wrong_block",
-    false,
-    Some("did not falsify the delimiter agendum's contract"),
-    None
-)]
-fn compression_mutation_gate_requires_the_planner_contract(
-    #[case] mode: &'static str,
-    #[case] should_succeed: bool,
-    #[case] expected_diagnostic: Option<&'static str>,
-    #[case] expected_confirmation: Option<&'static str>,
-) -> Result<()> {
-    assert_gate_verdict(GateExpectation {
-        target: "verus-compression-mutation",
-        mode,
-        should_succeed,
-        diagnostic: expected_diagnostic,
-        confirmation: expected_confirmation,
-        proof_dir_marker: ".compression-mutation-",
-    })
-}
+/// The production and specification gates' shapes.
+#[path = "verus_mutation_checks_production.rs"]
+mod production;
