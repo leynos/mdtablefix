@@ -311,14 +311,20 @@ fn assert_literal_lines_survive(root: &Dir, files: &[Utf8PathBuf]) -> Result<usi
     Ok(checked)
 }
 
-#[test]
-fn every_fixture_preserves_regions_under_fence_normalization() -> Result<()> {
+/// Runs one corpus sweep behind the guards both sweeps share.
+///
+/// The open, the corpus walk, the non-vacuity guards, and the minimum-count
+/// assertion are the same for both sweeps; only the per-file check differs.
+/// Keeping that shape in one place means a guard cannot be added to one sweep
+/// and forgotten in the other, which is exactly how the fixture pin went
+/// missing from the full-flag sweep.
+fn sweep_corpus(sweep: fn(&Dir, &[Utf8PathBuf]) -> Result<usize>) -> Result<()> {
     let root = fixture_root(&manifest_dir()?)?;
     let files = data_files(&root)?;
 
     assert_corpus_guards(&files);
 
-    let checked = assert_regions_preserved(&root, &files)?;
+    let checked = sweep(&root, &files)?;
 
     assert!(
         checked > 100,
@@ -328,17 +334,11 @@ fn every_fixture_preserves_regions_under_fence_normalization() -> Result<()> {
 }
 
 #[test]
+fn every_fixture_preserves_regions_under_fence_normalization() -> Result<()> {
+    sweep_corpus(assert_regions_preserved)
+}
+
+#[test]
 fn every_fixture_keeps_its_literal_lines_verbatim() -> Result<()> {
-    let root = fixture_root(&manifest_dir()?)?;
-    let files = data_files(&root)?;
-
-    assert_corpus_guards(&files);
-
-    let checked = assert_literal_lines_survive(&root, &files)?;
-
-    assert!(
-        checked > 100,
-        "expected the whole fixture corpus, checked {checked}",
-    );
-    Ok(())
+    sweep_corpus(assert_literal_lines_survive)
 }
