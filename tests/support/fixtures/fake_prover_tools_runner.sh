@@ -318,6 +318,55 @@ OUT
             ;;
     esac
 fi
+if [[ "$*" == *".marker-mutation-"* ]]; then
+    case "${FAKE_PROVER_TOOLS_SMOKE_MODE:?}" in
+        marker_rejected)
+            cat <<'OUT'
+error: postcondition not satisfied
+   --> verus/.marker-mutation-fake/fence_spec.rs:228:9
+
+error: postcondition not satisfied
+   --> verus/.marker-mutation-fake/plan_spec_witnesses.rs:173:9
+    |
+171 | proof fn lemma_witness_marker_family_holds_the_region()
+    |       ------------------------------------------------- at the end of the function body
+173 |         !spec_closes(spec_witness_opener(), spec_witness_tildes(4)),
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition
+
+error: postcondition not satisfied
+   --> verus/.marker-mutation-fake/src/wrap/fence/kernel.rs:110:19
+
+verification results:: 231 verified, 3 errors
+OUT
+            exit 1
+            ;;
+        marker_accepted) exit 0 ;;
+        marker_witness_pin_missing)
+            cat <<'OUT'
+error: postcondition not satisfied
+   --> verus/.marker-mutation-fake/fence_spec.rs:228:9
+
+error: postcondition not satisfied
+   --> verus/.marker-mutation-fake/plan_spec_witnesses.rs:173:9
+    |
+171 | proof fn lemma_witness_a_different_shape_is_live()
+    |       ------------------------------------------- at the end of the function body
+
+verification results:: 231 verified, 2 errors
+OUT
+            exit 1
+            ;;
+        marker_unrelated_failure)
+            cat <<'OUT'
+error: postcondition not satisfied
+   --> verus/.marker-mutation-fake/plan_spec_agreement.rs:12:5
+
+verification results:: 231 verified, 1 errors
+OUT
+            exit 1
+            ;;
+    esac
+fi
 if [[ "$*" == "verus run --repo-root . --no-install-missing --proof-file verus/smoke.rs" ]]; then
     case "${FAKE_PROVER_TOOLS_SMOKE_MODE:?}" in
         rejected)

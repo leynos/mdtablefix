@@ -178,6 +178,9 @@ verus-emission-mutation: check-prover-tools ## Confirm a weakened normalized-emi
 verus-blank-tag-mutation: check-prover-tools ## Confirm dropping the blank-tag read-back is rejected
 	VERUS_RUN='$(VERUS_RUN)' scripts/check-blank-tag-mutation.sh .
 
+verus-marker-mutation: check-prover-tools ## Confirm a specification that forgets the marker family is rejected
+	VERUS_RUN='$(VERUS_RUN)' scripts/check-marker-mutation.sh .
+
 markdownlint: ## Lint Markdown files
 	$(MDLINT) "**/*.md"
 

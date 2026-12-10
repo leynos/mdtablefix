@@ -2449,3 +2449,24 @@ is the honest form recorded in the ledger.
   (4) Both corpus sweeps now pin `MUST_COVER` through a shared
   `assert_corpus_guards`, so the full-flag sweep no longer relies on the region
   sweep to catch the fixture's removal.
+- 2026-12-10 (assessment round 2): The proof and original-issue assessments
+  returned the same adapter and attribution findings, now repaired, plus two
+  that only the original-issue review raised. (1) The issue's own mutation
+  request — drop the marker check from the *specification* and require the
+  tilde/backtick witness to fail — was not covered by the production gate, so
+  `make verus-marker-mutation` now mutates `spec_closes` in
+  `verus/fence_spec.rs`, requires the run to fail, and reads
+  `lemma_witness_marker_family_holds_the_region` from its own error block; the
+  expected run fails in `fence_spec.rs`, `plan_spec_witnesses.rs`, and
+  `src/wrap/fence/kernel.rs`, and the gate refuses any other attribution. It
+  has a four-shape harness table and a `verify` workflow step, making six
+  mutation gates. (2) The issue's two exact region-sequence witnesses —
+  `[Delim, Literal, Delim]` for a four-backtick closer and
+  `[Delim, Literal, Literal]` for a three-backtick one — now live in
+  `verus/plan_spec_witnesses_regions.rs`; `make verus` reports 234 verified.
+  (3) The issue also asks for the `flush_unmatched_block` revert to fail the
+  proof. That adapter is the trusted boundary recorded above, so a Verus gate
+  cannot see it; the equivalent control is executable, in `tests/fences.rs`'s
+  unclosed-fence regressions and the four `UNCLOSED_DOCUMENTS` in
+  `tests/fence_regions.rs`, the first of which is the #480 reproduction. The
+  equivalence and its limit are recorded here and in `docs/verification.md`.

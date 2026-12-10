@@ -41,10 +41,11 @@ jobs:
         run: make verus
       - name: Verify the harness rejects false proofs
         run: make verus-selftest
-      # The five negative controls. Each mutates one production module and
-      # requires the run to fail with that module's own postcondition named, so
-      # a proof that still verified would be proved from something other than
-      # the property it claims. They reuse the installation above.
+      # The six negative controls. Each mutates one production module, or
+      # the specification itself, and requires the run to fail with the named
+      # obligation, so a proof that still verified would be proved from
+      # something other than the property it claims. They reuse the
+      # installation above.
       - name: Verify complete Setext assembly rejects a missing separator
         run: make verus-mutation
       - name: Verify the fence mutation is rejected
@@ -55,3 +56,5 @@ jobs:
         run: make verus-emission-mutation
       - name: Verify the blank-tag mutation is rejected
         run: make verus-blank-tag-mutation
+      - name: Verify a specification that forgets the marker family is rejected
+        run: make verus-marker-mutation

@@ -105,8 +105,8 @@ production-used kernels. `make verus-selftest` runs `verus/smoke.rs`, whose
 deliberately false assertion must be rejected; it also fails when the runner
 does not reach Verus, so a skipped verifier cannot pass the check.
 
-Five mutation gates are the negative controls for the proofs, and each is run
-by its own Makefile target. `make verus-mutation` runs
+Six mutation gates are the negative controls for the proofs, and each is run by
+its own Makefile target. `make verus-mutation` runs
 `scripts/check-classifier-mutation.sh`, which removes the mandatory separator
 from the production ATX assembly kernel and confirms Verus rejects the complete
 output-classification postcondition. `make verus-fence-mutation` runs
@@ -123,6 +123,12 @@ contract's own witness to fail. `make verus-blank-tag-mutation` runs
 `spec_blank_tag_raised` disjunct and requires
 `lemma_witness_null_specifier_reads_back` to fail — the one obligation that
 makes the narrowed hypothesis's satisfiability visible.
+`make verus-marker-mutation` runs `scripts/check-marker-mutation.sh`, which is
+the one gate that mutates the *specification* rather than production: it drops
+the marker-character comparison from `spec_closes` and requires
+`lemma_witness_marker_family_holds_the_region` to fail, so the specification's
+own marker family is pinned rather than only the production body that realises
+it.
 
 The first three mutate one production module, leave every other proof in place,
 and demand a named postcondition rather than a bare "did not verify", so a gate

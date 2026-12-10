@@ -9,23 +9,25 @@ connects it to the production function.
 ## Current status
 
 The proofs run under Verus `0.2026.09.06.8dea4a2`, the release pinned in
-`tools/verus/VERSION`; `make verus` reports 232 verified items with no errors.
+`tools/verus/VERSION`; `make verus` reports 234 verified items with no errors.
 Three of those are `#722`'s split of the open-text classifier into the
 independently contracted `is_setext_follow_up`, `continues_quote_prefix`, and
-`within_indent_run`, so the count is three higher than the 229 recorded when
-this branch's proofs were written. Most of the increase over the base
-revision's 176 is the fence-normalization document theorem, its composition
-lemmas, and its witnesses. Under the previous release, `0.2025.04.19.1b16620`,
-the base revision reported 178. The two that went were the executable constants
-`COMPRESSED_MARKER` and `COMPRESSED_MARKER_LEN`, which the new release cannot
-erase when they sit outside `verus!` syntax; `compressed` now writes the same
-two literals, and `spec_compressed` is unchanged. The new release also requires
-every verified executable loop to name a `decreases` clause; the twelve scanner
-loops in verified bodies each carry one, a measure such as
-`chars@.len() - cursor`, so the proofs show that each of them terminates. Loops
-inside `verifier::external_body` functions, such as those in
-`is_table_delimiter` and `is_thematic_break`, are trusted and have no
-termination proof.
+`within_indent_run`, and two are this branch's region-sequence witnesses
+`lemma_witness_four_backtick_block_region_sequence` and
+`lemma_witness_short_closer_keeps_the_tail_literal`, so the count is five
+higher than the 229 recorded when the branch's earlier proofs were written.
+Most of the increase over the base revision's 176 is the fence-normalization
+document theorem, its composition lemmas, and its witnesses. Under the previous
+release, `0.2025.04.19.1b16620`, the base revision reported 178. The two that
+went were the executable constants `COMPRESSED_MARKER` and
+`COMPRESSED_MARKER_LEN`, which the new release cannot erase when they sit
+outside `verus!` syntax; `compressed` now writes the same two literals, and
+`spec_compressed` is unchanged. The new release also requires every verified
+executable loop to name a `decreases` clause; the twelve scanner loops in
+verified bodies each carry one, a measure such as `chars@.len() - cursor`, so
+the proofs show that each of them terminates. Loops inside
+`verifier::external_body` functions, such as those in `is_table_delimiter` and
+`is_thematic_break`, are trusted and have no termination proof.
 
 The pinned Verus release cannot compile `&str` range operations inside
 `verus!`. Production `classify_line` therefore converts the line to Unicode
@@ -324,6 +326,15 @@ They are evidence, not proof, and none should be cited as a theorem.
   behind -- it still tests depth, run length, and trailing whitespace -- so a
   gate that accepted it would show the fence proofs rested on something other
   than the closing rule they claim to establish.
+- `make verus-marker-mutation` is the one gate that mutates the
+  *specification* rather than a production module: it drops the
+  marker-character comparison from `spec_closes` and requires
+  `lemma_witness_marker_family_holds_the_region` to fail. The production gate
+  above cannot reach that concern, because a mutated production body fails
+  against an unchanged specification either way. The run is expected to fail in
+  three modules — the specification's own compressed-closing lemma, the
+  witness, and the production closing body — and the witness name is read from
+  the witness's own error block, so a failure elsewhere is not a detection.
 - `make verus-compression-mutation` makes `delimiter_agendum` compress every
   delimiter it is handed, discarding the `compressible` argument that carries
   the block's answer, and requires the run to fail with that kernel's own
@@ -378,6 +389,14 @@ unexamined assumption.
   already-reduced `LineFeatures`, so none depends on the reduction being
   correct. The kernel body itself runs no regex; the reduction happens in
   `src/wrap/fence.rs`, whose entry points are `#[cfg(not(verus_keep_ghost))]`.
+- **The unclosed-block revert is caught executably, not by Verus.** Issue
+  #486 asks that reverting `flush_unmatched_block` (now `flush_unclosed`) to
+  ignore the conflict flag fail the proof. That function is part of the fold
+  adapter below, which no Verus obligation reaches, so the control is the
+  executable pair the ledger already relies on: `tests/fences.rs`'s unclosed-
+  fence regressions and the four `UNCLOSED_DOCUMENTS`, whose first document is
+  the issue's four-backtick, three-backtick, `literal...` reproduction, in
+  `tests/fence_regions.rs`.
 - **The fold adapter is trusted.** `lemma_document_regions_preserved` is
   conditional on the emitted sequence the pass's planner produces: it assumes
   the emitted length and each position's read-back relation. The mapping from

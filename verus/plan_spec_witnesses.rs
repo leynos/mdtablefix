@@ -344,4 +344,14 @@ pub mod fold;
 #[path = "plan_spec_witnesses_fold_normalized.rs"]
 pub mod fold_normalized;
 
+/// The two region sequences issue #486 names explicitly.
+///
+/// A four-backtick opener with an interior three-backtick line and a
+/// four-backtick closer reports `[Delim, Literal, Delim]`; with a
+/// three-backtick closer it reports `[Delim, Literal, Literal]`. Declared as a
+/// sibling of the other witness children for the same reason, and split out
+/// because each witness names its three-line sequence twice.
+#[path = "plan_spec_witnesses_regions.rs"]
+pub mod regions;
+
 } // verus!

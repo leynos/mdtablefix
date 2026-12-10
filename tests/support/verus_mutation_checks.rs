@@ -314,3 +314,51 @@ fn blank_tag_mutation_gate_requires_an_attributed_rejection(
         proof_dir_marker: ".blank-tag-mutation-",
     })
 }
+
+/// The marker-family gate rejects only the specification fault it pins.
+///
+/// This gate mutates the specification rather than production, so its shapes
+/// are the ones that distinguish "the witness failed" from "something in the
+/// transcript mentioned the witness". The intended rejection fails in three
+/// modules — the specification's own lemma, the witness, and the production
+/// closing body — and only the witness's block carries the pinned name.
+#[rstest]
+#[case::witness_rejected(
+    "marker_rejected",
+    true,
+    None,
+    Some("confirmed the expected witness rejection")
+)]
+#[case::unexpected_success(
+    "marker_accepted",
+    false,
+    Some("Marker-family mutation unexpectedly verified"),
+    None
+)]
+#[case::witness_pin_missing(
+    "marker_witness_pin_missing",
+    false,
+    Some("did not falsify the marker witness"),
+    None
+)]
+#[case::unrelated_module(
+    "marker_unrelated_failure",
+    false,
+    Some("Verifier failed outside the expected modules: plan_spec_agreement.rs"),
+    None
+)]
+fn marker_mutation_gate_requires_the_marker_witness(
+    #[case] mode: &'static str,
+    #[case] should_succeed: bool,
+    #[case] expected_diagnostic: Option<&'static str>,
+    #[case] expected_confirmation: Option<&'static str>,
+) -> Result<()> {
+    assert_gate_verdict(GateExpectation {
+        target: "verus-marker-mutation",
+        mode,
+        should_succeed,
+        diagnostic: expected_diagnostic,
+        confirmation: expected_confirmation,
+        proof_dir_marker: ".marker-mutation-",
+    })
+}
