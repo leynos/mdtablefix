@@ -312,6 +312,10 @@ rendering and renumbering retain their own state.
   suffix after removing arbitrary-depth leading `>` markers and their
   interleaved whitespace. New blockquote-prefix code must reuse this helper
   rather than re-deriving the marker-stripping loop.
+- `map_footnote_lines(lines: &[String], apply: impl FnOnce(&mut [String])): Vec<String>`:
+  Copies the input, applies the caller's in-place footnote pass, and returns
+  the copy. Both footnote passes share it so the copy-and-return step is
+  written once; new passes must reuse it rather than open-coding the copy.
 
 `src/command.rs` command-line surface and formatting:
 
