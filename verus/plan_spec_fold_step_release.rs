@@ -286,7 +286,7 @@ pub proof fn lemma_fold_step_abandon_skip(
     reveal(spec_step_writes_line);
     assert(chunk == released.push(Agendum::Verbatim));
     lemma_released_agenda_length(block, i - 1 - start, opener_rw, false, Release::Abandoned);
-    vstd::seq::axiom_seq_push_len(released, Agendum::Verbatim);
+    vstd::seq::lemma_seq_push_len(released, Agendum::Verbatim);
     assert(released.len() == i - 1 - start);
     assert(chunk.len() == i - start);
     assert(spec_state_seeded(source, start, None) == spec_state_seeded(emitted, start, None));
@@ -300,7 +300,7 @@ pub proof fn lemma_fold_step_abandon_skip(
             released[k],
             spec_agendum_line(source[start + k], emitted[start + k], released[k]),
         ) by {
-        vstd::seq::axiom_seq_push_index_different(released, Agendum::Verbatim, k);
+        vstd::seq::lemma_seq_push_index_different(released, Agendum::Verbatim, k);
         assert(chunk[k] == released[k]);
         assert(spec_emission_reads_back(
             chunk[k],
@@ -311,7 +311,7 @@ pub proof fn lemma_fold_step_abandon_skip(
     lemma_abandoned_span(source, emitted, released, start, i, block, opener_rw);
     // The line the release follows is written verbatim.
     assert(plan_agenda[i - 1] == chunk[i - 1 - start]);
-    vstd::seq::axiom_seq_push_index_same(released, Agendum::Verbatim, i - 1 - start);
+    vstd::seq::lemma_seq_push_index_same(released, Agendum::Verbatim, i - 1 - start);
     assert(chunk[i - 1 - start] == Agendum::Verbatim);
     assert(spec_emission_reads_back(
         Agendum::Verbatim,

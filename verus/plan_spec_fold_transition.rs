@@ -30,10 +30,11 @@ verus! {
 /// A line that is not inside a fence is not masked by that fence's depth.
 ///
 /// [`spec_fenced`] is the tracker's own test, and [`spec_masked`] is the depth
-/// drop the transition applies first. The two are complementary: where the tracker
-/// says the line is outside, the drop cannot fire, so the line is read against the
-/// state as it stands. The fold needs this to hand the released-span theorem a
-/// seed at the opener that the masked read-back lemma can accept.
+/// drop the transition applies first. The two are complementary through that
+/// drop: a line the tracker calls outside is either one with no fence open or one
+/// shallower than the open fence, and in the second case the drop fires, clearing
+/// the state before the line is read. Either way `spec_masked` is `None`, which is
+/// the seed the masked read-back lemma needs.
 pub proof fn lemma_not_fenced_means_unmasked(
     state: Option<FenceState>,
     depth: usize,
@@ -83,9 +84,9 @@ pub proof fn lemma_open_block_establishes(
 
 /// A line outside every fence opens the block its marker names.
 ///
-/// This is the transition a restart performs. The tracker was outside the fence,
-/// so the depth drop cannot fire, and a fence-shaped line then opens a state of
-/// its own marker, run, and depth. The fold records that state as the new block's
+/// This is the transition a restart performs. The tracker was outside the fence —
+/// either no fence was open, or a shallower line had already cleared it — and a
+/// fence-shaped line then opens a state of its own marker, run, and depth. The fold records that state as the new block's
 /// opening, which is what makes the block's opening facts a consequence of the
 /// transition rather than an assumption about it.
 pub proof fn lemma_restart_opens(
@@ -173,11 +174,11 @@ pub proof fn lemma_close_step(
 
 /// A line the block absorbed while keeping its fence open is interior content.
 ///
-/// The kernel's transition leaves a state unchanged across a line in exactly two
-/// situations: the line is shallower than the fence, or the line closes it. Both
-/// leave something other than the same state behind, so getting the state back
-/// unchanged is the whole of "the line stayed inside the fence": its depth is at
-/// least the opener's, and it is not a closer. These are two of the three
+/// The kernel's transition retains the original state across a line only when the
+/// line neither cleared it by depth nor closed it: a shallower line clears the
+/// state, and a closer returns `None`, so neither branch can retain it. Getting
+/// the state back unchanged is therefore the whole of "the line stayed inside the
+/// fence": its depth is at least the opener's, and it is not a closer. These are two of the three
 /// guarded-interior facts the released-span theorem asks for; the third is the
 /// rewrite permission, which comes from the conflict fold rather than the
 /// transition.
@@ -250,8 +251,9 @@ pub proof fn lemma_interior_shape(
 
 /// A line outside every fence that is not fence-shaped leaves no fence open.
 ///
-/// The `Skip` route with nothing buffered. The tracker was outside, so the depth
-/// drop cannot fire, and a line with no marker opens nothing. The fold uses this
+/// The `Skip` route with nothing buffered. The tracker was outside — no fence was
+/// open, or the depth drop had cleared it — and a line with no marker opens
+/// nothing. The fold uses this
 /// to carry "no block is buffered" across a directly written line.
 pub proof fn lemma_skip_leaves_no_fence(
     state: Option<FenceState>,

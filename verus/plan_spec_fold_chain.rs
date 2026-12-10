@@ -53,13 +53,15 @@ pub open spec fn spec_chain_advance(
 
 /// The spans the driver has completed after a prefix.
 ///
-/// A step that writes nothing — an `Extend`, which only buffers — leaves the
-/// chain alone, because its line belongs to the pending block and the block has
-/// not been released. Every other step writes a nonempty chunk, and the cut is
-/// placed after that chunk with the state the source's own transition leaves
-/// there. Reading the state from [`spec_state_seeded`] rather than from the
-/// driver is what keeps the chain about the document: the emitted run is compared
-/// against the source at the same cut, so the source is the authority.
+/// A step that writes nothing leaves the chain alone: an `Extend` only
+/// buffers, and a `Restart` with no pending block has nothing to release and
+/// does not write the opener either. Every other step writes a nonempty chunk —
+/// and a `Restart` with a pending block appends a cut for the block it releases —
+/// with the cut placed after that chunk and the state the source's own
+/// transition leaves there. Reading the state from [`spec_state_seeded`] rather
+/// than from the driver is what keeps the chain about the document: the emitted
+/// run is compared against the source at the same cut, so the source is the
+/// authority.
 pub open spec fn spec_chain_of(
     source: Seq<LineFeatures>,
     rewritable: Seq<bool>,
@@ -159,16 +161,16 @@ pub(super) proof fn lemma_chain_preserved_push(
     let cuts2 = cuts.push(next_cut);
     let states2 = states.push(next_state);
     reveal(spec_chain_preserved);
-    vstd::seq::axiom_seq_push_len(cuts, next_cut);
-    vstd::seq::axiom_seq_push_len(states, next_state);
-    vstd::seq::axiom_seq_push_index_same(cuts, next_cut, t + 1);
-    vstd::seq::axiom_seq_push_index_same(states, next_state, t + 1);
+    vstd::seq::lemma_seq_push_len(cuts, next_cut);
+    vstd::seq::lemma_seq_push_len(states, next_state);
+    vstd::seq::lemma_seq_push_index_same(cuts, next_cut, t + 1);
+    vstd::seq::lemma_seq_push_index_same(states, next_state, t + 1);
     assert forall|k: int|
         #![trigger cuts[k]]
         0 <= k < cuts.len() implies cuts2[k] == cuts[k] && states2[k] == states[k] by {
         assert(0 <= k < cuts.len());
-        vstd::seq::axiom_seq_push_index_different(cuts, next_cut, k);
-        vstd::seq::axiom_seq_push_index_different(states, next_state, k);
+        vstd::seq::lemma_seq_push_index_different(cuts, next_cut, k);
+        vstd::seq::lemma_seq_push_index_different(states, next_state, k);
     }
     lemma_chain_preserved_prefix(source, emitted, cuts, states, cuts2, states2, t);
 }

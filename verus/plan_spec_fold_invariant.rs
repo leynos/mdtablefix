@@ -64,7 +64,7 @@ pub(super) proof fn lemma_extends_index(
     ensures total[k] == prefix[k],
 {
     reveal(spec_extends);
-    vstd::seq::axiom_seq_subrange_index(total, 0, prefix.len() as int, k);
+    vstd::seq::lemma_seq_subrange_index(total, 0, prefix.len() as int, k);
 }
 
 /// An appended chunk leaves the shorter agenda an initial segment of the longer.
@@ -77,14 +77,14 @@ pub(super) proof fn lemma_extends_add_left(prefix: Seq<Agendum>, chunk: Seq<Agen
     ensures spec_extends(prefix, prefix.add(chunk)),
 {
     reveal(spec_extends);
-    vstd::seq::axiom_seq_add_len(prefix, chunk);
+    vstd::seq::lemma_seq_add_len(prefix, chunk);
     assert((prefix.add(chunk)).subrange(0, prefix.len() as int) =~= prefix) by {
         assert forall|k: int| 0 <= k < prefix.len() implies (prefix.add(chunk)).subrange(
             0,
             prefix.len() as int,
         )[k] == prefix[k] by {
-            vstd::seq::axiom_seq_subrange_index(prefix.add(chunk), 0, prefix.len() as int, k);
-            vstd::seq::axiom_seq_add_index1(prefix, chunk, k);
+            vstd::seq::lemma_seq_subrange_index(prefix.add(chunk), 0, prefix.len() as int, k);
+            vstd::seq::lemma_seq_add_index1(prefix, chunk, k);
         }
     };
 }
@@ -104,14 +104,14 @@ pub(super) proof fn lemma_extends_transitive(
     ensures spec_extends(a, c),
 {
     reveal(spec_extends);
-    vstd::seq::axiom_seq_subrange_len(c, 0, a.len() as int);
+    vstd::seq::lemma_seq_subrange_len(c, 0, a.len() as int);
     assert(c.subrange(0, a.len() as int) =~= a) by {
         assert forall|k: int|
             #![trigger c.subrange(0, a.len() as int)[k]]
             0 <= k < a.len() implies c.subrange(0, a.len() as int)[k] == a[k] by {
-            vstd::seq::axiom_seq_subrange_index(c, 0, a.len() as int, k);
-            vstd::seq::axiom_seq_subrange_index(b, 0, b.len() as int, k);
-            vstd::seq::axiom_seq_subrange_index(b, 0, a.len() as int, k);
+            vstd::seq::lemma_seq_subrange_index(c, 0, a.len() as int, k);
+            vstd::seq::lemma_seq_subrange_index(b, 0, b.len() as int, k);
+            vstd::seq::lemma_seq_subrange_index(b, 0, a.len() as int, k);
         }
     };
 }
@@ -169,8 +169,10 @@ pub open spec fn spec_fold_written(
 /// ([`spec_masked`] excluded, so the read-back lemma's guard holds), the
 /// state-recurrence fact that every line since the opener left the same fence
 /// open, and the planner's conflict fold over exactly those lines are the three
-/// hypotheses the released-span theorem asks for. None of them is assumed by the
-/// released-span theorem itself: they are established here, one step at a time.
+/// prerequisites the released-span theorem requires. They are not free
+/// assumptions of the document theorem: the fold derives them here, one step at a
+/// time, so a caller that reaches the lemma through the fold never assumes them
+/// independently of it.
 ///
 /// With nothing buffered the fold owes a weaker fact — the tracker is outside
 /// every fence — which the next direct write needs.

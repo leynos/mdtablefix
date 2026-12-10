@@ -14,7 +14,7 @@
 
 use crate::fence_spec::{spec_fence_region, spec_regions_seeded, spec_state_seeded};
 use crate::production_fence::{FenceState, LineFeatures};
-use vstd::seq::axiom_seq_subrange_index;
+use vstd::seq::lemma_seq_subrange_index;
 
 
 use super::{ lemma_classify_from_is_prefix, spec_regions_from, spec_state_from };
@@ -32,7 +32,7 @@ verus! {
 /// lines the span covers as a sequence in their own right, and the two folds
 /// agree on it, because a fold from `start` walking up to `end` visits exactly the
 /// lines a fold from `0` walking up to `end - start` visits — the same line at each
-/// step, by `axiom_seq_subrange_index`, and therefore the same region and the same
+/// step, by `lemma_seq_subrange_index`, and therefore the same region and the same
 /// state.
 ///
 /// With this, a block lemma stated over `[0, len)` — and all of them are, because
@@ -70,7 +70,7 @@ pub proof fn lemma_segment_equals_its_subrange(
     // only place subrange arithmetic is needed, and it is where the copy is made.
     assert forall|i: int| #![trigger sub[i]] 0 <= i < end - start implies sub[i]
         == features[start + i] by {
-        axiom_seq_subrange_index(features, start, end, i);
+        lemma_seq_subrange_index(features, start, end, i);
     };
     lemma_walk_at_offset(features, sub, start, end - start, seed);
 }
@@ -82,7 +82,7 @@ pub proof fn lemma_segment_equals_its_subrange(
 /// since at each step they read the same line and apply the same transition. By
 /// taking the correspondence as given, this lemma carries no subrange arithmetic of
 /// its own — a caller that holds the copy as a genuine subrange discharges the
-/// hypothesis with `axiom_seq_subrange_index` and nothing else.
+/// hypothesis with `lemma_seq_subrange_index` and nothing else.
 ///
 /// Stating it this way also keeps the induction honest about what it assumes:
 /// `upto` lines of `sub` are related to the `upto` lines of `features` that begin

@@ -88,7 +88,7 @@ pub(super) proof fn lemma_buffered_index(
     reveal(spec_buffered);
     if k == hi - lo - 1 {
         lemma_buffered_length(source, lo, hi - 1);
-        vstd::seq::axiom_seq_push_index_same(
+        vstd::seq::lemma_seq_push_index_same(
             spec_buffered(source, lo, hi - 1),
             spec_planner_features(source[hi - 1]),
             k,
@@ -96,7 +96,7 @@ pub(super) proof fn lemma_buffered_index(
     } else {
         lemma_buffered_index(source, lo, hi - 1, k);
         lemma_buffered_length(source, lo, hi - 1);
-        vstd::seq::axiom_seq_push_index_different(
+        vstd::seq::lemma_seq_push_index_different(
             spec_buffered(source, lo, hi - 1),
             spec_planner_features(source[hi - 1]),
             k,
@@ -115,14 +115,6 @@ pub open spec fn spec_fresh(opening: FenceState) -> PlanBlock {
     PlanBlock { opening, conflicts: false }
 }
 
-/// Absorbing one more line is one more step of the planner's own fold.
-///
-/// The invariant states a buffered block's conflict flag as
-/// [`spec_absorb_all`] over the lines absorbed so far. When a step absorbs one
-/// more line, the flag it records must be the same fold over one more line;
-/// without this the induction could only say "some block with this flag", which
-/// the next step's guard could not read. The buffered sequence and the document
-/// are related by [`lemma_buffered_index`].
 /// Absorbing a prefix ignores whatever is appended after it.
 ///
 /// The fold counts down from `upto`, reading `lines[upto - 1]` at each step, so its
@@ -142,10 +134,18 @@ pub proof fn lemma_absorb_all_push_prefix(
     reveal(spec_absorb_all);
     if upto > 0 {
         lemma_absorb_all_push_prefix(block, lines, extra, upto - 1);
-        vstd::seq::axiom_seq_push_index_different(lines, extra, upto - 1);
+        vstd::seq::lemma_seq_push_index_different(lines, extra, upto - 1);
     }
 }
 
+/// Absorbing one more line is one more step of the planner's own fold.
+///
+/// The invariant states a buffered block's conflict flag as
+/// [`spec_absorb_all`] over the lines absorbed so far. When a step absorbs one
+/// more line, the flag it records must be the same fold over one more line;
+/// without this the induction could only say "some block with this flag", which
+/// the next step's guard could not read. The buffered sequence and the document
+/// are related by [`lemma_buffered_index`].
 pub proof fn lemma_absorb_all_snoc(
     block: PlanBlock,
     source: Seq<LineFeatures>,
@@ -176,7 +176,7 @@ pub proof fn lemma_absorb_all_snoc(
     lemma_buffered_length(source, lo, hi - 1);
     super::lemma_absorb_all_preserves_opening(fresh, lin, upto);
     assert(spec_buffered(source, lo, hi) == lin.push(last));
-    vstd::seq::axiom_seq_push_index_same(lin, last, upto);
+    vstd::seq::lemma_seq_push_index_same(lin, last, upto);
     lemma_absorb_all_push_prefix(fresh, lin, last, upto);
     // The fold over the longer buffer reaches the appended line last, and its
     // shorter fold is the invariant's own.

@@ -176,13 +176,14 @@ change to any gate.
 
 The pull-request workflow runs `make verus`, `make verus-selftest`,
 `make verus-mutation`, `make verus-fence-mutation`,
-`make verus-compression-mutation`, `make verus-emission-mutation`, and
-`make verus-blank-tag-mutation` on Ubuntu. It installs Verus and Z3 through the
-shared `install-prover-tools` action, which reads the same pins and caches the
-verified archives, then executes the same Makefile targets used locally. The
-[verification ledger](verification.md) records each claim and its trusted
-boundary; [ADR 0011](adrs/0011-verified-normalization-core.md) documents why
-the proof scope remains a narrow production-used core.
+`make verus-compression-mutation`, `make verus-emission-mutation`,
+`make verus-blank-tag-mutation`, and `make verus-marker-mutation` on Ubuntu. It
+installs Verus and Z3 through the shared `install-prover-tools` action, which
+reads the same pins and caches the verified archives, then executes the same
+Makefile targets used locally. The [verification ledger](verification.md)
+records each claim and its trusted boundary;
+[ADR 0011](adrs/0011-verified-normalization-core.md) documents why the proof
+scope remains a narrow production-used core.
 
 The `verified_kernel_function!` and `verified_loop_function!` macros live in
 `src/verified_kernel_macros.rs`, included by `src/classify_kernel.rs` and by

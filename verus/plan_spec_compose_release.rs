@@ -23,7 +23,7 @@
 use crate::fence_spec::{spec_closes, spec_rewrite_permitted};
 use crate::production_fence::{FenceState, LineFeatures};
 use crate::production_plan::{Agendum, Release};
-use vstd::seq::{axiom_seq_subrange_index, axiom_seq_subrange_len};
+use vstd::seq::{lemma_seq_subrange_index, lemma_seq_subrange_len};
 
 
 use super::super::{
@@ -139,17 +139,17 @@ pub proof fn lemma_released_span_reads_back(
     // The span lengths and the element correspondence, from the two vstd axioms
     // that relate a subrange to its original. Discharging them here is what lets
     // the block lemma's hypotheses be read off the document's lines directly.
-    axiom_seq_subrange_len(source, opener_idx, end);
-    axiom_seq_subrange_len(emitted, opener_idx, end);
+    lemma_seq_subrange_len(source, opener_idx, end);
+    lemma_seq_subrange_len(emitted, opener_idx, end);
     assert(src_span.len() == len);
     assert(emit_span.len() == len);
     assert forall|i: int| #![trigger src_span[i]] 0 <= i < len implies src_span[i]
         == source[opener_idx + i] by {
-        axiom_seq_subrange_index(source, opener_idx, end, i);
+        lemma_seq_subrange_index(source, opener_idx, end, i);
     };
     assert forall|i: int| #![trigger emit_span[i]] 0 <= i < len implies emit_span[i]
         == emitted[opener_idx + i] by {
-        axiom_seq_subrange_index(emitted, opener_idx, end, i);
+        lemma_seq_subrange_index(emitted, opener_idx, end, i);
     };
     // The contract, in the span's own indices.
     assert forall|i: int| #![trigger src_span[i]]
@@ -157,14 +157,14 @@ pub proof fn lemma_released_span_reads_back(
             agenda[i],
             spec_agendum_line(src_span[i], emit_span[i], agenda[i]),
         ) by {
-        axiom_seq_subrange_index(source, opener_idx, end, i);
-        axiom_seq_subrange_index(emitted, opener_idx, end, i);
+        lemma_seq_subrange_index(source, opener_idx, end, i);
+        lemma_seq_subrange_index(emitted, opener_idx, end, i);
     };
     // The opener's own facts, at index zero of the span.
-    axiom_seq_subrange_index(source, opener_idx, end, 0);
+    lemma_seq_subrange_index(source, opener_idx, end, 0);
     assert(src_span[0] == source[opener_idx]);
     if release == Release::Matched {
-        axiom_seq_subrange_index(source, opener_idx, end, len - 1);
+        lemma_seq_subrange_index(source, opener_idx, end, len - 1);
         assert(src_span[len - 1] == source[opener_idx + len - 1]);
         if compressible {
             assert forall|i: int| #![trigger src_span[i]]
@@ -172,7 +172,7 @@ pub proof fn lemma_released_span_reads_back(
                     opener,
                     src_span[i],
                 ) && spec_rewrite_permitted(opener, src_span[i]) by {
-                axiom_seq_subrange_index(source, opener_idx, end, i);
+                lemma_seq_subrange_index(source, opener_idx, end, i);
             };
         }
     } else if compressible {
@@ -181,7 +181,7 @@ pub proof fn lemma_released_span_reads_back(
                 opener,
                 src_span[i],
             ) && spec_rewrite_permitted(opener, src_span[i]) by {
-            axiom_seq_subrange_index(source, opener_idx, end, i);
+            lemma_seq_subrange_index(source, opener_idx, end, i);
         };
     }
     lemma_released_block_reads_back(

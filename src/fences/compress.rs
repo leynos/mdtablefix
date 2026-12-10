@@ -94,14 +94,21 @@ type PendingLines = Vec<CachedLine>;
 /// for, so the caller's obligations are to have buffered those lines first and
 /// to append this agenda once.
 ///
-/// [`plan::drive_step`]'s length theorem is what bounds the drain: at every
-/// index the agenda is no longer than the block it releases plus the line it
-/// writes, and the pass has buffered exactly those lines, so
-/// `agenda.len() <= lines.len()` always holds. The debug assertion states that
-/// invariant where a violation would show up first, and the `min` keeps the
-/// slice panic-free when debug assertions are compiled out. With the assertion
-/// in force the clamp never shortens the drain, so it cannot hide a mismatch
-/// between the agenda and the buffer.
+/// [`plan::drive_step`]'s length theorem bounds the *model* agenda: at every
+/// index it is no longer than the block the step releases plus the line it
+/// writes. That the `buffered` vector holds exactly those lines when the drain
+/// runs is a separate, adapter-level invariant, and it rests on this function's
+/// own push-then-drain order rather than on the proof: the line is pushed before
+/// the step is taken, and the drain removes only the leading entries the agenda
+/// names. The theorem does not verify that correspondence, which is why the
+/// adapter is recorded as a trusted boundary in `docs/verification.md`.
+///
+/// The debug assertion states the combined bound where a violation would show
+/// up first, and the `min` keeps the slice panic-free when debug assertions are
+/// compiled out. A failed buffer correspondence therefore trips the assertion in
+/// a debug build; in a release build the clamp merely keeps the drain in bounds
+/// and the surplus agenda entries are dropped silently, which is a limitation of
+/// the adapter rather than a property the proof provides.
 fn drain_agenda(lines: &mut PendingLines, agenda: Vec<Agendum>, out: &mut Vec<String>) {
     debug_assert!(
         agenda.len() <= lines.len(),

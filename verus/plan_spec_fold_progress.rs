@@ -123,8 +123,8 @@ pub proof fn lemma_written_extends(
         next.out.len() as int,
         None,
     )));
-    vstd::seq::axiom_seq_push_len(before.cuts, next.out.len() as int);
-    vstd::seq::axiom_seq_push_len(before.states, spec_state_seeded(
+    vstd::seq::lemma_seq_push_len(before.cuts, next.out.len() as int);
+    vstd::seq::lemma_seq_push_len(before.states, spec_state_seeded(
         source,
         next.out.len() as int,
         None,
@@ -133,20 +133,20 @@ pub proof fn lemma_written_extends(
     assert(after.states.len() == before.states.len() + 1);
     assert(before.cuts.len() == before.states.len());
     assert(after.cuts.len() == after.states.len());
-    vstd::seq::axiom_seq_push_index_same(before.cuts, next.out.len() as int, last + 1);
-    vstd::seq::axiom_seq_push_index_same(before.states, spec_state_seeded(
+    vstd::seq::lemma_seq_push_index_same(before.cuts, next.out.len() as int, last + 1);
+    vstd::seq::lemma_seq_push_index_same(before.states, spec_state_seeded(
         source,
         next.out.len() as int,
         None,
     ), last + 1);
-    vstd::seq::axiom_seq_push_index_different(before.cuts, next.out.len() as int, 0);
-    vstd::seq::axiom_seq_push_index_different(before.states, spec_state_seeded(
+    vstd::seq::lemma_seq_push_index_different(before.cuts, next.out.len() as int, 0);
+    vstd::seq::lemma_seq_push_index_different(before.states, spec_state_seeded(
         source,
         next.out.len() as int,
         None,
     ), 0);
-    vstd::seq::axiom_seq_push_index_different(before.cuts, next.out.len() as int, last);
-    vstd::seq::axiom_seq_push_index_different(before.states, spec_state_seeded(
+    vstd::seq::lemma_seq_push_index_different(before.cuts, next.out.len() as int, last);
+    vstd::seq::lemma_seq_push_index_different(before.states, spec_state_seeded(
         source,
         next.out.len() as int,
         None,

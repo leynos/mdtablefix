@@ -79,7 +79,7 @@ pub proof fn lemma_block_chunk_composes(
         spec_state_seeded(source, start, None) == spec_state_seeded(emitted, start, None),
         // The interior, as the conflict fold established it. Conditional on the
         // block having no conflict for the same reason the released-span theorem
-        // is: a conflict-bearing block is never respelled, so it owes nothing here.
+        // is: a conflict-bearing block is never compressed, so it owes nothing here.
         // The two ranges are the theorem's own — a matched block's closer is a
         // delimiter, not interior content, so it is not asked to be one.
         (!block.conflicts && release == Release::Matched) ==> forall|j: int|

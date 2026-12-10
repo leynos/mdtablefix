@@ -136,10 +136,11 @@ document's region sequence. `lemma_document_tail_composes` appends the block a
 document ended inside, which is the fourth flush path. The driver instantiation
 this ledger previously recorded as open is therefore closed.
 
-The only hypothesis the theorem takes about the emitted run is the rendered
-spelling: `spec_emission_reads_back` over `spec_agendum_line` at every
-position. That remains an external contract, because Verus cannot reason about
-a compiled regular expression, but it is consumed rather than restated.
+The theorem takes two assumptions about the emitted run: that it has the same
+length as the source span, and that the rendered spelling reads back —
+`spec_emission_reads_back` over `spec_agendum_line` at every position. That
+remains an external contract, because Verus cannot reason about a compiled
+regular expression, but it is consumed rather than restated.
 `lemma_released_block_reads_back` and `lemma_released_span_reads_back` derive
 each position's emitter fact from the agendum the driver chose, and the
 consumers in `verus/plan_spec_emission.rs` extract the three shapes.
@@ -401,6 +402,13 @@ unexamined assumption.
   fence regressions and the four `UNCLOSED_DOCUMENTS`, whose first document is
   the issue's four-backtick, three-backtick, `literal...` reproduction, in
   `tests/fence_regions.rs`.
+- **Generated documents extend the sweep's evidence.** The corpus sweep can
+  only speak for the fixtures it holds, so
+  `tests/idempotence_properties.rs::fence_compression_preserves_regions` runs
+  the same executable region equality over documents from the shared generator
+  — openers of three to five markers in either family, interior runs shorter
+  than the opener's, and blockquote-nested blocks. It is property evidence, not
+  proof, and does not change the adapter boundary.
 - **The fold adapter is trusted.** `lemma_document_regions_preserved` is
   conditional on the emitted sequence the pass's planner produces: it assumes
   the emitted length and each position's read-back relation. The mapping from
@@ -415,15 +423,16 @@ unexamined assumption.
   accepted rather than assumed silently.
 - **The rendered-spelling contract is consumed but not proved.**
   `spec_emission_reads_back` states what the parser reads off the bytes the
-  emitter writes, and it is the one hypothesis the document theorem takes about
-  the emitted run. It is **consumed**: `spec_agendum_line` constructs the
-  contract's `SpecLine` from the agendum the driver chose,
-  `lemma_released_block_reads_back` and `lemma_released_span_reads_back` derive
-  each position's emitter fact from it, and the consumers in
-  `verus/plan_spec_emission.rs` extract the three shapes. It is still not
-  **proved**: Verus cannot reason about a compiled regular expression, so the
-  claim that the written bytes parse back as the agendum's spelling rests on
-  the production regex and on the property tests in `src/fences_properties.rs`
+  emitter writes, and together with equal source and emitted lengths it is what
+  the document theorem assumes about the emitted run. It is **consumed**:
+  `spec_agendum_line` constructs the contract's `SpecLine` from the agendum the
+  driver chose, `lemma_released_block_reads_back` and
+  `lemma_released_span_reads_back` derive each position's emitter fact from it,
+  and the consumers in `verus/plan_spec_emission.rs` extract the three shapes.
+  It is still not **proved**: Verus cannot reason about a compiled regular
+  expression, so the claim that the written bytes parse back as the agendum's
+  spelling rests on the production regex and on the property tests in
+  `src/fences_properties.rs`
   (`compress_writes_three_backticks_and_preserves_indent_and_language`,
   `preserve_retains_the_original_marker_run`).
 

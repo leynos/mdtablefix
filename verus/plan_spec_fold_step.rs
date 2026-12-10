@@ -196,7 +196,7 @@ pub proof fn lemma_fold_preamble(
         prev.out.len() as int + k
     ] == chunk[k] by {
         lemma_extends_index(next.out, plan_agenda, prev.out.len() as int + k);
-        vstd::seq::axiom_seq_add_index2(prev.out, chunk, prev.out.len() as int + k);
+        vstd::seq::lemma_seq_add_index2(prev.out, chunk, prev.out.len() as int + k);
     };
     assert forall|k: int| #![trigger chunk[k]] 0 <= k < chunk.len() implies spec_emission_reads_back(
         chunk[k],

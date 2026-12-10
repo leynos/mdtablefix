@@ -115,7 +115,7 @@ pub proof fn lemma_fold_invariant(
     }
 }
 
-/// The plan's agenda is an initial segment of the fold's final agenda.
+/// The fold's final agenda is an initial segment of the plan's agenda.
 ///
 /// The tail of a document that ends between blocks is the fold's own agenda, and
 /// the tail of one that ends inside a block is that agenda plus the released block.
@@ -152,7 +152,7 @@ pub proof fn lemma_plan_extends_fold_out(
                     0,
                     drive.out.len() as int,
                 )[k] == drive.out[k] by {
-                    vstd::seq::axiom_seq_subrange_index(drive.out, 0, drive.out.len() as int, k);
+                    vstd::seq::lemma_seq_subrange_index(drive.out, 0, drive.out.len() as int, k);
                 }
             };
         },
@@ -251,7 +251,7 @@ pub proof fn lemma_document_tail_composes(
             chunk[j],
             spec_agendum_line(source[start + j], emitted[start + j], chunk[j]),
         ) by {
-        vstd::seq::axiom_seq_add_index2(drive.out, chunk, start + j);
+        vstd::seq::lemma_seq_add_index2(drive.out, chunk, start + j);
         assert(spec_document_plan(source, rewritable).agenda[start + j] == chunk[j]);
         assert(0 <= start + j < n);
     }

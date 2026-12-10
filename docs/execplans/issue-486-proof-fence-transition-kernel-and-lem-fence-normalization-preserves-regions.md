@@ -364,8 +364,9 @@ issue-486 -> M4 (corpus regions equality) -> tests/fence_regions.rs
       no warnings, and all ten commit gates pass.
 - [x] M6 Item 5b (first half) — the emission contract acquired real consumers.
       `spec_specline` and `spec_agendum_line` construct the contract's
-      `SpecLine` from the agendum the driver chose, `verus/plan_spec_emission.rs`
-      extracts the three shapes, and `lemma_released_block_reads_back` derives
+      `SpecLine` from the agendum the driver chose,
+      `verus/plan_spec_emission.rs` extracts the three shapes, and
+      `lemma_released_block_reads_back` derives
       every position's emitter fact instead of taking agreement as a free
       hypothesis. Weakening the `Normalized` arm now makes that theorem
       unprovable. Committed as `8a8c4c4`; `make verus` reported 185 verified, 0
@@ -381,8 +382,8 @@ issue-486 -> M4 (corpus regions equality) -> tests/fence_regions.rs
       three induction-step route modules, and the chain-extension pair
       `lemma_chain_preserved_prefix` / `lemma_chain_preserved_push`, which are
       needed because `spec_chain_preserved` peels its last span. Committed as
-      `3f2c2d5`; `make verus` reported 231 verified, 0 errors with no warnings on
-      the pre-rebase toolchain, and reports 229 on the nightly toolchain after
+      `3f2c2d5`; `make verus` reported 231 verified, 0 errors with no warnings
+      on the pre-rebase toolchain, and reports 229 on the nightly toolchain after
       the rebase onto `e40c2ed`, still with no errors.
 - [x] M6 Item 5b (falsification checks) — the two contract halves now have
       negative controls, because a contract whose weakening leaves the tree
@@ -595,10 +596,11 @@ See the decision log.
   statement that agenda position `j` is the emission of source line `j` is not
   proved, because it lives in the emitter rather than in Verus code. What the
   document theorem now does is compose it: `lemma_document_regions_preserved`
-  takes the rendered spelling as its only hypothesis about the emitted run and
-  builds the chain of preserved spans from the pass's own fold. The spelling
-  itself is guarded by the corpus sweep in `tests/fence_regions.rs` and by the
-  two mutation gates, and it is recorded as an external contract in
+  takes the rendered spelling — and the equal length that lets a per-position
+  contract apply at all — as its assumptions about the emitted run, and builds
+  the chain of preserved spans from the pass's own fold. The spelling itself is
+  guarded by the corpus sweep in `tests/fence_regions.rs` and by the two
+  mutation gates, and it is recorded as an external contract in
   `docs/verification.md` rather than presented as a theorem.
 
 - The CodeRabbit finding asking the literal-line sweep to compare whole output
@@ -2458,6 +2460,25 @@ is the honest form recorded in the ledger.
   (4) Both corpus sweeps now pin `MUST_COVER` through a shared
   `assert_corpus_guards`, so the full-flag sweep no longer relies on the region
   sweep to catch the fixture's removal.
+- 2026-12-10 (formal review round): CodeRabbit's first formal review raised
+  thirteen inline findings and two pre-merge warnings. All but one were
+  documentation-accuracy fixes: the deprecated `axiom_seq_*` calls were
+  replaced by their `lemma_seq_*` counterparts across nine proof files
+  (`make verus` still reports 234 verified with no deprecation warnings), and
+  the comments at the places it named now describe the depth mask, the
+  retained-state lemma, the chain fold's non-writing steps, the prefix
+  direction of `lemma_plan_extends_fold_out`, the "never compressed" conflict
+  rule, the released-span prerequisites, the misplaced one-line extension doc,
+  the agenda bound versus the adapter invariant in `src/fences/compress.rs`,
+  and both emitted-run assumptions (equal length and read-back). The one
+  decline is the suggestion to gate the release lemma's guarded-interior
+  premises on `eligible`: those premises are discharged by every caller, and
+  gating them would thread `eligible` through
+  `lemma_released_block_reads_back`, both wrappers, and their bodies for no
+  change in what is proved. The pre-merge warnings were closed by adding
+  `make verus-marker-mutation` to the guide's workflow list and by adding
+  `fence_compression_preserves_regions`, a proptest over the shared document
+  generator, to `tests/idempotence_properties.rs`.
 - 2026-12-10 (assessment round 2): The proof and original-issue assessments
   returned the same adapter and attribution findings, now repaired, plus two
   that only the original-issue review raised. (1) The issue's own mutation

@@ -34,7 +34,7 @@
 //! needs an exact width, so `bracket_reference_seam_strategy` grows its prose to
 //! that width instead of emitting whatever the prose strategy returns.
 
-use mdtablefix::process::WRAP_COLS;
+use mdtablefix::{compress_fences, process::WRAP_COLS, wrap::classify_regions};
 use proptest::prelude::*;
 
 #[path = "support/idempotence_generators.rs"]
@@ -126,6 +126,27 @@ fn is_overlong_prefixed_span_block(first_line: &str, has_continuation: bool) -> 
 
 proptest! {
     #![proptest_config(proptest_config())]
+
+    /// Asserts fence compression preserves every generated line's region.
+    ///
+    /// The corpus sweep in `tests/fence_regions.rs` can only speak for the
+    /// documents fixtures happen to hold. This property widens the evidence to
+    /// the generator's domain — openers of three to five markers in either
+    /// family, interior runs shorter than the opener's, and blockquote-nested
+    /// blocks — and checks the same one-line-in, one-line-out equality there.
+    #[test]
+    fn fence_compression_preserves_regions(document in document_strategy()) {
+        let lines: Vec<String> = document.lines().map(str::to_owned).collect();
+        let normalized = compress_fences(&lines);
+
+        prop_assert_eq!(normalized.len(), lines.len());
+        prop_assert_eq!(
+            classify_regions(&normalized),
+            classify_regions(&lines),
+            "fence compression moved a line between regions in:\n{}",
+            document,
+        );
+    }
 
     /// Asserts the CLI formatter is a fixed point for generated documents.
     ///
