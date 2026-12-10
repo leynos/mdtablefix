@@ -9,19 +9,23 @@ connects it to the production function.
 ## Current status
 
 The proofs run under Verus `0.2026.09.06.8dea4a2`, the release pinned in
-`tools/verus/VERSION`; `make verus` reports 229 verified items with no errors.
-Most of the increase over the base revision's 176 is the fence-normalization
-document theorem, its composition lemmas, and its witnesses. Under the previous
-release, `0.2025.04.19.1b16620`, the base revision reported 178. The two that
-went were the executable constants `COMPRESSED_MARKER` and
-`COMPRESSED_MARKER_LEN`, which the new release cannot erase when they sit
-outside `verus!` syntax; `compressed` now writes the same two literals, and
-`spec_compressed` is unchanged. The new release also requires every verified
-executable loop to name a `decreases` clause; the twelve scanner loops in
-verified bodies each carry one, a measure such as `chars@.len() - cursor`, so
-the proofs show that each of them terminates. Loops inside
-`verifier::external_body` functions, such as those in `is_table_delimiter` and
-`is_thematic_break`, are trusted and have no termination proof.
+`tools/verus/VERSION`; `make verus` reports 232 verified items with no errors.
+Three of those are `#722`'s split of the open-text classifier into the
+independently contracted `is_setext_follow_up`, `continues_quote_prefix`, and
+`within_indent_run`, so the count is three higher than the 229 recorded when
+this branch's proofs were written. Most of the increase over the base
+revision's 176 is the fence-normalization document theorem, its composition
+lemmas, and its witnesses. Under the previous release, `0.2025.04.19.1b16620`,
+the base revision reported 178. The two that went were the executable constants
+`COMPRESSED_MARKER` and `COMPRESSED_MARKER_LEN`, which the new release cannot
+erase when they sit outside `verus!` syntax; `compressed` now writes the same
+two literals, and `spec_compressed` is unchanged. The new release also requires
+every verified executable loop to name a `decreases` clause; the twelve scanner
+loops in verified bodies each carry one, a measure such as
+`chars@.len() - cursor`, so the proofs show that each of them terminates. Loops
+inside `verifier::external_body` functions, such as those in
+`is_table_delimiter` and `is_thematic_break`, are trusted and have no
+termination proof.
 
 The pinned Verus release cannot compile `&str` range operations inside
 `verus!`. Production `classify_line` therefore converts the line to Unicode

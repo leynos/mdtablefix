@@ -2398,3 +2398,13 @@ is the honest form recorded in the ledger.
   actionable: it reports ADR edits made by `main` between `26c094d` and
   `778f720` (commits `e40c2ed`, `dddcc35`, `0bf125a`, `778f720`), and this
   branch changes no ADR relative to `origin/main`.
+- 2026-12-10 (later): `make verus` on the replayed tree reports **232
+  verified, 0 errors**, not the 229 recorded above. The three extra items are
+  `#722`'s split of the open-text classifier into `is_setext_follow_up`,
+  `continues_quote_prefix`, and `within_indent_run`, which reached the branch
+  through `778f720`; this branch adds no proof between those records.
+  `docs/verification.md`'s current-status paragraph now states 232 and names
+  the three, while the earlier plan entries keep their 229 because each records
+  the head it was measured at. All five mutation gates and the selftest still
+  pass against the replayed kernel, including main's rewrite of `closes_fence`
+  from a `matches!` guard into an explicit `match`.
