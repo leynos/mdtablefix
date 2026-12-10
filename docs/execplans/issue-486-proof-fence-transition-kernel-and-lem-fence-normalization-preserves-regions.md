@@ -2470,3 +2470,10 @@ is the honest form recorded in the ledger.
   unclosed-fence regressions and the four `UNCLOSED_DOCUMENTS` in
   `tests/fence_regions.rs`, the first of which is the #480 reproduction. The
   equivalence and its limit are recorded here and in `docs/verification.md`.
+  (4) The same review found the fence and compression gates still searched the
+  whole transcript for their postcondition pins. Both now use
+  `assert_failures_attributed` and `assert_only_pin_block`: the mutated run
+  must report exactly one error, and that error's block must carry the contract
+  text. Each gate gained a three-shape harness table whose third shape carries
+  the pin in a second error block in the same module, which the old search
+  accepted and the new rule refuses.

@@ -67,12 +67,15 @@ fi
 
 # The gate must fail for the intended reason. A verifier that failed somewhere
 # else -- a parse error, or an unrelated obligation -- would satisfy a bare
-# "did not verify" check while proving nothing about the closing rule, so the
-# output must name both the failed postcondition and the specification function
-# the mutated body no longer realises.
-if ! grep -Fq "verification results::" "${output_file}" || \
-    ! grep -Fq "postcondition not satisfied" "${output_file}" || \
-    ! grep -Fq "result == crate::spec_closes(state, line)" "${output_file}"; then
+# "did not verify" check while proving nothing about the closing rule. Every
+# error has to be a failed postcondition located in the production kernel, the
+# contract text has to appear in that error's own block rather than anywhere in
+# the transcript, and the summary line, which belongs to no block, is checked
+# separately.
+if ! assert_failures_attributed "${output_file}" kernel.rs || \
+    ! assert_only_pin_block "${output_file}" kernel.rs \
+        "result == crate::spec_closes(state, line)" || \
+    ! has_all_pins "${output_file}" "verification results::"; then
     show_mutation_output "${output_file}"
     echo "Fence mutation did not falsify the closing rule's contract" >&2
     exit 1

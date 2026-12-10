@@ -28,7 +28,8 @@
 # before writing the mutated copy over it, route every display of verifier
 # output through `show_mutation_output`, confirm the failure's shape with
 # `assert_failures_attributed`, then require each clause or witness pin with
-# `assert_pins_in_block`, keeping `has_all_pins` for text outside any error
+# `assert_pins_in_block` (or `assert_only_pin_block` when the mutation must
+# produce exactly one error), keeping `has_all_pins` for text outside any error
 # block. It is not a general-purpose helper and has no callers outside
 # `scripts/check-*-mutation.sh`.
 #
@@ -37,6 +38,7 @@
 #        `assert_failures_attributed OUTPUT_FILE EXPECTED_FILE...`
 #        `has_all_pins OUTPUT_FILE PIN...`
 #        `assert_pins_in_block OUTPUT_FILE MODULE PIN...`
+#        `assert_only_pin_block OUTPUT_FILE MODULE PIN...`
 
 mirror_verus_proof_tree() {
     local repo_root="$1"
@@ -248,6 +250,37 @@ has_all_pins() {
 # then looked for inside each block whose location names `module`.
 #
 # Usage: `assert_pins_in_block OUTPUT_FILE MODULE PIN...`
+# Emit one NUL-delimited record pair per error block: its location, then its
+# text. NUL separates the fields because the text is multiline and may hold
+# any printable character, including the pins themselves.
+#
+# Usage: `error_blocks OUTPUT_FILE`
+error_blocks() {
+    awk '
+        function emit() {
+            if (!open) return
+            printf "%s%c%s%c", first, 0, text, 0
+            open = 0
+        }
+        /^(error|warning|note)(\[[^]]*\])?:/ {
+            emit()
+            open = $0 ~ /^error(\[[^]]*\])?:/ && $0 !~ /^error: aborting due to /
+            first = ""
+            text = ""
+            next
+        }
+        open && /-->/ {
+            if (first == "") {
+                sub(/^[[:space:]]*-->[[:space:]]*/, "")
+                sub(/:[0-9]+:[0-9]+$/, "")
+                first = $0
+            }
+        }
+        open { text = text "\n" $0 }
+        END { emit() }
+    ' "$1"
+}
+
 assert_pins_in_block() {
     local output_file="$1"
     local module="$2"
@@ -272,32 +305,56 @@ assert_pins_in_block() {
         if [ "${missing}" -eq 0 ]; then
             return 0
         fi
-    done < <(awk '
-        # One record pair per error block: its location, then its text. NUL
-        # separates the fields because the text is multiline and may hold any
-        # printable character, including the pins themselves.
-        function emit() {
-            if (!open) return
-            printf "%s%c%s%c", first, 0, text, 0
-            open = 0
-        }
-        /^(error|warning|note)(\[[^]]*\])?:/ {
-            emit()
-            open = $0 ~ /^error(\[[^]]*\])?:/ && $0 !~ /^error: aborting due to /
-            first = ""
-            text = ""
-            next
-        }
-        open && /-->/ {
-            if (first == "") {
-                sub(/^[[:space:]]*-->[[:space:]]*/, "")
-                sub(/:[0-9]+:[0-9]+$/, "")
-                first = $0
-            }
-        }
-        open { text = text "\n" $0 }
-        END { emit() }
-    ' "${output_file}")
+    done < <(error_blocks "${output_file}")
     echo "Verifier output has no error block in ${module} reporting every pinned string" >&2
     return 1
+}
+
+# Require exactly one error block in `module`, and require every pin inside it.
+#
+# For a gate whose mutation is expected to produce a single failed obligation,
+# "some block in the module carries the pin" is still too weak: a transcript
+# with the intended error and a second, unrelated error in the same module
+# would pass, because the pin-bearing block is the intended one but the run has
+# failed twice. Requiring the module to hold exactly one error block makes the
+# count part of the claim as well, so an extra failure is a refusal rather than
+# noise beside a detection.
+#
+# Usage: `assert_only_pin_block OUTPUT_FILE MODULE PIN...`
+assert_only_pin_block() {
+    local output_file="$1"
+    local module="$2"
+    shift 2
+    local location
+    local block
+    local blocks=0
+    local matched=0
+    while IFS= read -r -d '' location && IFS= read -r -d '' block; do
+        if [ "${location##*/}" != "${module}" ]; then
+            continue
+        fi
+        blocks=$((blocks + 1))
+        local missing=0
+        local pin
+        for pin in "$@"; do
+            case "${block}" in
+                *"${pin}"*) ;;
+                *)
+                    missing=1
+                    break
+                    ;;
+            esac
+        done
+        if [ "${missing}" -eq 0 ]; then
+            matched=1
+        fi
+    done < <(error_blocks "${output_file}")
+    if [ "${blocks}" -ne 1 ]; then
+        echo "Verifier output has ${blocks} error blocks in ${module}; expected exactly one" >&2
+        return 1
+    fi
+    if [ "${matched}" -ne 1 ]; then
+        echo "The error block in ${module} does not report every pinned string" >&2
+        return 1
+    fi
 }

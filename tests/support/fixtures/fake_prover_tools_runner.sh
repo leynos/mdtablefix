@@ -318,6 +318,75 @@ OUT
             ;;
     esac
 fi
+if [[ "$*" == *".fence-mutation-"* ]]; then
+    case "${FAKE_PROVER_TOOLS_SMOKE_MODE:?}" in
+        fence_rejected)
+            cat <<'OUT'
+error: postcondition not satisfied
+   --> verus/.fence-mutation-fake/src/wrap/fence/kernel.rs:110:19
+    |
+110 | ensures(result => result == crate::spec_closes(state, line));
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition
+
+verification results:: 231 verified, 1 errors
+OUT
+            exit 1
+            ;;
+        fence_accepted) exit 0 ;;
+        fence_pin_in_wrong_block)
+            cat <<'OUT'
+error: postcondition not satisfied
+   --> verus/.fence-mutation-fake/src/wrap/fence/kernel.rs:110:19
+    |
+110 | ensures(result => result == crate::spec_other_rule(state, line));
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition
+
+error: postcondition not satisfied
+   --> verus/.fence-mutation-fake/src/wrap/fence/kernel.rs:140:19
+    |
+140 | ensures(result => result == crate::spec_closes(state, line));
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition
+
+verification results:: 230 verified, 2 errors
+OUT
+            exit 1
+            ;;
+    esac
+fi
+if [[ "$*" == *".compression-mutation-"* ]]; then
+    case "${FAKE_PROVER_TOOLS_SMOKE_MODE:?}" in
+        compression_rejected)
+            cat <<'OUT'
+error: postcondition not satisfied
+   --> verus/.compression-mutation-fake/src/fences/plan.rs:314:19
+    |
+314 | ensures(result => result == crate::spec_delimiter_agendum(is_delimiter, compressible));
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition
+
+verification results:: 231 verified, 1 errors
+OUT
+            exit 1
+            ;;
+        compression_accepted) exit 0 ;;
+        compression_pin_in_wrong_block)
+            cat <<'OUT'
+error: postcondition not satisfied
+   --> verus/.compression-mutation-fake/src/fences/plan.rs:314:19
+    |
+314 | ensures(result => result == crate::spec_another_agendum(is_delimiter));
+
+error: postcondition not satisfied
+   --> verus/.compression-mutation-fake/src/fences/plan.rs:340:19
+    |
+340 | ensures(result => result == crate::spec_delimiter_agendum(is_delimiter, compressible));
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition
+
+verification results:: 230 verified, 2 errors
+OUT
+            exit 1
+            ;;
+    esac
+fi
 if [[ "$*" == *".marker-mutation-"* ]]; then
     case "${FAKE_PROVER_TOOLS_SMOKE_MODE:?}" in
         marker_rejected)

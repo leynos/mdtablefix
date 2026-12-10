@@ -74,13 +74,15 @@ fi
 
 # The gate must fail for the intended reason. A verifier that failed somewhere
 # else -- a parse error, or an unrelated obligation -- would satisfy a bare "did
-# not verify" check while proving nothing about the conflict flag, so the output
-# must name the failed obligation and the specification function the mutated
-# body no longer realises.
-if ! grep -Fq "verification results::" "${output_file}" || \
-    ! grep -Fq "postcondition not satisfied" "${output_file}" || \
-    ! grep -Fq "result == crate::spec_delimiter_agendum(is_delimiter, compressible)" \
-        "${output_file}"; then
+# not verify" check while proving nothing about the conflict flag. Every error
+# has to be a failed postcondition located in the production planner, the
+# contract text has to appear in that error's own block rather than anywhere in
+# the transcript, and the summary line, which belongs to no block, is checked
+# separately.
+if ! assert_failures_attributed "${output_file}" plan.rs || \
+    ! assert_only_pin_block "${output_file}" plan.rs \
+        "result == crate::spec_delimiter_agendum(is_delimiter, compressible)" || \
+    ! has_all_pins "${output_file}" "verification results::"; then
     show_mutation_output "${output_file}"
     echo "Compression mutation did not falsify the delimiter agendum's contract" >&2
     exit 1

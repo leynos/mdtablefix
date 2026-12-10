@@ -362,3 +362,80 @@ fn marker_mutation_gate_requires_the_marker_witness(
         proof_dir_marker: ".marker-mutation-",
     })
 }
+
+/// The fence gate reads its contract pin from the kernel's error block.
+///
+/// The production mutation fails in one module, so a transcript-wide search
+/// would accept a second, unrelated error in that module as long as the
+/// contract text appeared somewhere. The wrong-block shape carries the text in
+/// a different error than the one the mutation produced.
+#[rstest]
+#[case::closing_rule_rejected(
+    "fence_rejected",
+    true,
+    None,
+    Some("confirmed the expected closing-rule rejection")
+)]
+#[case::unexpected_success(
+    "fence_accepted",
+    false,
+    Some("Fence closing-rule mutation unexpectedly verified"),
+    None
+)]
+#[case::pin_in_wrong_block(
+    "fence_pin_in_wrong_block",
+    false,
+    Some("did not falsify the closing rule's contract"),
+    None
+)]
+fn fence_mutation_gate_requires_the_kernel_contract(
+    #[case] mode: &'static str,
+    #[case] should_succeed: bool,
+    #[case] expected_diagnostic: Option<&'static str>,
+    #[case] expected_confirmation: Option<&'static str>,
+) -> Result<()> {
+    assert_gate_verdict(GateExpectation {
+        target: "verus-fence-mutation",
+        mode,
+        should_succeed,
+        diagnostic: expected_diagnostic,
+        confirmation: expected_confirmation,
+        proof_dir_marker: ".fence-mutation-",
+    })
+}
+
+/// The compression gate reads its contract pin from the planner's error block.
+#[rstest]
+#[case::agendum_rejected(
+    "compression_rejected",
+    true,
+    None,
+    Some("confirmed the expected delimiter-agendum rejection")
+)]
+#[case::unexpected_success(
+    "compression_accepted",
+    false,
+    Some("Compression-flag mutation unexpectedly verified"),
+    None
+)]
+#[case::pin_in_wrong_block(
+    "compression_pin_in_wrong_block",
+    false,
+    Some("did not falsify the delimiter agendum's contract"),
+    None
+)]
+fn compression_mutation_gate_requires_the_planner_contract(
+    #[case] mode: &'static str,
+    #[case] should_succeed: bool,
+    #[case] expected_diagnostic: Option<&'static str>,
+    #[case] expected_confirmation: Option<&'static str>,
+) -> Result<()> {
+    assert_gate_verdict(GateExpectation {
+        target: "verus-compression-mutation",
+        mode,
+        should_succeed,
+        diagnostic: expected_diagnostic,
+        confirmation: expected_confirmation,
+        proof_dir_marker: ".compression-mutation-",
+    })
+}

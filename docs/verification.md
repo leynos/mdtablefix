@@ -357,27 +357,31 @@ They are evidence, not proof, and none should be cited as a theorem.
   normalization satisfies the hypothesis at all. That is what makes the witness
   load-bearing: the gate also fails, as a mutation that verified, if the
   witness is ever removed.
-- The two contract gates share `assert_failures_attributed` from
-  `scripts/verus-mutation-mirror.sh`: every reported error must be a failed
-  postcondition located in a named module, and the summary line must show the
-  verifier ran to completion. An unrelated obligation, a parse error, or a
-  runner failure therefore cannot pass as a detection. Each error must also
-  carry exactly one source location: none would leave the module check looking
-  complete, and a second one could name an unrelated module after an expected
-  one. A coded header such as `error[E0425]:` counts as an error too, and since
-  it is never a failed postcondition it rejects the run rather than hiding
-  beside the intended failure. A `note:` or `warning:` header ends the error
-  block it follows, so a trigger suggestion's own location is not counted as a
-  second one. The strings that name the clause or witness are then required by
-  `assert_pins_in_block`, which reads each pin from the error block that claims
-  it, so a failure of a different obligation in the same module is refused even
-  when the pinned text appears elsewhere in the transcript; the verifier's
-  summary line is checked separately by `has_all_pins` because it belongs to no
-  error block. Both gates are exercised in thirteen shapes by
+- The fence, compression, emission, blank-tag, and marker gates share
+  `assert_failures_attributed` from `scripts/verus-mutation-mirror.sh`: every
+  reported error must be a failed postcondition located in a named module, and
+  the summary line must show the verifier ran to completion. An unrelated
+  obligation, a parse error, or a runner failure therefore cannot pass as a
+  detection. Each error must also carry exactly one source location: none would
+  leave the module check looking complete, and a second one could name an
+  unrelated module after an expected one. A coded header such as
+  `error[E0425]:` counts as an error too, and since it is never a failed
+  postcondition it rejects the run rather than hiding beside the intended
+  failure. A `note:` or `warning:` header ends the error block it follows, so a
+  trigger suggestion's own location is not counted as a second one. The strings
+  that name the clause or witness are then required in the error block that
+  claims them: `assert_pins_in_block` for the gates whose claim spans more than
+  one module, and `assert_only_pin_block` for the fence and compression gates,
+  whose mutation must produce exactly one error. A failure of a different
+  obligation in the same module is therefore refused even when the pinned text
+  appears elsewhere in the transcript. The verifier's summary line is checked
+  separately by `has_all_pins` because it belongs to no error block. The two
+  contract gates are exercised in thirteen shapes by
   `tests/support/verus_mutation_checks.rs` — the nine attribution shapes, one
   that omits each pinned string in turn, and one that reports every pin but not
   in its own block — and only the intended rejection, plain or followed by a
-  trigger-suggestion note, may succeed.
+  trigger-suggestion note, may succeed. The fence and compression gates have
+  three-shape tables whose third shape is the wrong-block transcript.
 
 ## Remaining external contracts
 
