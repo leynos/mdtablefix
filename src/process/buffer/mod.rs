@@ -122,8 +122,8 @@ impl ProcessBuffer {
     /// flushing is a no-op that preserves ordering against
     /// [`push_out`](Self::push_out) without emitting a spurious blank flush.
     /// Ellipsis replacement is applied here, *before* [`reflow_table`], because
-    /// the substitution must reach the cell text while it is still row-shaped;
-    /// running it after reflow would have to re-parse the emitted table.
+    /// reflow measures column widths from the final cell text; substituting
+    /// afterwards would change cell widths without re-padding the table.
     ///
     /// Invalid table candidates are emitted verbatim and marked as ordinary
     /// rows, so later stages never mistake a failed candidate for a table.
@@ -206,13 +206,13 @@ impl ProcessBuffer {
     /// run (`buf`), and `Some(line)` when the caller should emit it after the
     /// buffer has been flushed. `buf` holds the lines accepted by the
     /// table-detection heuristics, not proven table rows: while a run is
-    /// active, any line containing a `|` is buffered, and
-    /// [`flush`](Self::flush) decides later whether the run is a valid table
-    /// before [`reflow_table`] sees it. The ordering of the guards is
-    /// load-bearing — indented code blocks and block boundaries (see the
-    /// inline comments) must be recognised *before* the permissive pipe
-    /// heuristic, which would otherwise swallow quoted, list, or definition
-    /// lines that merely contain a `|`.
+    /// active, any line that passes the earlier guards and contains a `|` is
+    /// buffered, and [`flush`](Self::flush) decides later whether the run is a
+    /// valid table before [`reflow_table`] sees it. The ordering of the
+    /// guards is load-bearing — indented code blocks and block boundaries
+    /// (see the inline comments) must be recognised *before* the permissive
+    /// pipe heuristic, which would otherwise swallow quoted, list, or
+    /// definition lines that merely contain a `|`.
     pub(super) fn handle_table_line(&mut self, line: String) -> Option<String> {
         // The shared classifier returns Literal for indented code, so those
         // lines must never enter table mode. A quoted pipe body is also not a

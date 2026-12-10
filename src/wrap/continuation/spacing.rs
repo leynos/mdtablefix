@@ -76,9 +76,9 @@ pub(super) fn should_emit_verbatim_for_width(text: &str, state: &ParagraphState)
 /// Join a soft-wrapped continuation onto pending prefixed text.
 ///
 /// Never synthesizes closing fences. Only backticks present in the source may
-/// close an open span; when the continuation does not begin with the matching
-/// closing fence run, the caller passes `needs_space` so a single space is
-/// inserted before appending.
+/// close an open span. The caller derives `needs_space` from the leading fence
+/// run, the continuation mode, and the nested-parenthesis guard; when it is
+/// true a single space is inserted before appending.
 pub(super) fn join_pending_continuation(
     existing: &mut String,
     continuation: &str,
@@ -147,9 +147,9 @@ pub(super) fn suppresses_join_space_after_nested_open_paren(
 
 /// Counts the net depth of unclosed `(` runs left open by `text`.
 ///
-/// The count saturates at zero on `)`, so a span containing more closers than
-/// openers (or a leading `)`) never underflows the `usize` and reports depth
-/// `0` rather than panicking. This tolerance is deliberate: the caller only
+/// The running count saturates at zero on each `)`, so a closer never
+/// underflows the `usize`; a later `(` raises it again, so `))(` reports
+/// depth `1` rather than `0`. This tolerance is deliberate: the caller only
 /// cares whether nesting is deeper than one, and code spans may legitimately
 /// carry unbalanced parentheses that must not abort the join-space heuristic in
 /// [`suppresses_join_space_after_nested_open_paren`].

@@ -754,6 +754,18 @@ Both functions reuse `FenceTracker` from
 keeps preprocessing semantics consistent with the wrapping pipeline. See
 [docs/architecture.md](architecture.md) for the processing pipeline context.
 
+## Documenting private state-machine helpers
+
+Private helpers that maintain invariants over shared mutable state, such as
+`ProcessBuffer`'s flush predicates and the continuation span helpers, document
+the invariant they preserve, the guard ordering that preserves it, and the edge
+case that justifies the helper. They do not carry `# Examples` sections. Their
+contracts are transitions over private state that cannot be constructed or
+observed outside the module, so an example would be either untested prose or a
+misleading reconstruction of the caller's state machine. Unit tests are the
+executable specification for these helpers; the doc comment explains why the
+behaviour is required, not how to call it.
+
 ## Design decisions
 
 The rationale for the staged table reflow pipeline is recorded in
