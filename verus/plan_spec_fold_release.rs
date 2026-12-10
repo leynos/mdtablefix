@@ -8,9 +8,11 @@
 //!
 //! The seam is worth one file because the hypotheses are conditional in a way the
 //! bridge cannot be. The guarded-interior facts are needed only when the block's
-//! delimiters are respelled, and whether they are respelled is the block's own
-//! conflict flag. Stating that condition here, once, is what keeps the induction
-//! from re-deriving it in each of the three routes that release a block.
+//! delimiters are *compressed*, and whether they can be compressed is what the
+//! block's own conflict flag decides: a conflict forbids compression, not
+//! normalization, so a conflict-bearing block may still be respelled. Stating that
+//! condition here, once, is what keeps the induction from re-deriving it in each
+//! of the three routes that release a block.
 
 use crate::fence_spec::{
     spec_closes, spec_rewrite_permitted, spec_state_seeded,
