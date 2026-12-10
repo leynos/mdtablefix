@@ -39,7 +39,11 @@ proptest! {
     }
 
     #[test]
-    fn strip_blockquote_markers_removes_leading_markers(input in any::<String>()) {
+    fn strip_blockquote_markers_removes_leading_markers(
+        prefix in blockquote_prefix_strategy(),
+        rest in any::<String>(),
+    ) {
+        let input = format!("{prefix}{rest}");
         prop_assert!(!strip_blockquote_markers(&input).starts_with('>'));
     }
 
