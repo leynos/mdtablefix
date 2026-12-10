@@ -77,8 +77,9 @@ pub(super) fn should_emit_verbatim_for_width(text: &str, state: &ParagraphState)
 ///
 /// Never synthesizes closing fences. Only backticks present in the source may
 /// close an open span. The caller derives `needs_space` from the leading fence
-/// run, the continuation mode, and the nested-parenthesis guard; when it is
-/// true a single space is inserted before appending.
+/// run, the continuation mode, and the nested-parenthesis guard. A space is
+/// inserted only when `existing` is non-empty and `needs_space` is true; an
+/// empty continuation is a no-op that returns `false`.
 pub(super) fn join_pending_continuation(
     existing: &mut String,
     continuation: &str,
