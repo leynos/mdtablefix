@@ -759,12 +759,13 @@ keeps preprocessing semantics consistent with the wrapping pipeline. See
 Private helpers that maintain invariants over shared mutable state, such as
 `ProcessBuffer`'s flush predicates and the continuation span helpers, document
 the invariant they preserve, the guard ordering that preserves it, and the edge
-case that justifies the helper. They do not carry `# Examples` sections. Their
-contracts are transitions over private state that cannot be constructed or
-observed outside the module, so an example would be either untested prose or a
-misleading reconstruction of the caller's state machine. Unit tests are the
-executable specification for these helpers; the doc comment explains why the
-behaviour is required, not how to call it.
+case that justifies the helper. They do not carry `# Examples` sections, which
+is the exception to the examples rule in `AGENTS.md`. Their contracts are
+transitions over private state that cannot be constructed or observed outside
+the module, so an example would be either untested prose or a misleading
+reconstruction of the caller's state machine. Unit tests are the executable
+specification for these helpers; the doc comment explains why the behaviour is
+required, not how to call it.
 
 ## Design decisions
 
