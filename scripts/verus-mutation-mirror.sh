@@ -27,14 +27,16 @@
 # `mirror_verus_proof_tree` once after creating an empty proof directory and
 # before writing the mutated copy over it, route every display of verifier
 # output through `show_mutation_output`, confirm the failure's shape with
-# `assert_failures_attributed`, and then require every pinned string with
-# `has_all_pins`. It is not a general-purpose helper and has no callers outside
+# `assert_failures_attributed`, then require each clause or witness pin with
+# `assert_pins_in_block`, keeping `has_all_pins` for text outside any error
+# block. It is not a general-purpose helper and has no callers outside
 # `scripts/check-*-mutation.sh`.
 #
 # Usage: `mirror_verus_proof_tree REPO_ROOT PROOF_DIR`
 #        `show_mutation_output OUTPUT_FILE`
 #        `assert_failures_attributed OUTPUT_FILE EXPECTED_FILE...`
 #        `has_all_pins OUTPUT_FILE PIN...`
+#        `assert_pins_in_block OUTPUT_FILE MODULE PIN...`
 
 mirror_verus_proof_tree() {
     local repo_root="$1"
@@ -213,6 +215,12 @@ assert_failures_attributed() {
 # harness drives a transcript that omits exactly one pin, so deleting a pin
 # here fails a Rust test rather than passing silently.
 #
+# This helper is for text that is not inside an error block, such as the
+# verifier's summary line. A clause or witness pin belongs to a particular
+# block and must be checked with `assert_pins_in_block`; searching the whole
+# transcript would accept a run whose pinned text sits in an unrelated
+# diagnostic.
+#
 # Every pin is a fixed string, not a pattern, because the gates quote Verus
 # output verbatim; a pattern would match text the verifier never printed.
 #
@@ -227,4 +235,69 @@ has_all_pins() {
             return 1
         fi
     done
+}
+
+# Require every pin to appear in one error block located in `module`.
+#
+# A clause or witness is falsified by the error that names it, so its pin has
+# to be read from that error's own block. Searching the whole transcript is too
+# weak: a run can fail a different obligation in the allowed module and still
+# carry the pinned text in another diagnostic, a note, or an unrelated error.
+# The split below reuses the block grammar `assert_failures_attributed` walks,
+# so `note:` and `warning:` still end the block they trail, and the pins are
+# then looked for inside each block whose location names `module`.
+#
+# Usage: `assert_pins_in_block OUTPUT_FILE MODULE PIN...`
+assert_pins_in_block() {
+    local output_file="$1"
+    local module="$2"
+    shift 2
+    local location
+    local block
+    while IFS= read -r -d '' location && IFS= read -r -d '' block; do
+        if [ "${location##*/}" != "${module}" ]; then
+            continue
+        fi
+        local missing=0
+        local pin
+        for pin in "$@"; do
+            case "${block}" in
+                *"${pin}"*) ;;
+                *)
+                    missing=1
+                    break
+                    ;;
+            esac
+        done
+        if [ "${missing}" -eq 0 ]; then
+            return 0
+        fi
+    done < <(awk '
+        # One record pair per error block: its location, then its text. NUL
+        # separates the fields because the text is multiline and may hold any
+        # printable character, including the pins themselves.
+        function emit() {
+            if (!open) return
+            printf "%s%c%s%c", first, 0, text, 0
+            open = 0
+        }
+        /^(error|warning|note)(\[[^]]*\])?:/ {
+            emit()
+            open = $0 ~ /^error(\[[^]]*\])?:/ && $0 !~ /^error: aborting due to /
+            first = ""
+            text = ""
+            next
+        }
+        open && /-->/ {
+            if (first == "") {
+                sub(/^[[:space:]]*-->[[:space:]]*/, "")
+                sub(/:[0-9]+:[0-9]+$/, "")
+                first = $0
+            }
+        }
+        open { text = text "\n" $0 }
+        END { emit() }
+    ' "${output_file}")
+    echo "Verifier output has no error block in ${module} reporting every pinned string" >&2
+    return 1
 }

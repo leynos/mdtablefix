@@ -357,12 +357,16 @@ They are evidence, not proof, and none should be cited as a theorem.
   it is never a failed postcondition it rejects the run rather than hiding
   beside the intended failure. A `note:` or `warning:` header ends the error
   block it follows, so a trigger suggestion's own location is not counted as a
-  second one. The pinned strings that name the clause or witness are then
-  required by `has_all_pins`, so a failure of a different obligation in the
-  same module is refused. Both gates are exercised in twelve shapes by
-  `tests/support/verus_mutation_checks.rs` — the nine attribution shapes plus
-  one that omits each pinned string in turn — and only the intended rejection,
-  plain or followed by a trigger-suggestion note, may succeed.
+  second one. The strings that name the clause or witness are then required by
+  `assert_pins_in_block`, which reads each pin from the error block that claims
+  it, so a failure of a different obligation in the same module is refused even
+  when the pinned text appears elsewhere in the transcript; the verifier's
+  summary line is checked separately by `has_all_pins` because it belongs to no
+  error block. Both gates are exercised in thirteen shapes by
+  `tests/support/verus_mutation_checks.rs` — the nine attribution shapes, one
+  that omits each pinned string in turn, and one that reports every pin but not
+  in its own block — and only the intended rejection, plain or followed by a
+  trigger-suggestion note, may succeed.
 
 ## Remaining external contracts
 
@@ -374,6 +378,18 @@ unexamined assumption.
   already-reduced `LineFeatures`, so none depends on the reduction being
   correct. The kernel body itself runs no regex; the reduction happens in
   `src/wrap/fence.rs`, whose entry points are `#[cfg(not(verus_keep_ghost))]`.
+- **The fold adapter is trusted.** `lemma_document_regions_preserved` is
+  conditional on the emitted sequence the pass's planner produces: it assumes
+  the emitted length and each position's read-back relation. The mapping from
+  `compress_fences`'s loop and block buffer to that agenda — `drain_agenda` and
+  the buffer ordering in `src/fences/compress.rs` — is ordinary Rust outside
+  the proof build, so the lemma is not an end-to-end proof of
+  `compress_fences`. The evidence that the adapter meets the theorem's
+  hypothesis is executable rather than deductive: the region and literal-line
+  sweeps in `tests/fence_regions.rs` and the compression mutation gate. The
+  refinement that would replace this boundary is the adapter-correspondence
+  work M6 item 5 names; until it is proved, the boundary is recorded here as
+  accepted rather than assumed silently.
 - **The rendered-spelling contract is consumed but not proved.**
   `spec_emission_reads_back` states what the parser reads off the bytes the
   emitter writes, and it is the one hypothesis the document theorem takes about

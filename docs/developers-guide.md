@@ -135,16 +135,20 @@ location can slip past the module check, and a coded header such as
 `error[E0425]:` counts as an error so that a compiler failure cannot ride along
 with the intended rejection. A `note:` or `warning:` header ends the block it
 follows, so a trigger suggestion's location is not read as a second location of
-the error above it. Each pinned string then has to appear, through
-`has_all_pins`, so failing a different obligation inside the right module is
-not a detection. Both gates are exercised in twelve shapes by
+the error above it. Each string that names the clause or witness then has to
+appear through `assert_pins_in_block`, which reads the pin from the error block
+that claims it, so failing a different obligation inside the right module is
+not a detection even when the pinned text sits elsewhere in the transcript; the
+verifier's summary line is checked separately by `has_all_pins`, because it
+belongs to no error block. Both gates are exercised in thirteen shapes by
 `tests/support/verus_mutation_checks.rs` — the intended rejection, that
 rejection followed by a trigger-suggestion note, an unexpected success, a
 runner failure, an unrelated module, a non-postcondition error, an unlocated
 postcondition error, a coded compiler error, an error with two source
-locations, and three that fail inside the right module while omitting exactly
-one pinned string: the clause or witness name, the failed postcondition, or the
-verifier's results line. Only the first two may succeed.
+locations, three that fail inside the right module while omitting exactly one
+pinned string (the clause or witness name, the failed postcondition, or the
+verifier's results line), and one that reports every pin but not in the block
+that claims it. Only the first two may succeed.
 
 Every gate needs a self-contained proof tree, because it supplies a mutated
 copy of a production module and must not touch the working tree. That tree is

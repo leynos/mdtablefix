@@ -1,18 +1,20 @@
 //! Mutation-gate attribution checks with the existing scoped fake runner.
 //!
 //! A negative control is only evidence if it fails for its stated reason, so
-//! the contract gates are exercised in twelve shapes: the intended rejection,
+//! the contract gates are exercised in thirteen shapes: the intended rejection,
 //! the same rejection followed by a trigger-suggestion note, a run that
 //! verifies, a runner that never reaches the verifier, a failure attributed to
 //! an unrelated module, a failure that is not a failed postcondition at all, a
 //! postcondition failure with no source location, an intended rejection sitting
-//! beside a coded compiler error, one carrying two source locations, and three
-//! that fail inside the right module while omitting exactly one of the strings
-//! the gate pins — the clause or witness name, the failed postcondition, or the
-//! verifier's results line. Only the first two may pass, and the second is
-//! there because a note's own location is not a second location of the error
-//! above it. The last three exist because a gate's pinned strings are claims
-//! too: without a case for each, deleting a pin would leave every test passing.
+//! beside a coded compiler error, one carrying two source locations, three that
+//! fail inside the right module while omitting exactly one of the strings the
+//! gate pins — the clause or witness name, the failed postcondition, or the
+//! verifier's results line — and one that reports every pinned string but not
+//! in the error block that claims it. Only the first two may pass, and the
+//! second is there because a note's own location is not a second location of
+//! the error above it. The last four exist because a gate's pins are claims
+//! too: without a case for each, deleting a pin or searching the whole
+//! transcript would leave every test passing.
 
 use anyhow::{Context, Result, ensure};
 use rstest::rstest;
@@ -195,6 +197,12 @@ fn mutation_gate_requires_output_classification_failure(
     Some("did not falsify the clause's contract"),
     None
 )]
+#[case::pin_in_wrong_block(
+    "emission_pin_in_wrong_block",
+    false,
+    Some("did not falsify the clause's contract"),
+    None
+)]
 fn emission_mutation_gate_requires_an_attributed_rejection(
     #[case] mode: &'static str,
     #[case] should_succeed: bool,
@@ -281,6 +289,12 @@ fn emission_mutation_gate_requires_an_attributed_rejection(
 )]
 #[case::results_line_missing(
     "blank_tag_results_missing",
+    false,
+    Some("did not falsify the read-back witness"),
+    None
+)]
+#[case::pin_in_wrong_block(
+    "blank_tag_pin_in_wrong_block",
     false,
     Some("did not falsify the read-back witness"),
     None

@@ -1418,9 +1418,18 @@ Obligations, and how each is discharged.
    `true` verifies cleanly at 178 / 0, as does deleting the
    `spec_blank_tag_raised` disjunct from `spec_delimiter_reads_back`. Closing
    this means restating the block lemma's non-compressible hypotheses over
-   `spec_delimiter_reads_back` so the relation has a real consumer. Non-vacuity:
-   `lemma_witness_compressed_block_is_live` pins the three regions of a four-
-   backtick/three-backtick block to the concrete sequence
+   `spec_delimiter_reads_back` so the relation has a real consumer.
+
+   **Historical (2026-10-14), closed since.** That restatement and its negative
+   controls landed afterwards: the block lemma consumes
+   `spec_delimiter_reads_back`, `lemma_normalized_emission_reads_back` fails
+   when the `Normalized` arm is weakened, and `make verus-emission-mutation`
+   plus `make verus-blank-tag-mutation` now require exactly those failures.
+   Read the paragraph above as the state that motivated the work, not as the
+   current boundary; `docs/verification.md` records what is proved today.
+
+   Non-vacuity: `lemma_witness_compressed_block_is_live` pins the three regions
+   of a four- backtick/three-backtick block to the concrete sequence
    `[Delim, Literal, Delim]`, and `lemma_witness_conflict_moves_region` states
    the issue #480 defect as a pair of region values, showing the hypothesis is
    not vacuous. `make verus-compression-mutation` rewrites `delimiter_agendum`
@@ -1428,16 +1437,22 @@ Obligations, and how each is discharged.
    carries the block's compression answer, and must fail.
 
    The remaining boundary is the pass's *driver*: the loop that calls
-   `plan_step` and dispatches the flush paths. `plan_step`'s routing relation
-   already models every release the pass can name, but the emitted readings are
-   related to the source readings by the external emission contract rather than
-   by a composition lemma. The sweep in `tests/fence_regions.rs` asserts
-   `regions(compress_fences(lines)) == regions(lines)` for every fixture under
-   `tests/data/` plus the four `UNCLOSED_DOCUMENTS` reproducers, with
-   `tests/data/footnotes_fence_toggle_input.txt` pinned as a must-cover case
-   and each sweep asserting a minimum checked count so it cannot pass over an
-   empty corpus. That sweep is executable evidence for the driver, and the
-   composition lemma that would replace it is recorded as remaining work below.
+   `plan_step` and dispatches the flush paths. **Historical (2026-10-14),
+   partly closed.** The driver loop is now proved:
+   `lemma_document_regions_preserved` derives its chain from the fold and
+   composes it through `spec_chain_of`, `lemma_fold_invariant`,
+   `lemma_spans_compose_regions`, and `lemma_document_tail_composes`. What
+   remains outside the proof build is the *adapter* between that fold and the
+   planner — `drain_agenda` and the buffer ordering in
+   `src/fences/compress.rs` — so the theorem is conditional on the emitted
+   sequence's length and per-position read-back. That adapter is recorded as an
+   accepted trusted boundary in `docs/verification.md`, and the evidence that
+   it meets the hypothesis is executable: the sweep in `tests/fence_regions.rs`
+   asserts `regions(compress_fences(lines)) == regions(lines)` for every
+   fixture under `tests/data/` plus the four `UNCLOSED_DOCUMENTS` reproducers,
+   with `tests/data/footnotes_fence_toggle_input.txt` pinned as a must-cover
+   case in both sweeps and each sweep asserting a minimum checked count so it
+   cannot pass over an empty corpus.
 
 5. **Cross-pass agreement.** Every pass that skips fenced content consumes the
    same classifier. Method: the passes already construct `FenceTracker`; M1
@@ -1452,14 +1467,23 @@ Obligations, and how each is discharged.
    Non-vacuity: assert the corpus is non-empty, assert a minimum checked count,
    and pin `tests/data/footnotes_fence_toggle_input.txt` as must-cover.
 
-External contracts: the one assumed contract is the reduction of a source line
-to `LineFeatures` by the regex-based fence recognition and blockquote parsing
-that feed the kernel. Every obligation below is stated over already-reduced
-features, so none of them depends on that reduction being correct, and the
-kernel body itself runs no regex. Recognition is excluded from the proof build
-by `#[cfg(not(verus_keep_ghost))]` and is recorded as the assumed contract in
-the assumptions column of each fence row in the verification ledger, alongside
-the classifier's existing matcher contract rows.
+External contracts: the first assumed contract is the reduction of a source
+line to `LineFeatures` by the regex-based fence recognition and blockquote
+parsing that feed the kernel. Every obligation below is stated over
+already-reduced features, so none of them depends on that reduction being
+correct, and the kernel body itself runs no regex. Recognition is excluded from
+the proof build by `#[cfg(not(verus_keep_ghost))]` and is recorded as the
+assumed contract in the assumptions column of each fence row in the
+verification ledger, alongside the classifier's existing matcher contract rows.
+
+The second assumed contract is the fold adapter. The document theorem is
+conditional on the emitted sequence's length and per-position read-back, and
+the mapping from `compress_fences`'s loop and block buffer to the planner's
+agenda (`drain_agenda` and the buffer ordering in `src/fences/compress.rs`) is
+ordinary Rust outside the proof build. `docs/verification.md` records it as an
+accepted trusted boundary whose evidence is the executable corpus sweep and the
+compression mutation gate, not a refinement proof. The refinement that would
+discharge it is the adapter-correspondence work M6 item 5 names.
 
 Axioms relied upon: the pinned Verus release and its standard library, treated
 as an axiom per ADR 0011; and the `verus/lib.rs` char-conversion boundary
@@ -2408,3 +2432,20 @@ is the honest form recorded in the ledger.
   the head it was measured at. All five mutation gates and the selftest still
   pass against the replayed kernel, including main's rewrite of `closes_fence`
   from a `matches!` guard into an explicit `match`.
+- 2026-12-10 (assessment round): CodeRabbit's completeness assessment returned
+  "not yet complete" with four findings, all acted on. (1) The fold adapter is
+  now an explicit accepted trusted boundary rather than an unstated assumption:
+  `docs/verification.md` records that the theorem is conditional on the emitted
+  sequence and that `drain_agenda` and the buffer ordering in
+  `src/fences/compress.rs` are outside the proof build, with the corpus sweeps
+  and the compression mutation gate as the executable evidence; the plan's
+  external-contracts section and the driver paragraph now say the same. (2) The
+  gates' clause and witness pins are bound to their own error blocks by
+  `assert_pins_in_block`, and a thirteenth shape per gate reports every pin in
+  the wrong block; simulating the previous whole-transcript search shows it
+  accepts that transcript while the new check refuses it. (3) The plan's
+  2026-10-14 claims that the emission contract was unenforced and that driver
+  composition remained open are marked historical with the closing work named.
+  (4) Both corpus sweeps now pin `MUST_COVER` through a shared
+  `assert_corpus_guards`, so the full-flag sweep no longer relies on the region
+  sweep to catch the fixture's removal.

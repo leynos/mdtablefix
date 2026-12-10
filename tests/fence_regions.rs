@@ -177,6 +177,23 @@ fn assert_regions_preserved(root: &Dir, files: &[Utf8PathBuf]) -> Result<usize> 
     Ok(checked)
 }
 
+/// Asserts the sweep's corpus is non-empty and covers the pinned fixture.
+///
+/// Both sweeps need the same two guards. The fixture pin is what makes the
+/// sweep's claim concrete: a corpus that had lost `MUST_COVER` would still
+/// pass a size check, because the count says nothing about which documents
+/// were checked. The region sweep and the full-flag sweep therefore pin it
+/// independently, so removing the fixture from the corpus fails both.
+fn assert_corpus_guards(files: &[Utf8PathBuf]) {
+    assert!(!files.is_empty(), "found no fixtures to check");
+    assert!(
+        files
+            .iter()
+            .any(|path| path.file_name() == Some(MUST_COVER)),
+        "the sweep must cover {MUST_COVER}",
+    );
+}
+
 /// Formats `text` once with the full flag set through the real binary.
 fn format_once(directory: &TestDir, name: &str, text: &str) -> Result<String> {
     directory
@@ -299,13 +316,7 @@ fn every_fixture_preserves_regions_under_fence_normalization() -> Result<()> {
     let root = fixture_root(&manifest_dir()?)?;
     let files = data_files(&root)?;
 
-    assert!(!files.is_empty(), "found no fixtures to check");
-    assert!(
-        files
-            .iter()
-            .any(|path| path.file_name() == Some(MUST_COVER)),
-        "the region sweep must cover {MUST_COVER}",
-    );
+    assert_corpus_guards(&files);
 
     let checked = assert_regions_preserved(&root, &files)?;
 
@@ -321,7 +332,7 @@ fn every_fixture_keeps_its_literal_lines_verbatim() -> Result<()> {
     let root = fixture_root(&manifest_dir()?)?;
     let files = data_files(&root)?;
 
-    assert!(!files.is_empty(), "found no fixtures to check");
+    assert_corpus_guards(&files);
 
     let checked = assert_literal_lines_survive(&root, &files)?;
 
