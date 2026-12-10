@@ -276,10 +276,11 @@ pub proof fn lemma_document_tail_composes(
 ///
 /// For every source, every plan the pass derives from it, and every emitted sequence
 /// whose rendering parses back to the plan's agenda, the two runs classify every line
-/// identically. The only hypothesis about the emitted run is the emission contract:
-/// each rendered spelling parses to the features the plan's agendum names, which is
-/// the adapter's obligation and is where fence recognition and blockquote parsing
-/// enter as external contracts.
+/// identically. The theorem takes two hypotheses about the emitted run: that it has
+/// the same length as the source, and that each rendered spelling parses to the
+/// features the plan's agendum names. The length is the caller's, and the read-back
+/// relation is the adapter's obligation, which is where fence recognition and
+/// blockquote parsing enter as external contracts.
 ///
 /// The proof composes the spans the fold wrote. While a block is buffered nothing is
 /// written, so the spans are exactly the chunks: one per direct write, one per
