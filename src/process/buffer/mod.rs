@@ -204,14 +204,15 @@ impl ProcessBuffer {
     ///
     /// Returns `None` when the line has been absorbed into the pending table
     /// run (`buf`), and `Some(line)` when the caller should emit it after the
-    /// buffer has been flushed. The invariant is that `buf` only ever holds
-    /// genuine table rows: every path that meets a line which cannot belong to
-    /// the current table flushes before yielding it, so a stray row can never
-    /// make [`reflow_table`] bail on an otherwise valid table. The ordering of
-    /// the guards is load-bearing — indented code blocks and block boundaries
-    /// (see the inline comments) must be recognised *before* the permissive
-    /// pipe heuristic, which would otherwise swallow quoted, list, or
-    /// definition lines that merely contain a `|`.
+    /// buffer has been flushed. `buf` holds the lines accepted by the
+    /// table-detection heuristics, not proven table rows: while a run is
+    /// active, any line containing a `|` is buffered, and
+    /// [`flush`](Self::flush) decides later whether the run is a valid table
+    /// before [`reflow_table`] sees it. The ordering of the guards is
+    /// load-bearing — indented code blocks and block boundaries (see the
+    /// inline comments) must be recognised *before* the permissive pipe
+    /// heuristic, which would otherwise swallow quoted, list, or definition
+    /// lines that merely contain a `|`.
     pub(super) fn handle_table_line(&mut self, line: String) -> Option<String> {
         // The shared classifier returns Literal for indented code, so those
         // lines must never enter table mode. A quoted pipe body is also not a
