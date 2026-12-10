@@ -34,6 +34,16 @@ pub(crate) fn strip_blockquote_markers(s: &str) -> &str {
     }
 }
 
+/// Runs `apply` over a copy of `lines` and returns the result.
+///
+/// Both halves of the footnote pipeline transform a copy of the input in
+/// place, so the copy-and-return step lives here once instead of in each.
+fn map_footnote_lines(lines: &[String], apply: impl FnOnce(&mut [String])) -> Vec<String> {
+    let mut out = lines.to_vec();
+    apply(&mut out);
+    out
+}
+
 /// Rewrite bare numeric references as Markdown footnote references.
 ///
 /// This is the length-changing half of [`convert_footnotes`]: a reference such
@@ -116,8 +126,7 @@ fn convert_inline_footnotes_inner(
 /// Lines inside fenced code blocks are left alone.
 #[must_use]
 pub fn renumber_footnote_labels(lines: &[String]) -> Vec<String> {
-    let mut out = lines.to_vec();
-    renumber_labels(&mut out);
+    let out = map_footnote_lines(lines, renumber_labels);
     debug!(
         phase = "labels",
         lines_in = lines.len(),
@@ -146,9 +155,10 @@ pub fn renumber_footnote_labels(lines: &[String]) -> Vec<String> {
 /// out.
 #[must_use]
 pub fn convert_footnote_definitions(lines: &[String]) -> Vec<String> {
-    let mut out = lines.to_vec();
-    convert_block(&mut out);
-    reorder_footnotes(&mut out);
+    let out = map_footnote_lines(lines, |out| {
+        convert_block(out);
+        reorder_footnotes(out);
+    });
     debug!(
         phase = "definitions",
         lines_in = lines.len(),
