@@ -407,8 +407,8 @@ unexamined assumption.
   `tests/idempotence_properties.rs::fence_compression_preserves_regions` runs
   the same executable region equality over documents from the shared generator
   — openers of three to five markers in either family, interior runs shorter
-  than the opener's, and blockquote-nested blocks. It is property evidence, not
-  proof, and does not change the adapter boundary.
+  than the opener's, and both matched and unmatched blocks. It is property
+  evidence, not proof, and does not change the adapter boundary.
 - **The fold adapter is trusted.** `lemma_document_regions_preserved` is
   conditional on the emitted sequence the pass's planner produces: it assumes
   the emitted length and each position's read-back relation. The mapping from

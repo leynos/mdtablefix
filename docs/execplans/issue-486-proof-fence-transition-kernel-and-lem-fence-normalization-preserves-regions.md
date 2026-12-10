@@ -1497,14 +1497,18 @@ already recorded in the ledger.
 
 ## Outcomes & retrospective
 
-Delivered, pending CodeRabbit review and marking the PR ready. Draft PR
-[#588](https://github.com/leynos/mdtablefix/pull/588) is open. The
-implementation, proofs, mutation gates, and formatting gate are green locally;
-the Cargo gates that the shared package-cache deadlock blocks locally — Format,
-Markdown lint, Lint, and the test suite (2544 run, 2544 passed, 0 skipped) —
-pass in CI on `e810a01`, and the Windows `atomic write contract` job passes
-there too. The deadlock is recorded in Surprises and remains an escalation for
-the user rather than a defect in this work.
+Delivered through PR [#717](https://github.com/leynos/mdtablefix/pull/717),
+which is marked ready for review. The earlier draft PR
+[#588](https://github.com/leynos/mdtablefix/pull/588) was marked ready as well;
+its local Cargo gates — Format, Markdown lint, Lint, and the test suite (2544
+run, 2544 passed, 0 skipped) — passed in CI on `e810a01`, and the Windows
+`atomic write contract` job passed there too, and the shared package-cache
+deadlock that blocked those gates locally is recorded in Surprises as an
+escalation rather than a defect in this work. At the current head every CI job
+is green — `build-test`, `verify`, MSRV, the Windows atomic-write contract and
+all four binstall targets — CodeScene passes, and the three hosted assessments
+(ExecPlan completeness, proof scrutiny, and original issue) returned clear
+verdicts. What remains is CodeRabbit's formal review and the merge itself.
 
 The formatter now classifies every line of a document through one pure
 transition kernel, and the region-preservation theorem is machine-checked
@@ -1512,13 +1516,15 @@ against that same production body — over pre-parsed `LineFeatures`. The
 document-level composition is instantiated from the chain of preserved spans
 that the pass's own buffered-block fold builds, so the driver induction that
 previously left that chain as a caller-supplied hypothesis is discharged.
-`make verus` reports 229 verified functions with no errors on the nightly
-toolchain (231 before the rebase); the emission contract that relates the
-emitted run to the source now has consumers in the block theorem and two
-dedicated mutation gates; `make verus-fence-mutation` confirms the proof fails
-for the intended reason when the closing rule is weakened; and
-`tests/fence_regions.rs` replays the argument over every fixture in
-`tests/data/` plus four whole-file documents that reach the unclosed-fence path.
+`make verus` reported 229 verified functions with no errors on the nightly
+toolchain when this record was written (234 at the current head, after main's
+`#722` split added three classifier contracts and this branch added two region
+witnesses); the emission contract that relates the emitted run to the source
+now has consumers in the block theorem and two dedicated mutation gates;
+`make verus-fence-mutation` confirms the proof fails for the intended reason
+when the closing rule is weakened; and `tests/fence_regions.rs` replays the
+argument over every fixture in `tests/data/` plus four whole-file documents
+that reach the unclosed-fence path.
 
 Three lessons are worth keeping.
 
@@ -1760,7 +1766,7 @@ refreshed with an explicit refspec and its head confirmed equal to local
 `HEAD`; the branch upstream now points at `origin` and no commits are unpushed.
 The branch is 36 commits ahead of `origin/main`.
 
-### M6 — Outstanding work from the review round (in progress)
+### M6 — Outstanding work from the review round (review and merge remain)
 
 The request that carried the second rebase also listed work that is **not yet
 done**, and none of it is recorded as complete. It is tracked here so the gap

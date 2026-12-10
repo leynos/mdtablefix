@@ -131,9 +131,10 @@ proptest! {
     ///
     /// The corpus sweep in `tests/fence_regions.rs` can only speak for the
     /// documents fixtures happen to hold. This property widens the evidence to
-    /// the generator's domain — openers of three to five markers in either
-    /// family, interior runs shorter than the opener's, and blockquote-nested
-    /// blocks — and checks the same one-line-in, one-line-out equality there.
+    /// the generator's fence domain — openers of three to five markers in either
+    /// family, with interior runs shorter than the opener's, and both matched
+    /// and unmatched blocks — and checks the same one-line-in, one-line-out
+    /// equality there.
     #[test]
     fn fence_compression_preserves_regions(document in document_strategy()) {
         let lines: Vec<String> = document.lines().map(str::to_owned).collect();

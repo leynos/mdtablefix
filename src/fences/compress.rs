@@ -103,12 +103,14 @@ type PendingLines = Vec<CachedLine>;
 /// names. The theorem does not verify that correspondence, which is why the
 /// adapter is recorded as a trusted boundary in `docs/verification.md`.
 ///
-/// The debug assertion states the combined bound where a violation would show
-/// up first, and the `min` keeps the slice panic-free when debug assertions are
-/// compiled out. A failed buffer correspondence therefore trips the assertion in
-/// a debug build; in a release build the clamp merely keeps the drain in bounds
-/// and the surplus agenda entries are dropped silently, which is a limitation of
-/// the adapter rather than a property the proof provides.
+/// The debug assertion states the bound where an oversized agenda would show up
+/// first: an agenda longer than the buffer trips it in a debug build, and in a
+/// release build the `min` merely keeps the drain in bounds while the surplus
+/// agenda entries are dropped silently. The assertion does not establish line
+/// identity or ordering: a buffer of sufficient length holding the wrong lines,
+/// or the right lines in the wrong order, passes it and would produce wrong
+/// output. Those properties belong to the adapter invariant above, which the
+/// proof does not provide.
 fn drain_agenda(lines: &mut PendingLines, agenda: Vec<Agendum>, out: &mut Vec<String>) {
     debug_assert!(
         agenda.len() <= lines.len(),

@@ -171,3 +171,34 @@ external contracts in the claim ledger in `docs/verification.md` and tracked by
 none is claimed as verified. Broader preservation of breaks inside enclosing
 containers is tracked separately by
 [issue #580](https://github.com/leynos/mdtablefix/issues/580).
+
+## Addendum (2026-12-10)
+
+Issue #486's completion adds three boundaries this record did not name.
+
+The document theorem `lemma_document_regions_preserved` is a conditional
+statement about the model fold, not an end-to-end proof of production
+`compress_fences`. It assumes that the emitted sequence has the same length as
+the source span and that every position satisfies `spec_emission_reads_back`.
+The fold adapter that builds the planner's agenda from `compress_fences`'s loop
+and block buffer — `drain_agenda` and the buffer ordering in
+`src/fences/compress.rs` — is ordinary Rust outside the proof build and is
+recorded as an accepted trusted boundary in `docs/verification.md`. Its
+evidence is executable: the corpus sweeps in `tests/fence_regions.rs`, the
+generator property `fence_compression_preserves_regions`, and the compression
+mutation gate. The refinement that would discharge the boundary remains the
+adapter-correspondence work named in the ExecPlan's M6 item 5.
+
+The unclosed-block revert control is executable rather than a Verus gate.
+Reverting `flush_unclosed` to ignore the conflict flag cannot fail a proof
+obligation, because that function is part of the adapter above. The control is
+the pair the ledger already relied on: the unclosed-fence regressions in
+`tests/fences.rs` and the four `UNCLOSED_DOCUMENTS` in
+`tests/fence_regions.rs`, the first of which is the four-backtick reproduction
+from the unmatched-block defect.
+
+The marker-family control is stated at the specification level.
+`make verus-marker-mutation` mutates `spec_closes` itself, rather than a
+production body, and requires `lemma_witness_marker_family_holds_the_region` to
+fail, so the specification's own marker comparison is pinned and not only the
+production code that realises it.
