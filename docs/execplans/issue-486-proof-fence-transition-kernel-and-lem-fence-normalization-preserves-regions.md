@@ -1768,9 +1768,12 @@ The branch is 36 commits ahead of `origin/main`.
 
 ### M6 — Outstanding work from the review round (review and merge remain)
 
-The request that carried the second rebase also listed work that is **not yet
-done**, and none of it is recorded as complete. It is tracked here so the gap
-is not lost.
+**Historical (2026-10-13).** This introduction described the state when the
+second-rebase request arrived: the work it lists was then outstanding, and none
+of it was recorded as complete. Every item below has since been discharged, and
+each carries its own record; read the introduction as the position that
+motivated the section, not as the current one. What remains for the branch is
+the formal review and the merge, as the heading says.
 
 Delivered since that request: the rebase itself, the four gates, and this
 record.
