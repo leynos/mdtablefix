@@ -85,9 +85,12 @@ verified_kernel_function! {
 /// then be unable to see.
 ///
 /// The caller must carry this state's successor into the next call, and must
-/// append every returned agendum exactly once. Both obligations are discharged by
-/// [`crate::lemma_drive_length`], which is stated over [`crate::spec_drive`] — the
-/// fold this kernel computes one step of — rather than over a copy of it.
+/// append every returned agendum exactly once. [`crate::lemma_drive_length`]
+/// states the matching property of [`crate::spec_drive`] — the fold this kernel
+/// computes one step of — rather than of a copy, so the contract this step
+/// realises is the one the model theorem is about. It does not verify the
+/// adapter that performs the carrying and appending: that code is outside the
+/// proof build and is recorded as a trusted boundary in `docs/verification.md`.
 ///
 /// The agenda is not accompanied by a description of which lines it covers, and the
 /// caller does not need one: the step's agenda holds one agendum for every line the

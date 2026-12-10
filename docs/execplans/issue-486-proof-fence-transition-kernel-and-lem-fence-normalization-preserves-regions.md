@@ -32,10 +32,14 @@ document-level composition used to take the caller-supplied chain of preserved
 spans as a hypothesis; M6 item 5b removed that boundary by deriving the chain
 from the pass's own fold. What remains outside the proof is named in
 [the verification ledger](../../verification.md#remaining-external-contracts)
-rather than left implicit: recognition, blockquote parsing, and the rendered
-spelling of the emitted run. A reader can observe what *is* proved by running
-`make verus`, and the corpus-wide `regions` equality test over every file in
-`tests/data/` as executable evidence for the parts no proof covers.
+rather than left implicit: recognition, blockquote parsing, the rendered
+spelling of the emitted run, and the fold *adapter* — the mapping from
+`compress_fences`'s loop and block buffer to the planner's agenda in
+`src/fences/compress.rs`. The theorem is conditional on the emitted sequence's
+length and per-position read-back; the adapter is trusted, and the corpus-wide
+`regions` equality test over every file in `tests/data/` plus the compression
+mutation gate are its executable evidence, not a refinement proof. A reader can
+observe what *is* proved by running `make verus`.
 
 ## Conformance basis
 
@@ -1821,10 +1825,12 @@ Each item below, in the order the request gave it, with its current state.
    tail appended by `lemma_document_tail_composes` (`3f2c2d5`). `make verus`
    reports 229 verified, 0 errors on the rebased nightly toolchain (231 before
    the rebase). The external contracts that remain are the ones no induction
-   can discharge — fence recognition, blockquote parsing, and the
-   rendered-spelling contract — and they are named as such in
-   `docs/verification.md` rather than described as proved. This item is
-   discharged.
+   can discharge — fence recognition, blockquote parsing, the rendered-spelling
+   contract, and the fold adapter between `compress_fences`'s buffer and the
+   planner's agenda — and they are named as such in `docs/verification.md`
+   rather than described as proved. The document theorem is a conditional
+   statement about the model fold, not an end-to-end proof of
+   `compress_fences`. This item is discharged.
 3. `User-Facing Documentation` (warning): document `classify_regions` and
    `Region` in `docs/users-guide.md`. The section landed in the rebase and
    auto-merged, at `docs/users-guide.md:1124` ("Batch fence classification"),
@@ -1870,11 +1876,14 @@ Each item below, in the order the request gave it, with its current state.
    emitted readings are related to the source readings by a composition lemma
    over the pass's buffered-block fold, whose chain `spec_chain_of` collects and
    `lemma_fold_invariant` preserves at every prefix. Block buffering, conflict
-   accumulation and emission are therefore connected to the specification by
-   refinement as well as by tests. The user's requirement that they not be
-   connected *only* by tests is met; the external contracts that remain are
-   recognition, blockquote parsing and rendered spelling, which no proof of the
-   planner can discharge.
+   accumulation and the *model* emission are therefore connected to the
+   specification by refinement; the production adapter that builds the agenda
+   from `compress_fences`'s buffer is not, and remains a trusted boundary whose
+   evidence is the corpus sweep and the compression mutation gate. The user's
+   requirement that buffering and emission not be connected *only* by tests is
+   met for the model fold; the external contracts that remain are recognition,
+   blockquote parsing, rendered spelling and the fold adapter, which no proof
+   of the planner can discharge.
 6. The compression mutation gate, wired into the Makefile and CI. **Done.**
    `make verus-compression-mutation` runs
    `scripts/check-compression-mutation.sh`, which mutates the `compressible`
