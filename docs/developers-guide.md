@@ -105,8 +105,8 @@ production-used kernels. `make verus-selftest` runs `verus/smoke.rs`, whose
 deliberately false assertion must be rejected; it also fails when the runner
 does not reach Verus, so a skipped verifier cannot pass the check.
 
-Three mutation gates are the negative controls for the proofs, and each is run
-by its own Makefile target. `make verus-mutation` runs
+Six mutation gates are the negative controls for the proofs, and each is run by
+its own Makefile target. `make verus-mutation` runs
 `scripts/check-classifier-mutation.sh`, which removes the mandatory separator
 from the production ATX assembly kernel and confirms Verus rejects the complete
 output-classification postcondition. `make verus-fence-mutation` runs
@@ -115,13 +115,54 @@ from `closes_fence` and requires the failed obligation to name that function's
 contract against `spec_closes`. `make verus-compression-mutation` runs
 `scripts/check-compression-mutation.sh`, which makes `delimiter_agendum` ignore
 its `compressible` argument and requires the run to fail with that kernel's own
-postcondition named. Each gate mutates one production module, leaves every
-other proof in place, and demands a named postcondition rather than a bare "did
-not verify", so a gate cannot pass on a parse error or an unrelated obligation.
+postcondition named. `make verus-emission-mutation` runs
+`scripts/check-emission-mutation.sh`, which replaces the `Normalized` arm of
+`spec_emission_reads_back` with `true` and requires the block theorem and the
+contract's own witness to fail. `make verus-blank-tag-mutation` runs
+`scripts/check-blank-tag-mutation.sh`, which deletes the
+`spec_blank_tag_raised` disjunct and requires
+`lemma_witness_null_specifier_reads_back` to fail — the one obligation that
+makes the narrowed hypothesis's satisfiability visible.
+`make verus-marker-mutation` runs `scripts/check-marker-mutation.sh`, which is
+the one gate that mutates the *specification* rather than production: it drops
+the marker-character comparison from `spec_closes` and requires
+`lemma_witness_marker_family_holds_the_region` to fail, so the specification's
+own marker family is pinned rather than only the production body that realises
+it.
+
+The first three mutate one production module, leave every other proof in place,
+and demand a named postcondition rather than a bare "did not verify", so a gate
+cannot pass on a parse error or an unrelated obligation. The fence,
+compression, emission, blank-tag, and marker gates add a stricter rule through
+`assert_failures_attributed`: every reported error must be a failed
+postcondition located in a named module, the summary line must show the
+verifier ran to completion, and every error must carry exactly one source
+location, so neither a location-free failure nor a second, unrelated location
+can slip past the module check. A coded header such as `error[E0425]:` counts
+as an error so that a compiler failure cannot ride along with the intended
+rejection, and a `note:` or `warning:` header ends the block it follows, so a
+trigger suggestion's location is not read as a second location of the error
+above it. Each string that names the clause or witness then has to appear in
+the error block that claims it — through `assert_pins_in_block`, or through
+`assert_only_pin_block` for the fence and compression gates, whose mutation
+must produce exactly one error — so failing a different obligation inside the
+right module is not a detection even when the pinned text sits elsewhere in the
+transcript. The verifier's summary line is checked separately by
+`has_all_pins`, because it belongs to no error block. The two contract gates
+are exercised in thirteen shapes by `tests/support/verus_mutation_checks.rs` —
+the intended rejection, that rejection followed by a trigger-suggestion note,
+an unexpected success, a runner failure, an unrelated module, a
+non-postcondition error, an unlocated postcondition error, a coded compiler
+error, an error with two source locations, three that fail inside the right
+module while omitting exactly one pinned string (the clause or witness name,
+the failed postcondition, or the verifier's results line), and one that reports
+every pin but not in the block that claims it. Only the first two may succeed.
+The fence and compression gates have their own three-shape tables, the third
+shape being the wrong-block transcript.
 
 Every gate needs a self-contained proof tree, because it supplies a mutated
 copy of a production module and must not touch the working tree. That tree is
-built by `scripts/verus-mutation-mirror.sh`, sourced by all three gates.
+built by `scripts/verus-mutation-mirror.sh`, sourced by every gate.
 `verus/lib.rs` names its production modules through `#[path]` attributes, so
 the builder mirrors the whole `src/` tree and rewrites that one prefix; each
 `#[path]` and `include!` inside a production module is already relative to its
@@ -134,13 +175,15 @@ refused to count it. Adding a production module to `verus/lib.rs` now needs no
 change to any gate.
 
 The pull-request workflow runs `make verus`, `make verus-selftest`,
-`make verus-mutation`, `make verus-fence-mutation`, and
-`make verus-compression-mutation` on Ubuntu. It installs Verus and Z3 through
-the shared `install-prover-tools` action, which reads the same pins and caches
-the verified archives, then executes the same Makefile targets used locally. The
-[verification ledger](verification.md) records each claim and its trusted
-boundary; [ADR 0011](adrs/0011-verified-normalization-core.md) documents why
-the proof scope remains a narrow production-used core.
+`make verus-mutation`, `make verus-fence-mutation`,
+`make verus-compression-mutation`, `make verus-emission-mutation`,
+`make verus-blank-tag-mutation`, and `make verus-marker-mutation` on Ubuntu. It
+installs Verus and Z3 through the shared `install-prover-tools` action, which
+reads the same pins and caches the verified archives, then executes the same
+Makefile targets used locally. The [verification ledger](verification.md)
+records each claim and its trusted boundary;
+[ADR 0011](adrs/0011-verified-normalization-core.md) documents why the proof
+scope remains a narrow production-used core.
 
 The `verified_kernel_function!` and `verified_loop_function!` macros live in
 `src/verified_kernel_macros.rs`, included by `src/classify_kernel.rs` and by

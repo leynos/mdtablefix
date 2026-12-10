@@ -93,6 +93,24 @@ type PendingLines = Vec<CachedLine>;
 /// entries: [`plan::drive_step`] returns one agendum per line the step accounted
 /// for, so the caller's obligations are to have buffered those lines first and
 /// to append this agenda once.
+///
+/// [`plan::drive_step`]'s length theorem bounds the *model* agenda: at every
+/// index it is no longer than the block the step releases plus the line it
+/// writes. That the `buffered` vector holds exactly those lines when the drain
+/// runs is a separate, adapter-level invariant, and it rests on this function's
+/// own push-then-drain order rather than on the proof: the line is pushed before
+/// the step is taken, and the drain removes only the leading entries the agenda
+/// names. The theorem does not verify that correspondence, which is why the
+/// adapter is recorded as a trusted boundary in `docs/verification.md`.
+///
+/// The debug assertion states the bound where an oversized agenda would show up
+/// first: an agenda longer than the buffer trips it in a debug build, and in a
+/// release build the `min` merely keeps the drain in bounds while the surplus
+/// agenda entries are dropped silently. The assertion does not establish line
+/// identity or ordering: a buffer of sufficient length holding the wrong lines,
+/// or the right lines in the wrong order, passes it and would produce wrong
+/// output. Those properties belong to the adapter invariant above, which the
+/// proof does not provide.
 fn drain_agenda(lines: &mut PendingLines, agenda: Vec<Agendum>, out: &mut Vec<String>) {
     debug_assert!(
         agenda.len() <= lines.len(),

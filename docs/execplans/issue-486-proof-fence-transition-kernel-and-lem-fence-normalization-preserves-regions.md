@@ -27,15 +27,19 @@ After this work, the classification is a small pure function, the compression
 rewrite decision is a pure function of `(opening state, line)`, and a Verus
 proof establishes that delimiter *spelling* may change while payload *regions*
 may not. The proof is *one-sided* and scoped: it holds over already-reduced
-`LineFeatures`, so it does not cover the recognition that produces them, and it
-instantiates the document-level composition over a caller-supplied chain of
-preserved spans rather than deriving that chain from the pass's own fold. Those
-two boundaries are named in
+`LineFeatures`, so it does not cover the recognition that produces them. The
+document-level composition used to take the caller-supplied chain of preserved
+spans as a hypothesis; M6 item 5b removed that boundary by deriving the chain
+from the pass's own fold. What remains outside the proof is named in
 [the verification ledger](../../verification.md#remaining-external-contracts)
-rather than left implicit; closing the second is M6 item 5b, and issue #486
-stays open until it is met. A reader can observe what *is* proved by running
-`make verus`, and the corpus-wide `regions` equality test over every file in
-`tests/data/` as executable evidence for the driver in the meantime.
+rather than left implicit: recognition, blockquote parsing, the rendered
+spelling of the emitted run, and the fold *adapter* — the mapping from
+`compress_fences`'s loop and block buffer to the planner's agenda in
+`src/fences/compress.rs`. The theorem is conditional on the emitted sequence's
+length and per-position read-back; the adapter is trusted, and the corpus-wide
+`regions` equality test over every file in `tests/data/` plus the compression
+mutation gate are its executable evidence, not a refinement proof. A reader can
+observe what *is* proved by running `make verus`.
 
 ## Conformance basis
 
@@ -358,19 +362,47 @@ issue-486 -> M4 (corpus regions equality) -> tests/fence_regions.rs
       surface is measured at 44 names at the crate root before and after, with
       nothing lost or gained. `make verus` reports 178 verified, 0 errors with
       no warnings, and all ten commit gates pass.
-- [ ] M6 Item 5b — the driver composition. `plan_step`'s routing relation
-      already models every release the pass can name, but the emitted readings
-      are related to the source readings by the external emission contract
-      rather than by a composition lemma over the buffered-bucket fold. This is
-      the last gap between the block-level proofs and the pass, and the full
-      specification is recorded in the M6 section below and in CodeRabbit's
-      AI-agent prompt of 2026-10-13. **Do not mark issue #486 fully addressed
-      while this remains open.**
-- [ ] M6 Item 2 — the document-level fence-compression preservation proof as
-      a whole. Partially delivered: the block-interior and compressed-block
-      lemmas, the non-vacuity witnesses, and the mutation gate are in; the
-      driver composition above is not. The full specification is recorded in the
-      M6 section below and in CodeRabbit's AI-agent prompt of 2026-10-13.
+- [x] M6 Item 5b (first half) — the emission contract acquired real consumers.
+      `spec_specline` and `spec_agendum_line` construct the contract's
+      `SpecLine` from the agendum the driver chose,
+      `verus/plan_spec_emission.rs` extracts the three shapes, and
+      `lemma_released_block_reads_back` derives
+      every position's emitter fact instead of taking agreement as a free
+      hypothesis. Weakening the `Normalized` arm now makes that theorem
+      unprovable. Committed as `8a8c4c4`; `make verus` reported 185 verified, 0
+      errors.
+- [x] M6 Item 5b (second half) and Item 2 — the driver composition is closed.
+      `spec_chain_of` records the spans the fold has completed after each
+      prefix, `lemma_fold_invariant` proves `INV-DRIVER-FOLD` at every prefix
+      from the plan alone, and `lemma_document_regions_preserved` composes the
+      chain the fold built rather than one supplied by a caller, appending the
+      tail a document ended inside through `lemma_document_tail_composes`. The
+      supporting lemmas live where their subjects live: `fold_span`,
+      `fold_transition`, `fold_release`, `fold_progress`, `fold_invariant`, the
+      three induction-step route modules, and the chain-extension pair
+      `lemma_chain_preserved_prefix` / `lemma_chain_preserved_push`, which are
+      needed because `spec_chain_preserved` peels its last span. Committed as
+      `3f2c2d5`; `make verus` reported 231 verified, 0 errors with no warnings
+      on the pre-rebase toolchain, and reports 229 on the nightly toolchain after
+      the rebase onto `e40c2ed`, still with no errors.
+- [x] M6 Item 5b (falsification checks) — the two contract halves now have
+      negative controls, because a contract whose weakening leaves the tree
+      verifying is a comment. `make verus-emission-mutation` replaces the
+      `Normalized` arm with `true` and fails in `plan_spec_emission.rs` and the
+      read-back witness; `make verus-blank-tag-mutation` deletes the
+      `spec_blank_tag_raised` disjunct and fails in
+      `lemma_witness_null_specifier_reads_back`, which is the honest limit
+      recorded in the script header: every theorem takes read-back as a
+      hypothesis, so narrowing it can only break the evidence that the
+      hypothesis is inhabited. Both gates require every error to be a failed
+      postcondition in a named module. Committed as `65a8eb4`, with five-case
+      harness tables in `tests/support/verus_mutation_checks.rs` and both
+      targets wired into CI.
+- [x] M6 Item 2 (witness for the normalized route) — a fifth fold witness pins
+      a *matched* block released `Normalized`, the one route the other four
+      cannot reach. Split into `verus/plan_spec_witnesses_fold_normalized.rs` so
+      both witness files stay under the 400-line ceiling; committed with
+      `3f2c2d5`.
 
 Milestones M4 and M3 are sequenced ahead of M3's riskier proof work, so that a
 proof that breaches its tolerance leaves a complete, useful deliverable behind.
@@ -523,8 +555,10 @@ See the decision log.
   `LEM-INSIDE-OPEN-MEANS-FENCE-SHAPED`, which is the side condition the
   induction's `Extend` case needs. Every one of those is a genuine obligation
   discharged rather than a restatement, and each is a prerequisite the
-  induction would consume. **Recorded as a reduction, not as a completion:** M6
-  items 2 and 5b remain open, and issue #486 must not be closed while they are.
+  induction would consume. **Recorded at the time as a reduction, not as a
+  completion:** M6 items 2 and 5b were both still open, and the note that issue
+  #486 must not be closed while they were is what the paragraphs below then
+  discharge.
 
   The reduction has since been carried further, and the contract itself has
   been corrected. The restatement over the agendum alone was attempted and the
@@ -539,21 +573,35 @@ See the decision log.
   stated over `spec_delimiter_reads_back`, which keeps family, run, and depth
   and admits only the raised blank tag; it is discarded harmlessly at a written
   outer delimiter, where no fence is in force and the transition never reads
-  the tag. The production behaviour is pinned by a regression test, and the
-  necessity of the guard is exhibited by
-  `lemma_blank_tag_flip_needs_the_guard`. The seeding experiment below then
-  showed the reduction is **not enforced**: the lemma naming the relation never
-  mentions it, so reducing it to plain agreement still verifies at 178, 0.
-  Recording the correction was right; the claim that proves it is not yet in
-  place. With the correction in hand the agendum-alone restatement verifies,
-  which retires the half of the gap that concerned the flags: the emitted
-  reading is a function of the agendum and the source reading, so no `SpecLine`
-  need ever be built from emitter bytes. **The remaining half — the per-index
-  content correspondence — is still open.** The claim that a specification need
-  not compute the flags from the agendum is now stated; the claim that agenda
-  position `j` is the emission of source line `j` is not, and
-  `spec_emission_reads_back` — the contract that would connect them — has no
-  consumer, so the flags half is not discharged by a checked obligation either.
+  the tag. The production behaviour is pinned by a regression test.
+  `lemma_blank_tag_flip_needs_the_guard` is a concrete example rather than a
+  necessity proof: it evaluates the masked spelling and both region sequences
+  on a `null`-tagged line and on its untagged emission, so it shows the two
+  readings differ without arguing that no weaker guard would do.
+
+  At the time of that correction the reduction was **not enforced**: the lemma
+  naming the relation never mentioned it, so reducing the `Normalized` arm to
+  plain agreement still verified at 178, 0. Recording the correction was right;
+  the claim that proves it was not yet in place. Commit `8a8c4c4` gave the
+  contract consumers — the block theorem takes `spec_emission_reads_back` as
+  its hypothesis, and two witnesses inhabit and refuse it — and commit
+  `65a8eb4` added mutation gates for both arms, each requiring the mutated run
+  to fail with a postcondition attributed to a named module. With the
+  correction in hand the agendum-alone restatement verifies, which retires the
+  half of the gap that concerned the flags: the emitted reading is a function
+  of the agendum and the source reading, so no `SpecLine` need ever be built
+  from emitter bytes.
+
+  **The remaining half is one-sided, and that is the honest form.** The
+  statement that agenda position `j` is the emission of source line `j` is not
+  proved, because it lives in the emitter rather than in Verus code. What the
+  document theorem now does is compose it: `lemma_document_regions_preserved`
+  takes the rendered spelling — and the equal length that lets a per-position
+  contract apply at all — as its assumptions about the emitted run, and builds
+  the chain of preserved spans from the pass's own fold. The spelling itself is
+  guarded by the corpus sweep in `tests/fence_regions.rs` and by the two
+  mutation gates, and it is recorded as an external contract in
+  `docs/verification.md` rather than presented as a theorem.
 
 - The CodeRabbit finding asking the literal-line sweep to compare whole output
   lines rather than substrings was not cosmetic: the stricter assertion failed
@@ -1118,7 +1166,7 @@ See the decision log.
   repository as it actually stands rather than a new divergence. Date
   2026-10-14.
 - Decision: correct `spec_emission_reads_back`'s `Normalized` clause rather than
-  narrow its input domain, and prove the guard's necessity. Rationale: the
+  narrow its input domain, and exhibit the guard's necessity. Rationale: the
   falsifying case is a `null` language specifier, which
   `src/fences.rs::is_null_lang` drops and which
   `tests/fences.rs::preserves_null_language_during_interior_conflict` already
@@ -1131,19 +1179,26 @@ See the decision log.
   (agreement *or* blank tag raised, never lowered),
   `lemma_delimiter_reads_back_preserves` carries it through both transitions
   under the `spec_masked` guard, and `lemma_blank_tag_flip_needs_the_guard`
-  exhibits the guarded case to show the hypothesis cannot be dropped.
+  works the guarded case through both transitions to show the two readings
+  differ without it.
 
-  **What this decision did not achieve is as important as what it did.** The
-  seeding experiment recorded in the entry below showed that neither of those
-  two lemmas is load-bearing: `spec_emission_reads_back` has no consumer, and
+  **What this decision did not achieve at the time is now supplied, and it is
+  worth keeping both halves in view.** The seeding experiment recorded in the
+  entry below showed that neither of the two lemmas was load-bearing as written:
+  `spec_emission_reads_back` had no consumer, and
   `lemma_delimiter_reads_back_preserves` concludes over `spec_fence_next` and
   `spec_fence_region` without ever mentioning the relation it names, so
-  reducing that relation to plain agreement verifies cleanly. The two lemmas
-  therefore do **not** carry or prove the guard in any sense that a theorem
-  rests on; they state it, and seeding shows they do not enforce it. The
-  correction above is still the right statement of the frontier, but it is a
-  statement awaiting a consumer rather than a discharged obligation. Date
-  2026-10-14.
+  reducing that relation to plain agreement verified cleanly at 178, 0. Commit
+  `8a8c4c4` supplied the missing consumers — the block theorem takes the
+  contract as its hypothesis, and two witnesses inhabit and refuse it — and
+  commit `65a8eb4` supplied the negative controls:
+  `make verus-emission-mutation` mutates the `Normalized` arm and
+  `make verus-blank-tag-mutation` deletes the blank-tag disjunct, and each gate
+  requires the mutated run to fail with a postcondition attributed to a named
+  module. `lemma_blank_tag_flip_needs_the_guard` remains a concrete example
+  rather than a necessity proof: it shows a case where the readings diverge,
+  not that no weaker guard would do. That limit is stated in
+  `docs/verification.md` rather than papered over. Date 2026-11-14.
 - Decision: run `mdtablefix --in-place` with explicit file arguments rather than
   `make fmt` to clear the `check-fmt` failure. Rationale: `make fmt` runs
   `mdformat-all` repo-wide and would have rewritten unrelated documents,
@@ -1244,7 +1299,8 @@ See the decision log.
   emission contract plus the corpus sweep. The block-level theorem is complete
   and is the larger half of the work, but marking the issue addressed while a
   required obligation is open would misreport the state of the proof. Date
-  2026-10-05.
+  2026-10-05. **Superseded:** the driver composition landed in `3f2c2d5`, so
+  the reason to keep the issue open no longer applies.
 - Decision: audit the fence-skipping consumers by inspection and record the
   result as evidence rather than attempting to prove each adapter. Rationale:
   the obligation is that every pass which skips fenced content consumes the
@@ -1368,9 +1424,18 @@ Obligations, and how each is discharged.
    `true` verifies cleanly at 178 / 0, as does deleting the
    `spec_blank_tag_raised` disjunct from `spec_delimiter_reads_back`. Closing
    this means restating the block lemma's non-compressible hypotheses over
-   `spec_delimiter_reads_back` so the relation has a real consumer. Non-vacuity:
-   `lemma_witness_compressed_block_is_live` pins the three regions of a four-
-   backtick/three-backtick block to the concrete sequence
+   `spec_delimiter_reads_back` so the relation has a real consumer.
+
+   **Historical (2026-10-14), closed since.** That restatement and its negative
+   controls landed afterwards: the block lemma consumes
+   `spec_delimiter_reads_back`, `lemma_normalized_emission_reads_back` fails
+   when the `Normalized` arm is weakened, and `make verus-emission-mutation`
+   plus `make verus-blank-tag-mutation` now require exactly those failures.
+   Read the paragraph above as the state that motivated the work, not as the
+   current boundary; `docs/verification.md` records what is proved today.
+
+   Non-vacuity: `lemma_witness_compressed_block_is_live` pins the three regions
+   of a four- backtick/three-backtick block to the concrete sequence
    `[Delim, Literal, Delim]`, and `lemma_witness_conflict_moves_region` states
    the issue #480 defect as a pair of region values, showing the hypothesis is
    not vacuous. `make verus-compression-mutation` rewrites `delimiter_agendum`
@@ -1378,16 +1443,22 @@ Obligations, and how each is discharged.
    carries the block's compression answer, and must fail.
 
    The remaining boundary is the pass's *driver*: the loop that calls
-   `plan_step` and dispatches the flush paths. `plan_step`'s routing relation
-   already models every release the pass can name, but the emitted readings are
-   related to the source readings by the external emission contract rather than
-   by a composition lemma. The sweep in `tests/fence_regions.rs` asserts
-   `regions(compress_fences(lines)) == regions(lines)` for every fixture under
-   `tests/data/` plus the four `UNCLOSED_DOCUMENTS` reproducers, with
-   `tests/data/footnotes_fence_toggle_input.txt` pinned as a must-cover case
-   and each sweep asserting a minimum checked count so it cannot pass over an
-   empty corpus. That sweep is executable evidence for the driver, and the
-   composition lemma that would replace it is recorded as remaining work below.
+   `plan_step` and dispatches the flush paths. **Historical (2026-10-14),
+   partly closed.** The driver loop is now proved:
+   `lemma_document_regions_preserved` derives its chain from the fold and
+   composes it through `spec_chain_of`, `lemma_fold_invariant`,
+   `lemma_spans_compose_regions`, and `lemma_document_tail_composes`. What
+   remains outside the proof build is the *adapter* between that fold and the
+   planner — `drain_agenda` and the buffer ordering in
+   `src/fences/compress.rs` — so the theorem is conditional on the emitted
+   sequence's length and per-position read-back. That adapter is recorded as an
+   accepted trusted boundary in `docs/verification.md`, and the evidence that
+   it meets the hypothesis is executable: the sweep in `tests/fence_regions.rs`
+   asserts `regions(compress_fences(lines)) == regions(lines)` for every
+   fixture under `tests/data/` plus the four `UNCLOSED_DOCUMENTS` reproducers,
+   with `tests/data/footnotes_fence_toggle_input.txt` pinned as a must-cover
+   case in both sweeps and each sweep asserting a minimum checked count so it
+   cannot pass over an empty corpus.
 
 5. **Cross-pass agreement.** Every pass that skips fenced content consumes the
    same classifier. Method: the passes already construct `FenceTracker`; M1
@@ -1402,14 +1473,23 @@ Obligations, and how each is discharged.
    Non-vacuity: assert the corpus is non-empty, assert a minimum checked count,
    and pin `tests/data/footnotes_fence_toggle_input.txt` as must-cover.
 
-External contracts: the one assumed contract is the reduction of a source line
-to `LineFeatures` by the regex-based fence recognition and blockquote parsing
-that feed the kernel. Every obligation below is stated over already-reduced
-features, so none of them depends on that reduction being correct, and the
-kernel body itself runs no regex. Recognition is excluded from the proof build
-by `#[cfg(not(verus_keep_ghost))]` and is recorded as the assumed contract in
-the assumptions column of each fence row in the verification ledger, alongside
-the classifier's existing matcher contract rows.
+External contracts: the first assumed contract is the reduction of a source
+line to `LineFeatures` by the regex-based fence recognition and blockquote
+parsing that feed the kernel. Every obligation below is stated over
+already-reduced features, so none of them depends on that reduction being
+correct, and the kernel body itself runs no regex. Recognition is excluded from
+the proof build by `#[cfg(not(verus_keep_ghost))]` and is recorded as the
+assumed contract in the assumptions column of each fence row in the
+verification ledger, alongside the classifier's existing matcher contract rows.
+
+The second assumed contract is the fold adapter. The document theorem is
+conditional on the emitted sequence's length and per-position read-back, and
+the mapping from `compress_fences`'s loop and block buffer to the planner's
+agenda (`drain_agenda` and the buffer ordering in `src/fences/compress.rs`) is
+ordinary Rust outside the proof build. `docs/verification.md` records it as an
+accepted trusted boundary whose evidence is the executable corpus sweep and the
+compression mutation gate, not a refinement proof. The refinement that would
+discharge it is the adapter-correspondence work M6 item 5 names.
 
 Axioms relied upon: the pinned Verus release and its standard library, treated
 as an axiom per ADR 0011; and the `verus/lib.rs` char-conversion boundary
@@ -1417,26 +1497,34 @@ already recorded in the ledger.
 
 ## Outcomes & retrospective
 
-Delivered, pending CodeRabbit review and marking the PR ready. Draft PR
-[#588](https://github.com/leynos/mdtablefix/pull/588) is open. The
-implementation, proofs, mutation gates, and formatting gate are green locally;
-the Cargo gates that the shared package-cache deadlock blocks locally — Format,
-Markdown lint, Lint, and the test suite (2544 run, 2544 passed, 0 skipped) —
-pass in CI on `e810a01`, and the Windows `atomic write contract` job passes
-there too. The deadlock is recorded in Surprises and remains an escalation for
-the user rather than a defect in this work.
+Delivered through PR [#717](https://github.com/leynos/mdtablefix/pull/717),
+which is marked ready for review. The earlier draft PR
+[#588](https://github.com/leynos/mdtablefix/pull/588) was marked ready as well;
+its local Cargo gates — Format, Markdown lint, Lint, and the test suite (2544
+run, 2544 passed, 0 skipped) — passed in CI on `e810a01`, and the Windows
+`atomic write contract` job passed there too, and the shared package-cache
+deadlock that blocked those gates locally is recorded in Surprises as an
+escalation rather than a defect in this work. At the current head every CI job
+is green — `build-test`, `verify`, MSRV, the Windows atomic-write contract and
+all four binstall targets — CodeScene passes, and the three hosted assessments
+(ExecPlan completeness, proof scrutiny, and original issue) returned clear
+verdicts. What remains is CodeRabbit's formal review and the merge itself.
 
 The formatter now classifies every line of a document through one pure
 transition kernel, and the region-preservation theorem is machine-checked
-against that same production body — over pre-parsed `LineFeatures`, and with
-the document-level composition instantiated from a caller-supplied chain of
-preserved spans rather than from the pass's own fold. The driver induction that
-would remove that last hypothesis is M6 item 5b and remains open. `make verus`
-reports 176 verified functions with no errors, `make verus-fence-mutation`
-confirms the proof fails for the intended reason when the closing rule is
-weakened, and `tests/fence_regions.rs` replays the argument over every fixture
-in `tests/data/` plus four whole-file documents that reach the unclosed-fence
-path.
+against that same production body — over pre-parsed `LineFeatures`. The
+document-level composition is instantiated from the chain of preserved spans
+that the pass's own buffered-block fold builds, so the driver induction that
+previously left that chain as a caller-supplied hypothesis is discharged.
+`make verus` reported 229 verified functions with no errors on the nightly
+toolchain when this record was written (234 at the current head, after main's
+`#722` split added three classifier contracts and this branch added two region
+witnesses); the emission contract that relates the emitted run to the source
+now has consumers in the block theorem and two dedicated mutation gates;
+`make verus-fence-mutation` confirms the proof fails for the intended reason
+when the closing rule is weakened; and `tests/fence_regions.rs` replays the
+argument over every fixture in `tests/data/` plus four whole-file documents
+that reach the unclosed-fence path.
 
 Three lessons are worth keeping.
 
@@ -1678,11 +1766,14 @@ refreshed with an explicit refspec and its head confirmed equal to local
 `HEAD`; the branch upstream now points at `origin` and no commits are unpushed.
 The branch is 36 commits ahead of `origin/main`.
 
-### M6 — Outstanding work from the review round (in progress)
+### M6 — Outstanding work from the review round (review and merge remain)
 
-The request that carried the second rebase also listed work that is **not yet
-done**, and none of it is recorded as complete. It is tracked here so the gap
-is not lost.
+**Historical (2026-10-13).** This introduction described the state when the
+second-rebase request arrived: the work it lists was then outstanding, and none
+of it was recorded as complete. Every item below has since been discharged, and
+each carries its own record; read the introduction as the position that
+motivated the section, not as the current one. What remains for the branch is
+the formal review and the merge, as the heading says.
 
 Delivered since that request: the rebase itself, the four gates, and this
 record.
@@ -1731,12 +1822,26 @@ Each item below, in the order the request gave it, with its current state.
    not proved. The agenda's lengths already correspond to source lines one for
    one — `lemma_step_agenda_length` and `spec_balanced` establish that, and the
    earlier "not a one-line-per-step extension" characterisation is retracted
-   under *Surprises & discoveries* — so what the induction still lacks is the
+   under *Surprises & discoveries* — so what the induction still lacked was the
    per-index content correspondence and a `SpecLine` the emission contract can
    consume, its three delivery flags being emitter facts no specification
-   currently computes. Emitted readings are therefore still related to source
-   readings by the external emission contract plus the corpus sweep, and **this
-   item stays open**.
+   computed.
+
+   **Both halves are now delivered.** `spec_specline` and `spec_agendum_line`
+   construct that `SpecLine` from the agendum the driver chose, which turned
+   the contract from a specification with no caller into one the block theorem
+   consumes (`8a8c4c4`); and `lemma_document_regions_preserved` composes the
+   chain the fold itself builds, through `spec_chain_of`,
+   `lemma_fold_invariant` and `lemma_spans_compose_regions`, with the document
+   tail appended by `lemma_document_tail_composes` (`3f2c2d5`). `make verus`
+   reports 229 verified, 0 errors on the rebased nightly toolchain (231 before
+   the rebase). The external contracts that remain are the ones no induction
+   can discharge — fence recognition, blockquote parsing, the rendered-spelling
+   contract, and the fold adapter between `compress_fences`'s buffer and the
+   planner's agenda — and they are named as such in `docs/verification.md`
+   rather than described as proved. The document theorem is a conditional
+   statement about the model fold, not an end-to-end proof of
+   `compress_fences`. This item is discharged.
 3. `User-Facing Documentation` (warning): document `classify_regions` and
    `Region` in `docs/users-guide.md`. The section landed in the rebase and
    auto-merged, at `docs/users-guide.md:1124` ("Batch fence classification"),
@@ -1769,19 +1874,27 @@ Each item below, in the order the request gave it, with its current state.
 5. The document-level fence-compression preservation proof: extract a
    Verus-compatible compression planner and emitter that `compress_fences`
    actually calls, so block buffering, conflict accumulation, and emission are
-   connected to the proof by refinement rather than only by tests. **Done for
-   the block level; the driver composition remains.** Commit `3846774` landed
-   `src/fences/plan.rs` (the six planner kernels), `verus/plan_spec.rs` (the
-   document theorem, its conflict bridge, the compressed-block induction, and
-   the non-vacuity witnesses), the `verus/lib.rs` wiring, and the
-   `compress_fences` refactor onto the planner. `make verus` reports 108
-   verified, 0 errors. The parked WIP ref `wip/486-plan-kernel` (`8c022dc`) is
-   superseded by that commit and can be deleted. **M6 item 5b, the driver
-   composition, is open**: the emitted readings are related to the source
-   readings by the external emission contract and the corpus sweep rather than
-   by a composition lemma over the pass's buffered-block fold, and the user's
-   specification requires that block buffering, conflict accumulation and
-   emission not be connected to the specification only by tests.
+   connected to the proof by refinement rather than only by tests. **This
+   commit landed the block level; the driver composition followed later.**
+   Commit `3846774` landed `src/fences/plan.rs` (the six planner kernels),
+   `verus/plan_spec.rs` (the document theorem, its conflict bridge, the
+   compressed-block induction, and the non-vacuity witnesses), the
+   `verus/lib.rs` wiring, and the `compress_fences` refactor onto the planner.
+   `make verus` reports 108 verified, 0 errors. The parked WIP ref
+   `wip/486-plan-kernel` (`8c022dc`) is superseded by that commit and can be
+   deleted. **M6 item 5b, the driver composition, has since landed**
+   (`3f2c2d5`, after the emission contract gained consumers in `8a8c4c4`): the
+   emitted readings are related to the source readings by a composition lemma
+   over the pass's buffered-block fold, whose chain `spec_chain_of` collects and
+   `lemma_fold_invariant` preserves at every prefix. Block buffering, conflict
+   accumulation and the *model* emission are therefore connected to the
+   specification by refinement; the production adapter that builds the agenda
+   from `compress_fences`'s buffer is not, and remains a trusted boundary whose
+   evidence is the corpus sweep and the compression mutation gate. The user's
+   requirement that buffering and emission not be connected *only* by tests is
+   met for the model fold; the external contracts that remain are recognition,
+   blockquote parsing, rendered spelling and the fold adapter, which no proof
+   of the planner can discharge.
 6. The compression mutation gate, wired into the Makefile and CI. **Done.**
    `make verus-compression-mutation` runs
    `scripts/check-compression-mutation.sh`, which mutates the `compressible`
@@ -1867,13 +1980,15 @@ largest are `verus/fence_spec.rs` and `src/fences/plan.rs`, both at 357 and 366
 respectively, neither touched in this round. Item 8 is discharged on the
 current tip.
 
-Issue #486 stays open until its original acceptance criteria are met. The
-current state proves the block-interior lemma, the document theorem up to the
-driver, and provides corpus-wide executable evidence; the driver composition in
-item 5b is the part the request specifies that remains open. Items 1, 3, 4, and
-8 are confirmed satisfied against the published tip. Item 2's cross-pass
-obligation is discharged by inspection plus the recorded external contracts
-rather than by proof.
+Issue #486's acceptance criteria are now met on the branch tip. The proof
+covers the block-interior lemma and the whole-document theorem, the latter
+composing the chain of preserved spans that the pass's own fold builds rather
+than accepting it as a hypothesis; corpus-wide executable evidence covers what
+the proof cannot, and the five mutation gates refuse the weakened proofs they
+target. Items 1, 2, 3, 4, 5, 5b, and 8 are all discharged; what remains is
+review and CI, not implementation. Item 2's cross-pass obligation is discharged
+by inspection plus the recorded external contracts rather than by proof, which
+is the honest form recorded in the ledger.
 
 ## Revision note
 
@@ -2154,3 +2269,257 @@ rather than by proof.
   The re-flowed developers-guide paragraph is the form `make fmt` restores,
   which was confirmed by applying `mdtablefix` to that one file alone rather
   than through the repo-wide `make fmt` target.
+- 2026-11-14: M6 item 5b closed, and the plan, ledger, and guides brought into
+  agreement with the tip. Three commits did the work. `8a8c4c4` gave the
+  emission contract consumers: the block theorem now takes
+  `spec_emission_reads_back` as its hypothesis and two witnesses inhabit and
+  refuse it. `3f2c2d5` supplied the driver composition —
+  `lemma_document_regions_preserved` builds its chain of preserved spans from
+  the pass's own fold through `spec_chain_of`, `lemma_fold_invariant`, and
+  `lemma_document_tail_composes`, so the caller-supplied chain is gone — and
+  `make verus` reported 231 verified, 0 errors before the rebase and 229 after
+  it. `65a8eb4` added `make verus-emission-mutation` and
+  `make verus-blank-tag-mutation`, both requiring every failure to be
+  attributed to a postcondition in a named module, which gives the `Normalized`
+  arm and the blank-tag disjunct the negative controls they lacked.
+
+  This round then corrected the documents that still described the open state:
+  `docs/verification.md` (current status, the five fold witnesses, four new
+  ledger rows, an `Executable evidence` section, and a rewritten
+  `Remaining external contracts` lede naming rendered spelling as consumed but
+  not proved), `docs/developers-guide.md` (five mutation gates rather than
+  three), the `tests/fence_regions.rs` module header, and this plan's Progress,
+  M6 item 5, Surprises, decision log, Outcomes, and acceptance paragraph. The
+  honest limit is unchanged and is now stated in all three places: every
+  theorem takes the rendered spelling of the emitted run as a hypothesis, so
+  deleting the blank-tag disjunct breaks the positive witness rather than any
+  major theorem, and both new gates are scoped accordingly.
+- 2026-11-14: Rebased onto `origin/main` at `e40c2ed` (the nightly toolchain and
+  Verus `0.2026.09.06.8dea4a2`), replaying four commits. Two conflicts, both
+  semantic rather than textual: `tests/support/fake_prover_tools.rs` kept this
+  branch's `RUNNER_SCRIPT` extraction while taking main's `VERUS_Z3_PATH` log
+  line and `--no-install-missing` argument, and `docs/developers-guide.md` kept
+  the five-target workflow list while taking main's `install-prover-tools`
+  sentence. The merge driver left a banner comment in the Rust file and a stale
+  wrap in the guide; `check-fmt` caught both. On the rebased tree `make verus`
+  reports 229 verified, 0 errors, and all five mutation gates plus the selftest
+  pass, so the proofs survive the toolchain move. Draft PR
+  [#717](https://github.com/leynos/mdtablefix/pull/717) opened with
+  `Closes #486`.
+
+  Three rounds of `coderabbit review --agent` then ran against the branch. The
+  first found that `assert_failures_attributed` compared no located count
+  against the error count, so a location-free postcondition failure could ride
+  along with the expected ones; the parser now emits one line per error and
+  requires the counts to match, and both gates gained an unlocated-failure
+  shape. It also asked for the 120-line shell fixture to move out of
+  `tests/support/fake_prover_tools.rs`, which it has, and corrected a false
+  claim that the second fence recogniser never decides literal-ness — its
+  `trailing_blank` is required by `closes_fence`. The second round found the
+  new gates depended on `verus-install` rather than `check-prover-tools`, which
+  would have made a prepared offline environment try to install the solver.
+  CodeScene independently failed the advisory argument-count gate on
+  `assert_gate_verdict`, so its six parameters are now a `GateExpectation`.
+- 2026-11-14: A fourth review round found the last gap in the attribution
+  helper. `assert_failures_attributed` counted only `^error:` headers, so an
+  `error[E0425]:` compiler failure in the same transcript was invisible: the
+  intended postcondition errors could be attributed and the gate would pass
+  while the run had not compiled. Both awk passes now match
+  `^error(\[[^]]*\])?:` — still excluding the `aborting due to` summary — so a
+  coded header is counted and, because it is never a failed postcondition,
+  rejects the run. Both contract gate tables gained a seventh shape in which
+  the intended rejection is accompanied by a coded error, and the fixture gained
+  `emission_coded_error` and `blank_tag_coded_error` to produce it.
+  `docs/verification.md` and `docs/developers-guide.md` now state the coded
+  header rule and the seven shapes.
+- 2026-11-14: The fifth review round found that the parser stopped collecting
+  locations at the first `-->` in a block, so an error naming an expected
+  module and then an unrelated one passed with `located == total` while the
+  documentation promised exactly one location. The parser now collects every
+  location in a block and emits one verdict per error -- the location, `!` for
+  none, `**` for several -- and the shell rejects the last two, so the
+  documented "exactly one" rule is enforced rather than approximated. The first
+  attempt at that rule rejected both real gates: Verus follows a failed
+  postcondition with `note: automatically chose triggers for this expression`,
+  whose own `-->` was being read as a second location. A `note:` or `warning:`
+  header now ends the block it trails, which is the actual transcript grammar,
+  and the tables gained a ninth shape in which the intended rejection is
+  followed by such a note and must still be accepted. Both real gates and all
+  34 harness tests pass on the stricter rule. A sixth
+  `coderabbit review --agent` pass on that head returned no findings, and every
+  GitHub check on `a015a2c`, the Windows atomic-write job and CodeScene
+  included, is green.
+- 2026-11-14: Rebased onto `origin/main` at `6830a8e`, which had advanced three
+  commits past the previous base: `b081f9e` (camino/cap-std across integration
+  tests, #712), `97e7381` (self-named modules moved into `mod.rs`, #539), and
+  `6830a8e` (tokenizer byte-boundary guards, #546). All twelve branch commits
+  replayed with no conflicts, and `git range-diff` reports every commit
+  unchanged. The only file both sides touched is `docs/developers-guide.md`,
+  and the hunks are disjoint: main added the capability-scoped test filesystem
+  section and this branch added the mutation-gate paragraphs.
+
+  Main's test-filesystem convention is pertinent to this branch, because the
+  tests added here had hand-rolled their own temporary directories. `#712`
+  moved that boundary into `tests/common/fs.rs` as `TestDir` and requires
+  integration tests to read and write through a `cap_std` directory capability
+  on `camino` paths, converting a test when it is next changed. This branch's
+  three test files now follow it: `tests/support/fake_prover_tools.rs` keeps
+  its runner in a `TestDir` and exposes that capability instead of reopening
+  the parent path, `tests/verus_harness.rs` materialises its
+  verification-ledger fixture through it and holds the #586 write descriptor
+  open through it, and `tests/fence_regions.rs` opens `CARGO_MANIFEST_DIR` once
+  and walks, reads, and writes `tests/data` through capabilities, keeping
+  absolute paths for the child processes alone. No test changed what it asserts.
+- 2026-11-14 (later): Rebased again, onto `origin/main` at `1fd13de` (#547,
+  guard code-span byte offsets before slicing), which landed after the previous
+  rebase had been pushed and its checks had gone green. The exclusive boundary
+  is `6830a8e`, the target of that replay, so the range is this branch's own
+  thirteen commits; `git merge-base --is-ancestor` confirms the boundary and
+  `git rev-list --merges` is empty. Every commit replayed with no conflicts and
+  `git range-diff` reports all thirteen unchanged; `git diff --check` against
+  the target is clean. `docs/developers-guide.md` is again the only shared file
+  and the hunks are disjoint: main added the paragraph-helper ownership notes
+  and the empty-layout note, this branch the mutation-gate paragraphs.
+
+  `#547` required no adoption. It changes only `src/wrap/paragraph`,
+  `src/wrap/inline`, their unit and property tests, and that guide section; it
+  adds no shared helper, no fixture under `tests/data`, and no change to
+  `tests/common`, `scripts/`, the `Makefile`, or any Verus module, so nothing
+  it introduced is available to or required by the work here.
+- 2026-11-14 (later still): The first continuous-integration run on the rebased
+  tip failed the Windows `atomic write contract` job in
+  `cli_formatting_reaches_a_fixed_point`, on a proptest seed the earlier heads
+  never sampled. **The drift is inherited, not introduced here.** This branch
+  differs from `1fd13de` in exactly one production file,
+  `src/fences/compress.rs` (nine added lines), and the failing document holds
+  no fence, so the binary that produced the failure is `main`'s in every
+  respect that input reaches. The minimal case is a footnote definition whose
+  continuation is already wrapped once: with
+  `--wrap --breaks --fences --footnotes --headings`, a first pass leaves
+  `… noambqo sp jni` on the definition line and a three-space-indented
+  `zwjesuk) ls aa …` beneath it, and a second pass splits `sp` from `jni` and
+  indents the new line six spaces under the definition, so it is a real
+  fixed-point violation rather than a test artifact. It reproduces identically
+  on Linux with the local binary, and re-running the job on a fresh seed passed
+  in 9m46s. The failure is in the footnote-continuation wrap path, the family
+  of #504/#505/#507, not in the fence kernel this branch touches; fixing it is
+  outside #486 and is left recorded here rather than absorbed into this change.
+- 2026-11-14 (final): Main advanced once more while the checks above ran, to
+  `26c094d` (#548, guard protected ellipsis span access). Replayed the fifteen
+  commits onto it over the boundary `1fd13de`; `range-diff` reports all fifteen
+  unchanged and `HEAD..origin/main` is empty. `#548` changes only
+  `src/ellipsis/protected.rs`, which this branch never touches, so there was no
+  conflict and nothing to adopt. The two rebase records are kept as separate
+  entries rather than rewritten into one, because each names the head it was
+  audited against.
+- 2026-12-09: Rebased onto `origin/main` at `778f720`, which had advanced
+  twenty-nine commits since `26c094d`. All sixteen branch commits replayed;
+  Weave auto-resolved the three shared-file overlaps (`tests/verus_harness.rs`
+  twice, `Makefile`, `.github/workflows/verus.yml`) and `range-diff` reports
+  every commit unchanged. Both sides' intent survived in each file: main's
+  `lifetime_declaration` ledger case sits beside the `TestDir` fixture, the
+  split `lint-clippy`/`lint-whitaker` targets sit above this branch's two new
+  mutation targets, and the workflow keeps both main's `run_id` concurrency
+  group and this branch's emission and blank-tag steps. Main's new material is
+  pertinent and the branch now meets it: the Whitaker suite with the
+  macro-aware cognitive-complexity gate at 9 (#688, #740) and the strict
+  `yamllint`/`actionlint` targets (#749) are part of `make lint`, the declared
+  MSRV of Rust 1.89 (#760) is checked with `cargo +1.89.0 check`, development
+  builds default to LLVM again (#719), and `std::env::set_current_dir` is
+  forbidden (#723) — the branch's tests already pass directories through
+  `Command::current_dir`, so no code change was needed for that rule.
+- 2026-12-10: Acted on CodeRabbit's pre-merge "Testing (Overall)" error, which
+  found that the two contract gates' pinned strings were not negatively tested:
+  deleting any single `grep` from a gate left every Rust case passing. The pins
+  moved into an `expected_pins` array in each gate and a shared `has_all_pins`
+  helper in `scripts/verus-mutation-mirror.sh`, so each pin is now a separately
+  testable claim. Six fake modes were added — three per gate — each producing a
+  located postcondition failure inside the expected modules that omits exactly
+  one pin (the clause or witness name, the failed postcondition, or the
+  `verification results::` line). Both rstest tables gained the three cases and
+  the harness now covers twelve shapes; the guides were updated to say so. The
+  second CodeRabbit row, "Developer Documentation", is stale rather than
+  actionable: it reports ADR edits made by `main` between `26c094d` and
+  `778f720` (commits `e40c2ed`, `dddcc35`, `0bf125a`, `778f720`), and this
+  branch changes no ADR relative to `origin/main`.
+- 2026-12-10 (later): `make verus` on the replayed tree reports **232
+  verified, 0 errors**, not the 229 recorded above. The three extra items are
+  `#722`'s split of the open-text classifier into `is_setext_follow_up`,
+  `continues_quote_prefix`, and `within_indent_run`, which reached the branch
+  through `778f720`; this branch adds no proof between those records.
+  `docs/verification.md`'s current-status paragraph now states 232 and names
+  the three, while the earlier plan entries keep their 229 because each records
+  the head it was measured at. All five mutation gates and the selftest still
+  pass against the replayed kernel, including main's rewrite of `closes_fence`
+  from a `matches!` guard into an explicit `match`.
+- 2026-12-10 (assessment round): CodeRabbit's completeness assessment returned
+  "not yet complete" with four findings, all acted on. (1) The fold adapter is
+  now an explicit accepted trusted boundary rather than an unstated assumption:
+  `docs/verification.md` records that the theorem is conditional on the emitted
+  sequence and that `drain_agenda` and the buffer ordering in
+  `src/fences/compress.rs` are outside the proof build, with the corpus sweeps
+  and the compression mutation gate as the executable evidence; the plan's
+  external-contracts section and the driver paragraph now say the same. (2) The
+  gates' clause and witness pins are bound to their own error blocks by
+  `assert_pins_in_block`, and a thirteenth shape per gate reports every pin in
+  the wrong block; simulating the previous whole-transcript search shows it
+  accepts that transcript while the new check refuses it. (3) The plan's
+  2026-10-14 claims that the emission contract was unenforced and that driver
+  composition remained open are marked historical with the closing work named.
+  (4) Both corpus sweeps now pin `MUST_COVER` through a shared
+  `assert_corpus_guards`, so the full-flag sweep no longer relies on the region
+  sweep to catch the fixture's removal.
+- 2026-12-10 (formal review round): CodeRabbit's first formal review raised
+  thirteen inline findings and two pre-merge warnings. All but one were
+  documentation-accuracy fixes: the deprecated `axiom_seq_*` calls were
+  replaced by their `lemma_seq_*` counterparts across nine proof files
+  (`make verus` still reports 234 verified with no deprecation warnings), and
+  the comments at the places it named now describe the depth mask, the
+  retained-state lemma, the chain fold's non-writing steps, the prefix
+  direction of `lemma_plan_extends_fold_out`, the "never compressed" conflict
+  rule, the released-span prerequisites, the misplaced one-line extension doc,
+  the agenda bound versus the adapter invariant in `src/fences/compress.rs`,
+  and both emitted-run assumptions (equal length and read-back). The one
+  decline is the suggestion to gate the release lemma's guarded-interior
+  premises on `eligible`: those premises are discharged by every caller, and
+  gating them would thread `eligible` through
+  `lemma_released_block_reads_back`, both wrappers, and their bodies for no
+  change in what is proved. The pre-merge warnings were closed by adding
+  `make verus-marker-mutation` to the guide's workflow list and by adding
+  `fence_compression_preserves_regions`, a proptest over the shared document
+  generator, to `tests/idempotence_properties.rs`.
+- 2026-12-10 (assessment round 2): The proof and original-issue assessments
+  returned the same adapter and attribution findings, now repaired, plus two
+  that only the original-issue review raised. (1) The issue's own mutation
+  request — drop the marker check from the *specification* and require the
+  tilde/backtick witness to fail — was not covered by the production gate, so
+  `make verus-marker-mutation` now mutates `spec_closes` in
+  `verus/fence_spec.rs`, requires the run to fail, and reads
+  `lemma_witness_marker_family_holds_the_region` from its own error block; the
+  expected run fails in `fence_spec.rs`, `plan_spec_witnesses.rs`, and
+  `src/wrap/fence/kernel.rs`, and the gate refuses any other attribution. It
+  has a four-shape harness table and a `verify` workflow step, making six
+  mutation gates. (2) The issue's two exact region-sequence witnesses —
+  `[Delim, Literal, Delim]` for a four-backtick closer and
+  `[Delim, Literal, Literal]` for a three-backtick one — now live in
+  `verus/plan_spec_witnesses_regions.rs`; `make verus` reports 234 verified.
+  (3) The issue also asks for the `flush_unmatched_block` revert to fail the
+  proof. That adapter is the trusted boundary recorded above, so a Verus gate
+  cannot see it; the equivalent control is executable, in `tests/fences.rs`'s
+  unclosed-fence regressions and the four `UNCLOSED_DOCUMENTS` in
+  `tests/fence_regions.rs`, the first of which is the #480 reproduction. The
+  equivalence and its limit are recorded here and in `docs/verification.md`.
+  (4) The same review found the fence and compression gates still searched the
+  whole transcript for their postcondition pins. Both now use
+  `assert_failures_attributed` and `assert_only_pin_block`: the mutated run
+  must report exactly one error, and that error's block must carry the contract
+  text. Each gate gained a three-shape harness table whose third shape carries
+  the pin in a second error block in the same module, which the old search
+  accepted and the new rule refuses. The five per-gate test functions that
+  resulted made Whitaker reject the harness module at 441 lines and CodeScene
+  flag five structurally similar functions, so the tables moved to one flat
+  table per family — `verus_mutation_checks_contract.rs` and
+  `verus_mutation_checks_production.rs` — behind a shared `GateExpectation`
+  carried as a single case value. The parent keeps the verdict machinery and
+  the classifier's own table, all three files are well under 400 lines, and
+  `cs delta` reports the module back at 10.00.
