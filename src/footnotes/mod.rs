@@ -23,6 +23,14 @@ use crate::textproc::{Token, push_original_token, tokenize_markdown};
 /// The result is a borrowed suffix of `s`. Reapplying this function does not
 /// change that suffix, so callers can use it at every blockquote-prefix
 /// boundary without coordinating normalization state.
+///
+/// # Examples
+///
+/// ```text
+/// "  > > note"    => "note"
+/// ">\t>   "       => ""
+/// "plain text"    => "plain text"
+/// ```
 pub(crate) fn strip_blockquote_markers(s: &str) -> &str {
     let mut remaining = s;
     loop {
@@ -38,6 +46,15 @@ pub(crate) fn strip_blockquote_markers(s: &str) -> &str {
 ///
 /// Both halves of the footnote pipeline transform a copy of the input in
 /// place, so the copy-and-return step lives here once instead of in each.
+///
+/// # Examples
+///
+/// ```text
+/// let mut lines = vec!["a".to_string(), "b".to_string()];
+/// let mapped = map_footnote_lines(&lines, |copy| copy.push("c".to_string()));
+/// assert_eq!(mapped, ["a", "b", "c"]);
+/// assert_eq!(lines, ["a", "b"]); // the caller's slice is untouched
+/// ```
 fn map_footnote_lines(lines: &[String], apply: impl FnOnce(&mut [String])) -> Vec<String> {
     let mut out = lines.to_vec();
     apply(&mut out);
