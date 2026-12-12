@@ -24,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup Rust
-        uses: leynos/shared-actions/.github/actions/setup-rust@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
+        uses: leynos/shared-actions/.github/actions/setup-rust@fe57299d77b1d02ebc0f7fff1bed76919c1b9a9f
         with:
           install-mold: 'true'
       # The shared action installs the Verus release named in
@@ -33,7 +33,7 @@ jobs:
       # caches the verified archives. The Make targets below install no prover; the
       # runner still ensures the Rust toolchain Verus builds with, through rustup.
       - name: Install Verus
-        uses: leynos/shared-actions/.github/actions/install-prover-tools@a0519a1476ab769ca7b8badfa794f3751213f1ea
+        uses: leynos/shared-actions/.github/actions/install-prover-tools@fe57299d77b1d02ebc0f7fff1bed76919c1b9a9f
         with:
           tools: verus
           runner-image: ubuntu2404
