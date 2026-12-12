@@ -13,7 +13,7 @@ fn new_buffer() -> ProcessBuffer {
         out: Vec::new(),
         table_lines: Vec::new(),
         buf: Vec::new(),
-        in_table: false,
+        mode: BufferMode::Text,
         ellipsis: false,
         code_emphasis: false,
     }
@@ -26,7 +26,7 @@ fn new_buffer_with_code_emphasis() -> ProcessBuffer {
         out: Vec::new(),
         table_lines: Vec::new(),
         buf: Vec::new(),
-        in_table: false,
+        mode: BufferMode::Text,
         ellipsis: false,
         code_emphasis: true,
     }
@@ -49,7 +49,7 @@ fn plain_table_line_enters_table_mode() {
     let passthrough = handle_line(&mut buffer, "| a | b |");
 
     assert!(passthrough.is_none());
-    assert!(buffer.in_table);
+    assert!(matches!(buffer.mode, BufferMode::Table));
     assert_eq!(buffer.buf, owned(&["| a | b |"]));
     assert!(buffer.out.is_empty(), "unexpected: {:?}", buffer.out);
 }
@@ -61,7 +61,7 @@ fn pipe_leading_delimiter_starts_table_mode() {
     assert!(handle_line(&mut buffer, "|---|---|").is_none());
     assert!(handle_line(&mut buffer, "| a | b |").is_none());
     assert_eq!(buffer.buf, owned(&["|---|---|", "| a | b |"]));
-    assert!(buffer.in_table);
+    assert!(matches!(buffer.mode, BufferMode::Table));
 }
 
 #[rstest]
@@ -72,7 +72,7 @@ fn quoted_table_row_does_not_enter_table_mode(
     #[from(new_buffer)] mut buffer: ProcessBuffer,
 ) {
     assert_eq!(handle_line(&mut buffer, line), Some(line.to_string()));
-    assert!(!buffer.in_table);
+    assert!(matches!(buffer.mode, BufferMode::Text));
     assert!(buffer.buf.is_empty(), "unexpected: {:?}", buffer.buf);
 }
 
@@ -88,7 +88,7 @@ fn indented_code_block_line_does_not_enter_table_mode(
     let passthrough = handle_line(&mut buffer, line);
 
     assert_eq!(passthrough, Some(line.to_string()));
-    assert!(!buffer.in_table);
+    assert!(matches!(buffer.mode, BufferMode::Text));
     assert!(buffer.buf.is_empty(), "unexpected: {:?}", buffer.buf);
 }
 
@@ -100,7 +100,7 @@ fn empty_line_flushes_active_table() {
     let passthrough = handle_line(&mut buffer, "");
 
     assert_eq!(passthrough, Some(String::new()));
-    assert!(!buffer.in_table);
+    assert!(matches!(buffer.mode, BufferMode::Text));
     assert!(buffer.buf.is_empty(), "unexpected: {:?}", buffer.buf);
     assert_eq!(buffer.out, owned(&["| a | b |"]));
 }
@@ -122,7 +122,10 @@ fn block_prefixed_pipe_line_flushes_table(
     let passthrough = handle_line(&mut buffer, block_line);
 
     assert_eq!(passthrough, Some(block_line.to_string()));
-    assert!(!buffer.in_table, "block boundary should leave table mode");
+    assert!(
+        matches!(buffer.mode, BufferMode::Text),
+        "block boundary should leave table mode"
+    );
     assert!(buffer.buf.is_empty(), "buffer should be flushed");
     // The flushed table reaches `out`; the block line itself is left for the
     // caller to handle (it is not emitted by `handle_table_line`).
@@ -147,7 +150,10 @@ fn thematic_break_after_table_flushes_table(
     let passthrough = handle_line(&mut buffer, break_line);
 
     assert_eq!(passthrough, Some(break_line.to_string()));
-    assert!(!buffer.in_table, "thematic break should end table mode");
+    assert!(
+        matches!(buffer.mode, BufferMode::Text),
+        "thematic break should end table mode"
+    );
     assert!(buffer.buf.is_empty(), "buffer should be flushed");
     assert_eq!(
         buffer.out,
@@ -166,7 +172,7 @@ fn canonical_break_after_table_flushes_table(#[from(new_buffer)] mut buffer: Pro
     let passthrough = handle_line(&mut buffer, break_line);
 
     assert_eq!(passthrough, Some(break_line.to_string()));
-    assert!(!buffer.in_table);
+    assert!(matches!(buffer.mode, BufferMode::Text));
     assert!(buffer.buf.is_empty(), "unexpected: {:?}", buffer.buf);
 }
 
@@ -180,7 +186,7 @@ fn plain_pipe_continuation_is_buffered() {
     let passthrough = handle_line(&mut buffer, "c | d");
 
     assert!(passthrough.is_none());
-    assert!(buffer.in_table);
+    assert!(matches!(buffer.mode, BufferMode::Table));
     assert_eq!(buffer.buf, owned(&["| a | b |", "c | d"]));
     assert!(buffer.out.is_empty(), "unexpected: {:?}", buffer.out);
 }
@@ -188,22 +194,22 @@ fn plain_pipe_continuation_is_buffered() {
 #[test]
 fn flush_empty_buffer_is_noop() {
     let mut buffer = new_buffer();
-    buffer.in_table = true;
+    buffer.mode = BufferMode::Table;
 
     buffer.flush();
 
     assert!(buffer.out.is_empty(), "unexpected: {:?}", buffer.out);
     assert!(buffer.buf.is_empty(), "unexpected: {:?}", buffer.buf);
-    // The empty-buffer guard returns before resetting `in_table`, so the call
+    // The empty-buffer guard returns before resetting `mode`, so the call
     // genuinely changes nothing.
-    assert!(buffer.in_table);
+    assert!(matches!(buffer.mode, BufferMode::Table));
 }
 
 #[test]
 fn flush_non_table_emits_lines_verbatim() {
     let mut buffer = new_buffer();
     buffer.buf = owned(&["plain text", "more text"]);
-    buffer.in_table = false;
+    buffer.mode = BufferMode::Text;
 
     buffer.flush();
 
@@ -216,7 +222,7 @@ fn flush_table_passes_lines_through_reflow() {
     let input = owned(&["| a | b |", "| --- | --- |", "| 1 | 2 |"]);
     let mut buffer = new_buffer();
     buffer.buf = input.clone();
-    buffer.in_table = true;
+    buffer.mode = BufferMode::Table;
 
     buffer.flush();
 
@@ -224,7 +230,7 @@ fn flush_table_passes_lines_through_reflow() {
     assert_eq!(buffer.out, expected);
     assert_eq!(buffer.out, reflow_table(&input));
     assert_ne!(buffer.out, input, "reflow should normalize column widths");
-    assert!(!buffer.in_table);
+    assert!(matches!(buffer.mode, BufferMode::Text));
 }
 
 #[rstest]
@@ -251,7 +257,7 @@ fn flush_repairs_code_emphasis_before_reflow() {
     ]);
     let mut buffer = new_buffer();
     buffer.buf = input.clone();
-    buffer.in_table = true;
+    buffer.mode = BufferMode::Table;
     buffer.code_emphasis = true;
 
     buffer.flush();
@@ -271,7 +277,7 @@ fn flush_table_applies_code_emphasis_before_reflow(
         "| alpha | Use *`cargo test`* to run. |",
     ]);
     new_buffer_with_code_emphasis.buf = input.clone();
-    new_buffer_with_code_emphasis.in_table = true;
+    new_buffer_with_code_emphasis.mode = BufferMode::Table;
 
     new_buffer_with_code_emphasis.flush();
 
@@ -294,7 +300,7 @@ fn table_continuation_then_block_line_splits_correctly() {
         Some("- note | x".to_string())
     );
 
-    assert!(!buffer.in_table);
+    assert!(matches!(buffer.mode, BufferMode::Text));
     assert!(buffer.buf.is_empty(), "unexpected: {:?}", buffer.buf);
     assert_eq!(
         buffer.out,
@@ -314,7 +320,7 @@ fn table_followed_by_indented_pipe_line_flushes_table() {
         Some("    | indented | code |".to_string())
     );
 
-    assert!(!buffer.in_table);
+    assert!(matches!(buffer.mode, BufferMode::Text));
     assert!(buffer.buf.is_empty(), "unexpected: {:?}", buffer.buf);
     assert_eq!(
         buffer.out,
