@@ -1,0 +1,67 @@
+---
+source: src/process/buffer/transition_tests.rs
+expression: rendered
+---
+handle_fence_line event=other_line before=Text outcome=declined
+handle_table_line event=table_line before=Text outcome=buffered
+handle_fence_line event=other_line before=Table outcome=declined
+handle_table_line event=table_line before=Table outcome=buffered
+handle_fence_line event=other_line before=Table outcome=declined
+handle_table_line event=table_line before=Table outcome=buffered
+handle_fence_line event=other_line before=Table outcome=declined
+handle_table_line event=table_line before=Table outcome=released_blank
+  flush event=flush_requested before=Table outcome=reflowed
+flush event=flush_requested before=Text outcome=empty
+handle_fence_line event=other_line before=Text outcome=declined
+handle_table_line event=table_line before=Text outcome=passed
+flush event=flush_requested before=Text outcome=empty
+handle_fence_line event=other_line before=Text outcome=declined
+handle_table_line event=table_line before=Text outcome=buffered
+handle_fence_line event=other_line before=Table outcome=declined
+handle_table_line event=table_line before=Table outcome=released_blank
+  flush event=flush_requested before=Table outcome=rejected
+flush event=flush_requested before=Text outcome=empty
+handle_fence_line event=other_line before=Text outcome=declined
+handle_table_line event=table_line before=Text outcome=buffered
+handle_fence_line event=other_line before=Table outcome=declined
+handle_table_line event=table_line before=Table outcome=buffered
+handle_fence_line event=other_line before=Table outcome=declined
+handle_table_line event=table_line before=Table outcome=buffered
+handle_fence_line event=other_line before=Table outcome=declined
+handle_table_line event=table_line before=Table outcome=released_block
+  flush event=flush_requested before=Table outcome=reflowed
+flush event=flush_requested before=Text outcome=empty
+handle_fence_line event=other_line before=Text outcome=declined
+handle_table_line event=table_line before=Text outcome=buffered
+handle_fence_line event=other_line before=Table outcome=declined
+handle_table_line event=table_line before=Table outcome=buffered
+handle_fence_line event=other_line before=Table outcome=declined
+handle_table_line event=table_line before=Table outcome=buffered
+handle_fence_line event=other_line before=Table outcome=declined
+handle_table_line event=table_line before=Table outcome=released_indented
+  flush event=flush_requested before=Table outcome=reflowed
+flush event=flush_requested before=Text outcome=empty
+handle_fence_line event=other_line before=Text outcome=declined
+handle_table_line event=table_line before=Text outcome=buffered
+handle_fence_line event=other_line before=Table outcome=declined
+handle_table_line event=table_line before=Table outcome=buffered
+handle_fence_line event=other_line before=Table outcome=declined
+handle_table_line event=table_line before=Table outcome=buffered
+handle_fence_line event=other_line before=Table outcome=declined
+handle_table_line event=table_line before=Table outcome=released_other
+  flush event=flush_requested before=Table outcome=reflowed
+flush event=flush_requested before=Text outcome=empty
+handle_fence_line event=other_line before=Text outcome=declined
+handle_table_line event=table_line before=Text outcome=buffered
+handle_fence_line event=other_line before=Table outcome=declined
+handle_table_line event=table_line before=Table outcome=buffered
+handle_fence_line event=other_line before=Table outcome=declined
+handle_table_line event=table_line before=Table outcome=buffered
+handle_fence_line event=fence_marker before=Table outcome=emitted
+  flush event=flush_requested before=Table outcome=reflowed
+handle_fence_line event=other_line before=Text outcome=declined
+handle_fence_line event=other_line before=Text outcome=declined
+handle_fence_line event=other_line before=Text outcome=declined
+handle_fence_line event=fence_marker before=Text outcome=emitted
+  flush event=flush_requested before=Text outcome=empty
+flush event=flush_requested before=Text outcome=empty

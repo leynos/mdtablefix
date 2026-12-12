@@ -102,6 +102,9 @@ trybuild = "1"
 # the `mdtablefix` crate; the default filter only records the test crate's own
 # events, which would hide the library's instrumentation.
 tracing-test = { version = "0.2", features = ["no-env-filter"] }
+# A capture subscriber needs `Current` to implement `Subscriber::current_span`;
+# `tracing` does not re-export that type.
+tracing-core = { version = "0.1", default-features = false }
 test-macros = { path = "test-macros" }
 googletest = "0.14"
 pretty_assertions = "1"
