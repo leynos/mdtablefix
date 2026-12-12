@@ -7,6 +7,8 @@
 use regex::Regex;
 use tracing::debug;
 
+pub mod canonical;
+
 /// Split a Markdown table row into individual cell strings.
 ///
 /// Escaped pipe characters (`\|`) are treated as literals and whitespace

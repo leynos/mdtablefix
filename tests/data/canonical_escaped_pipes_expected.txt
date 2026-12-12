@@ -1,0 +1,4 @@
+| Expression  | Meaning           |
+| ----------- | ----------------- |
+| a \| b      | a literal pipe    |
+| x \| y \| z | two literal pipes |

@@ -124,6 +124,14 @@ bullet_semicolon_input.txt	4	30d52fd9fbc90c04	ParagraphText
 bullet_semicolon_input.txt	5	e5b0c89f4831788d	ParagraphText
 bullet_semicolon_input.txt	6	391ad20660dd4d61	ParagraphText
 bullet_semicolon_input.txt	7	cbf29ce484222325	Blank
+canonical_cjk_width_expected.txt	1	7516d6fb8473dbf1	TableRow
+canonical_cjk_width_expected.txt	2	4270063ff15ddf64	TableDelimiter
+canonical_cjk_width_expected.txt	3	501e115f23a54609	TableRow
+canonical_cjk_width_expected.txt	4	d6ee99092cab3f1b	TableRow
+canonical_escaped_pipes_expected.txt	1	35e505dcb884fd06	TableRow
+canonical_escaped_pipes_expected.txt	2	a3efe378b564c7a1	TableDelimiter
+canonical_escaped_pipes_expected.txt	3	60ceb0f4fe2eaac2	TableRow
+canonical_escaped_pipes_expected.txt	4	28b2843d142fc59c	TableRow
 checklist_code_span_function_expected.txt	1	b8a303a04ab5dc14	ListItem
 checklist_code_span_function_input.txt	1	da154ba5b92308c1	ListItem
 checklist_code_span_function_input.txt	2	764354d294255220	ParagraphText
