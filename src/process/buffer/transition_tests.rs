@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use googletest::prelude::{assert_that, eq, ne};
 use pretty_assertions::assert_eq;
 use rstest::rstest;
+use statelet::StateName;
 use tracing::level_filters::LevelFilter;
 
 use super::{
@@ -233,7 +234,7 @@ fn each_return_site_records_the_field_set(
 #[case::table(BufferMode::Table, "Table")]
 fn mode_label_is_the_variant_name(#[case] mode: BufferMode, #[case] expected: &str) {
     assert_that!(
-        mode.label(),
+        mode.state_name(),
         eq(expected),
         "the mode's label must match its variant"
     );
@@ -242,8 +243,8 @@ fn mode_label_is_the_variant_name(#[case] mode: BufferMode, #[case] expected: &s
 #[test]
 fn mode_labels_differ() {
     assert_that!(
-        BufferMode::Text.label(),
-        ne(BufferMode::Table.label()),
+        BufferMode::Text.state_name(),
+        ne(BufferMode::Table.state_name()),
         "the two modes must not share a label"
     );
 }
