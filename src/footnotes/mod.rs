@@ -50,9 +50,9 @@ pub(crate) fn strip_blockquote_markers(s: &str) -> &str {
 /// # Examples
 ///
 /// ```text
-/// let mut lines = vec!["a".to_string(), "b".to_string()];
-/// let mapped = map_footnote_lines(&lines, |copy| copy.push("c".to_string()));
-/// assert_eq!(mapped, ["a", "b", "c"]);
+/// let lines = vec!["a".to_string(), "b".to_string()];
+/// let mapped = map_footnote_lines(&lines, |copy| copy[0] = "c".to_string());
+/// assert_eq!(mapped, ["c", "b"]);
 /// assert_eq!(lines, ["a", "b"]); // the caller's slice is untouched
 /// ```
 fn map_footnote_lines(lines: &[String], apply: impl FnOnce(&mut [String])) -> Vec<String> {
