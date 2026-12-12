@@ -5,6 +5,7 @@
 //! be reflowed. It is kept in its own module so the orchestration in the
 //! parent [`process`](super) module stays within the repository size limit.
 
+use statelet::{StateName, fields};
 use tracing::{Span, debug};
 
 use crate::{
@@ -31,9 +32,8 @@ enum BufferMode {
     Table,
 }
 
-impl BufferMode {
-    /// The stable label this mode reports to a transition span.
-    const fn label(self) -> &'static str {
+impl StateName for BufferMode {
+    fn state_name(&self) -> &'static str {
         match self {
             Self::Text => "Text",
             Self::Table => "Table",
@@ -159,10 +159,10 @@ impl ProcessBuffer {
         level = "trace",
         skip_all,
         fields(
-            transition.name = "flush",
-            transition.state.before = self.mode.label(),
-            transition.event = "flush_requested",
-            transition.outcome = tracing::field::Empty,
+            {fields::TRANSITION_NAME} = "flush",
+            {fields::TRANSITION_STATE_BEFORE} = self.mode.state_name(),
+            {fields::TRANSITION_EVENT} = "flush_requested",
+            {fields::TRANSITION_OUTCOME} = tracing::field::Empty,
         )
     )]
     pub(super) fn flush(&mut self) {
@@ -172,7 +172,7 @@ impl ProcessBuffer {
             "ProcessBuffer::flush"
         );
         if self.buf.is_empty() {
-            Span::current().record("transition.outcome", "empty");
+            Span::current().record(fields::TRANSITION_OUTCOME, "empty");
             return;
         }
         let buffered = std::mem::take(&mut self.buf);
@@ -182,7 +182,7 @@ impl ProcessBuffer {
                     .extend(std::iter::repeat_n(false, buffered.len()));
                 self.out.extend(buffered);
                 self.mode = BufferMode::Text;
-                Span::current().record("transition.outcome", "rejected");
+                Span::current().record(fields::TRANSITION_OUTCOME, "rejected");
                 return;
             }
             let table_lines = if self.code_emphasis {
@@ -199,12 +199,12 @@ impl ProcessBuffer {
             self.table_lines
                 .extend(std::iter::repeat_n(true, table_lines.len()));
             self.out.extend(table_lines);
-            Span::current().record("transition.outcome", "reflowed");
+            Span::current().record(fields::TRANSITION_OUTCOME, "reflowed");
         } else {
             self.table_lines
                 .extend(std::iter::repeat_n(false, buffered.len()));
             self.out.extend(buffered);
-            Span::current().record("transition.outcome", "verbatim");
+            Span::current().record(fields::TRANSITION_OUTCOME, "verbatim");
         }
         self.mode = BufferMode::Text;
     }
@@ -236,20 +236,20 @@ impl ProcessBuffer {
         level = "trace",
         skip_all,
         fields(
-            transition.name = "handle_fence_line",
-            transition.state.before = self.mode.label(),
-            transition.event = fence_event(is_fence_marker),
-            transition.outcome = tracing::field::Empty,
+            {fields::TRANSITION_NAME} = "handle_fence_line",
+            {fields::TRANSITION_STATE_BEFORE} = self.mode.state_name(),
+            {fields::TRANSITION_EVENT} = fence_event(is_fence_marker),
+            {fields::TRANSITION_OUTCOME} = tracing::field::Empty,
         )
     )]
     pub(super) fn handle_fence_line(&mut self, line: &str, is_fence_marker: bool) -> bool {
         if !is_fence_marker {
-            Span::current().record("transition.outcome", "declined");
+            Span::current().record(fields::TRANSITION_OUTCOME, "declined");
             return false;
         }
 
         self.push_verbatim(line);
-        Span::current().record("transition.outcome", "emitted");
+        Span::current().record(fields::TRANSITION_OUTCOME, "emitted");
         true
     }
 
@@ -271,10 +271,10 @@ impl ProcessBuffer {
         level = "trace",
         skip_all,
         fields(
-            transition.name = "handle_table_line",
-            transition.state.before = self.mode.label(),
-            transition.event = "table_line",
-            transition.outcome = tracing::field::Empty,
+            {fields::TRANSITION_NAME} = "handle_table_line",
+            {fields::TRANSITION_STATE_BEFORE} = self.mode.state_name(),
+            {fields::TRANSITION_EVENT} = "table_line",
+            {fields::TRANSITION_OUTCOME} = tracing::field::Empty,
         )
     )]
     pub(super) fn handle_table_line(&mut self, line: String) -> Option<String> {
@@ -300,19 +300,19 @@ impl ProcessBuffer {
             );
             self.mode = BufferMode::Table;
             self.buf.push(line);
-            Span::current().record("transition.outcome", "buffered");
+            Span::current().record(fields::TRANSITION_OUTCOME, "buffered");
             return None;
         }
         // No earlier line opened a table, so there is no run to extend or
         // flush and the caller decides what this line is. Every branch below
         // therefore starts from an active table and can flush unconditionally.
         if !matches!(self.mode, BufferMode::Table) {
-            Span::current().record("transition.outcome", "passed");
+            Span::current().record(fields::TRANSITION_OUTCOME, "passed");
             return Some(line);
         }
         if line.trim().is_empty() {
             self.flush();
-            Span::current().record("transition.outcome", "released_blank");
+            Span::current().record(fields::TRANSITION_OUTCOME, "released_blank");
             return Some(line);
         }
         // Recognise a new Markdown block *before* the pipe heuristic below.
@@ -335,21 +335,21 @@ impl ProcessBuffer {
                 "ProcessBuffer: flushing on block boundary"
             );
             self.flush();
-            Span::current().record("transition.outcome", "released_block");
+            Span::current().record(fields::TRANSITION_OUTCOME, "released_block");
             return Some(line);
         }
         if is_indented_content_line(&line) {
             self.flush();
-            Span::current().record("transition.outcome", "released_indented");
+            Span::current().record(fields::TRANSITION_OUTCOME, "released_indented");
             return Some(line);
         }
         if line.contains('|') || is_structural_table_line {
             self.buf.push(line);
-            Span::current().record("transition.outcome", "buffered");
+            Span::current().record(fields::TRANSITION_OUTCOME, "buffered");
             return None;
         }
         self.flush();
-        Span::current().record("transition.outcome", "released_other");
+        Span::current().record(fields::TRANSITION_OUTCOME, "released_other");
         Some(line)
     }
 }

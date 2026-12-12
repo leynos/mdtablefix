@@ -70,6 +70,9 @@ metrics = "0.24"
 # a concrete error type over an opaque one, and `thiserror` derives the
 # `Display` impl that keeps the diagnostics in one place we own.
 thiserror = "2"
+# Spike-only: the conventions baseline exercises the unpublished `statelet`
+# crate, pinned by full commit SHA.
+statelet = { git = "https://github.com/leynos/statelet", rev = "ea3fbbdfaac14f999d2f04a40af1da0c290ec898" }
 tracing = "0.1"
 unicode-width = "0.2"
 # Layered configuration for the binary's settings, behind the `cli` feature so a
