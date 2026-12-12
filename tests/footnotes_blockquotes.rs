@@ -22,15 +22,15 @@ fn blockquote_snapshot(name: &str, lines: &[&str]) {
 }
 
 #[rstest]
-#[case(
+#[case::single_blockquote_definition(
     "footnotes_single_blockquote_definition",
     &["Reference.[^9]", "", "> [^9]: First", "> [^3]: Second"]
 )]
-#[case(
+#[case::nested_blockquote_definition(
     "footnotes_nested_blockquote_definition",
     &["Reference.[^9]", "", "> > [^9]: First", "> > [^3]: Second"]
 )]
-#[case(
+#[case::mixed_blockquote_depths(
     "footnotes_mixed_blockquote_depths",
     &[
         "First reference.[^9]",
@@ -40,7 +40,7 @@ fn blockquote_snapshot(name: &str, lines: &[&str]) {
         "> > [^9]: First"
     ]
 )]
-#[case(
+#[case::blockquoted_fence_keeps_footnote_like_text(
     "footnotes_blockquoted_fence_keeps_footnote_like_text",
     &[
         "> ```",
@@ -50,11 +50,11 @@ fn blockquote_snapshot(name: &str, lines: &[&str]) {
         "1. Converted list item"
     ]
 )]
-#[case(
+#[case::existing_blockquote_definition_skips_conversion(
     "footnotes_existing_blockquote_definition_skips_conversion",
     &["> [^1]: Old", "## Footnotes", " 2. New"]
 )]
-#[case(
+#[case::existing_nested_blockquote_definition_skips_conversion(
     "footnotes_existing_nested_blockquote_definition_skips_conversion",
     &["> > [^1]: Old", "## Footnotes", " 2. New"]
 )]
