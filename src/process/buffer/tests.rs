@@ -49,7 +49,10 @@ fn plain_table_line_enters_table_mode() {
     let passthrough = handle_line(&mut buffer, "| a | b |");
 
     assert!(passthrough.is_none());
-    assert!(matches!(buffer.mode, BufferMode::Table));
+    assert!(
+        matches!(buffer.mode, BufferMode::Table),
+        "a plain table row must enter table mode"
+    );
     assert_eq!(buffer.buf, owned(&["| a | b |"]));
     assert!(buffer.out.is_empty(), "unexpected: {:?}", buffer.out);
 }
@@ -61,7 +64,10 @@ fn pipe_leading_delimiter_starts_table_mode() {
     assert!(handle_line(&mut buffer, "|---|---|").is_none());
     assert!(handle_line(&mut buffer, "| a | b |").is_none());
     assert_eq!(buffer.buf, owned(&["|---|---|", "| a | b |"]));
-    assert!(matches!(buffer.mode, BufferMode::Table));
+    assert!(
+        matches!(buffer.mode, BufferMode::Table),
+        "a pipe-leading delimiter must enter table mode"
+    );
 }
 
 #[rstest]
@@ -72,7 +78,10 @@ fn quoted_table_row_does_not_enter_table_mode(
     #[from(new_buffer)] mut buffer: ProcessBuffer,
 ) {
     assert_eq!(handle_line(&mut buffer, line), Some(line.to_string()));
-    assert!(matches!(buffer.mode, BufferMode::Text));
+    assert!(
+        matches!(buffer.mode, BufferMode::Text),
+        "a quoted table row must not enter table mode"
+    );
     assert!(buffer.buf.is_empty(), "unexpected: {:?}", buffer.buf);
 }
 
@@ -88,7 +97,10 @@ fn indented_code_block_line_does_not_enter_table_mode(
     let passthrough = handle_line(&mut buffer, line);
 
     assert_eq!(passthrough, Some(line.to_string()));
-    assert!(matches!(buffer.mode, BufferMode::Text));
+    assert!(
+        matches!(buffer.mode, BufferMode::Text),
+        "an indented code line must not enter table mode"
+    );
     assert!(buffer.buf.is_empty(), "unexpected: {:?}", buffer.buf);
 }
 
@@ -100,7 +112,10 @@ fn empty_line_flushes_active_table() {
     let passthrough = handle_line(&mut buffer, "");
 
     assert_eq!(passthrough, Some(String::new()));
-    assert!(matches!(buffer.mode, BufferMode::Text));
+    assert!(
+        matches!(buffer.mode, BufferMode::Text),
+        "a blank line must release the active table"
+    );
     assert!(buffer.buf.is_empty(), "unexpected: {:?}", buffer.buf);
     assert_eq!(buffer.out, owned(&["| a | b |"]));
 }
@@ -172,7 +187,10 @@ fn canonical_break_after_table_flushes_table(#[from(new_buffer)] mut buffer: Pro
     let passthrough = handle_line(&mut buffer, break_line);
 
     assert_eq!(passthrough, Some(break_line.to_string()));
-    assert!(matches!(buffer.mode, BufferMode::Text));
+    assert!(
+        matches!(buffer.mode, BufferMode::Text),
+        "the canonical break must end table mode"
+    );
     assert!(buffer.buf.is_empty(), "unexpected: {:?}", buffer.buf);
 }
 
@@ -186,7 +204,10 @@ fn plain_pipe_continuation_is_buffered() {
     let passthrough = handle_line(&mut buffer, "c | d");
 
     assert!(passthrough.is_none());
-    assert!(matches!(buffer.mode, BufferMode::Table));
+    assert!(
+        matches!(buffer.mode, BufferMode::Table),
+        "a pipe continuation must keep table mode"
+    );
     assert_eq!(buffer.buf, owned(&["| a | b |", "c | d"]));
     assert!(buffer.out.is_empty(), "unexpected: {:?}", buffer.out);
 }
@@ -202,7 +223,10 @@ fn flush_empty_buffer_is_noop() {
     assert!(buffer.buf.is_empty(), "unexpected: {:?}", buffer.buf);
     // The empty-buffer guard returns before resetting `mode`, so the call
     // genuinely changes nothing.
-    assert!(matches!(buffer.mode, BufferMode::Table));
+    assert!(
+        matches!(buffer.mode, BufferMode::Table),
+        "flush on an empty buffer must leave table mode untouched"
+    );
 }
 
 #[test]
@@ -230,7 +254,10 @@ fn flush_table_passes_lines_through_reflow() {
     assert_eq!(buffer.out, expected);
     assert_eq!(buffer.out, reflow_table(&input));
     assert_ne!(buffer.out, input, "reflow should normalize column widths");
-    assert!(matches!(buffer.mode, BufferMode::Text));
+    assert!(
+        matches!(buffer.mode, BufferMode::Text),
+        "reflowing a valid table must leave text mode"
+    );
 }
 
 #[rstest]
@@ -300,7 +327,10 @@ fn table_continuation_then_block_line_splits_correctly() {
         Some("- note | x".to_string())
     );
 
-    assert!(matches!(buffer.mode, BufferMode::Text));
+    assert!(
+        matches!(buffer.mode, BufferMode::Text),
+        "a block-prefixed line must leave text mode"
+    );
     assert!(buffer.buf.is_empty(), "unexpected: {:?}", buffer.buf);
     assert_eq!(
         buffer.out,
@@ -320,7 +350,10 @@ fn table_followed_by_indented_pipe_line_flushes_table() {
         Some("    | indented | code |".to_string())
     );
 
-    assert!(matches!(buffer.mode, BufferMode::Text));
+    assert!(
+        matches!(buffer.mode, BufferMode::Text),
+        "an indented pipe line must leave text mode"
+    );
     assert!(buffer.buf.is_empty(), "unexpected: {:?}", buffer.buf);
     assert_eq!(
         buffer.out,

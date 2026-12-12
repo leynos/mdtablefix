@@ -113,7 +113,9 @@ fn prepare(call: Call) -> ProcessBuffer {
 fn invoke(call: Call, buffer: &mut ProcessBuffer) {
     match call {
         Call::TableLine(_, line) => drop(buffer.handle_table_line(line.to_owned())),
-        Call::FenceLine(_, line, is_marker) => drop(buffer.handle_fence_line(line, is_marker)),
+        Call::FenceLine(_, line, is_marker) => {
+            let _ = buffer.handle_fence_line(line, is_marker);
+        }
         Call::Flush(..) => buffer.flush(),
     }
 }
