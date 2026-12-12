@@ -6,6 +6,7 @@ use super::{
     convert_footnote_definitions,
     convert_footnotes,
     convert_inline_footnotes,
+    map_footnote_lines,
     renumber_footnote_labels,
 };
 
@@ -342,3 +343,21 @@ fn definition_stage_keeps_the_numbers_the_label_stage_settled() {
 
 /// Owns a case's lines for the stages, which take `&[String]`.
 fn owned(lines: &[&str]) -> Vec<String> { lines.iter().map(|line| (*line).to_owned()).collect() }
+
+/// Confirms the documented `map_footnote_lines` example holds: the pass edits
+/// a copy and leaves the caller's lines untouched.
+#[test]
+fn map_footnote_lines_edits_a_copy() {
+    let lines = vec!["a".to_owned(), "b".to_owned()];
+    let mapped = map_footnote_lines(&lines, |copy| copy[0] = "c".to_owned());
+    assert_eq!(
+        mapped,
+        ["c".to_owned(), "b".to_owned()],
+        "expected the pass to change only the copy"
+    );
+    assert_eq!(
+        lines,
+        ["a".to_owned(), "b".to_owned()],
+        "expected the caller's lines to stay untouched"
+    );
+}

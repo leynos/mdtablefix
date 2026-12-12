@@ -1,0 +1,7 @@
+---
+source: tests/footnotes.rs
+expression: "convert_footnotes(input).join(\"\\n\")"
+---
+> > [^1]: Old
+## Footnotes
+ 2. New

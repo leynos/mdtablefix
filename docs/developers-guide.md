@@ -349,6 +349,22 @@ rendering and renumbering retain their own state.
   crate-private `leading_indent`, which recognizes only spaces and tabs and
   returns both column width and byte offset.
 
+`src/footnotes/mod.rs`:
+
+- `strip_blockquote_markers(s: &str) -> &str`: Returns a borrowed, idempotent
+  suffix after removing arbitrary-depth leading `>` markers and their
+  interleaved whitespace. New blockquote-prefix code must reuse this helper
+  rather than re-deriving the marker-stripping loop.
+- `map_footnote_lines`: Copies the input, applies the caller's in-place
+  footnote pass, and returns the copy. It is module-private to
+  `src/footnotes/mod.rs`; both footnote passes share it so the copy-and-return
+  step is written once, and new passes must reuse it rather than open-coding
+  the copy.
+
+  ```text
+  map_footnote_lines(lines: &[String], apply: impl FnOnce(&mut [String])) -> Vec<String>
+  ```
+
 `src/command.rs` command-line surface and formatting:
 
 - `Cli` is the parsed command line and `FormatOpts` the formatting switches it
