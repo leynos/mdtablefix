@@ -9,10 +9,12 @@ verus! {
 
 broadcast use vstd::seq_lib::group_seq_properties;
 
+/// Reports whether a character sequence contains neither CR nor LF.
 pub open spec fn no_breaks(s: Seq<char>) -> bool {
     forall|i: int| 0 <= i < s.len() ==> s[i] != '\n' && s[i] != '\r'
 }
 
+/// Removes every carriage return and line feed while preserving other order.
 pub closed spec fn filter_breaks(s: Seq<char>) -> Seq<char>
     decreases s.len(),
 {
@@ -25,6 +27,7 @@ pub closed spec fn filter_breaks(s: Seq<char>) -> Seq<char>
     }
 }
 
+/// Exposes the first-character recursion equation for line-break filtering.
 pub proof fn lemma_filter_step(s: Seq<char>)
     ensures
         filter_breaks(s) == if s.len() == 0 {
@@ -37,6 +40,9 @@ pub proof fn lemma_filter_step(s: Seq<char>)
 {
 }
 
+/// Preserves the no-line-break property after removing the first character.
+///
+/// Requires a nonempty input that already satisfies no_breaks.
 pub proof fn lemma_no_breaks_drop_first(s: Seq<char>)
     requires
         s.len() > 0,
@@ -50,6 +56,9 @@ pub proof fn lemma_no_breaks_drop_first(s: Seq<char>)
     }
 }
 
+/// Preserves the no-line-break property after removing the last character.
+///
+/// Requires a nonempty input that already satisfies no_breaks.
 pub proof fn lemma_no_breaks_drop_last(s: Seq<char>)
     requires
         s.len() > 0,
@@ -63,6 +72,7 @@ pub proof fn lemma_no_breaks_drop_last(s: Seq<char>)
     }
 }
 
+/// Proves filtering arbitrary text leaves no CR or LF.
 pub proof fn lemma_filter_no_breaks(s: Seq<char>)
     ensures
         no_breaks(filter_breaks(s)),
@@ -85,6 +95,9 @@ pub proof fn lemma_filter_no_breaks(s: Seq<char>)
     }
 }
 
+/// Proves left trimming preserves line-break freedom and removes edge spaces.
+///
+/// Requires no_breaks(s).
 pub proof fn lemma_trim_start_properties(s: Seq<char>)
     requires
         no_breaks(s),
@@ -105,6 +118,9 @@ pub proof fn lemma_trim_start_properties(s: Seq<char>)
     }
 }
 
+/// Proves right trimming preserves line-break freedom and removes edge spaces.
+///
+/// Requires no_breaks(s).
 pub proof fn lemma_trim_end_properties(s: Seq<char>)
     requires
         no_breaks(s),
@@ -125,6 +141,9 @@ pub proof fn lemma_trim_end_properties(s: Seq<char>)
     }
 }
 
+/// Proves right trimming keeps the first character of a non-space-prefixed cell.
+///
+/// Requires a nonempty sequence whose first character is not an ASCII space.
 pub proof fn lemma_trim_end_preserves_first(s: Seq<char>)
     requires
         s.len() > 0,
@@ -144,6 +163,9 @@ pub proof fn lemma_trim_end_preserves_first(s: Seq<char>)
     }
 }
 
+/// Proves trimming arbitrary line-break-free text removes edge ASCII spaces.
+///
+/// Requires no_breaks(s); the result also remains free of CR and LF.
 pub proof fn lemma_trim_properties(s: Seq<char>)
     requires
         no_breaks(s),
@@ -160,6 +182,10 @@ pub proof fn lemma_trim_properties(s: Seq<char>)
     assert(trim(s) == trim_end(trim_start(s)));
 }
 
+/// Establishes the canonical payload predicate after repair normalization.
+///
+/// No input precondition is needed: CR/LF are filtered, then edge ASCII
+/// spaces are trimmed.
 pub proof fn lemma_normalize(s: Seq<char>)
     ensures
         payload_wf(trim(filter_breaks(s))),

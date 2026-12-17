@@ -15,7 +15,11 @@ verus! {
 
 broadcast use vstd::seq::group_seq_axioms;
 
-/// Each row decodes independently. The second line supplies all alignments.
+/// Proves parsing a canonical rendering recovers the complete table.
+///
+/// Requires wf(t): at least one rectangular content row and one alignment
+/// per column, with normalized payloads. The proof composes cell escaping,
+/// padding removal, emitted-width selection, and delimiter alignment.
 pub proof fn lemma_round_trip(t: TableView)
     requires
         wf(t),
@@ -39,7 +43,11 @@ pub proof fn lemma_round_trip(t: TableView)
     assert(parse_alignments(parse_row(render(t)[1])) == Some(t.align));
 }
 
-/// A concrete escaped-pipe and CJK witness checks that the theorem has inhabitants.
+/// Shows the round-trip theorem holds for a concrete two-row witness.
+///
+/// The first row contains the literal escaped-pipe payload and a CJK payload.
+/// This proof witnesses the theorem domain with arbitrary content and explicit
+/// left and right alignment; it has no input preconditions.
 pub proof fn lemma_literal_witness()
     ensures
         parse(
@@ -80,7 +88,11 @@ pub proof fn lemma_literal_witness()
 } // verus!
 verus! {
 
-/// Exercises the verified executable pair on real String and Vec literals.
+/// Checks the verified executable pair on concrete Rust string and vector values.
+///
+/// The body constructs a two-row table with an escaped-pipe payload and a CJK
+/// cell, then calls the same executable renderer and parser used by Cargo. It
+/// has no preconditions and connects the sequence theorem to those bodies.
 pub fn verify_literal_execution() {
     let t = super::Table {
         rows: vec![vec!["\\|".to_owned(),"漢漢".to_owned()],vec!["a".to_owned(),"b".to_owned()]],

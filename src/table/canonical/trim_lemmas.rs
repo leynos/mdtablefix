@@ -4,10 +4,17 @@ use vstd::prelude::*;
 use super::text_spec::*;
 verus! {
 
+/// Reports whether a cell has no leading or trailing ASCII space.
+///
+/// The empty sequence is normalized. Interior spaces are permitted.
 pub open spec fn normalized(s: Seq<char>) -> bool {
     s.len() == 0 || (s[0] != ' ' && s.last() != ' ')
 }
 
+/// Shows that leading padding spaces do not affect left trimming.
+///
+/// For any payload and natural padding count, trimming spaces(n) + s
+/// equals trimming s; no normalization precondition is needed.
 pub proof fn lemma_trim_start_spaces(s: Seq<char>, n: nat)
     ensures
         trim_start(spaces(n) + s) == trim_start(s),
@@ -21,6 +28,10 @@ pub proof fn lemma_trim_start_spaces(s: Seq<char>, n: nat)
     }
 }
 
+/// Shows that trailing padding spaces do not affect right trimming.
+///
+/// For any payload and natural padding count, trimming s + spaces(n)
+/// equals trimming s; no normalization precondition is needed.
 pub proof fn lemma_trim_end_spaces(s: Seq<char>, n: nat)
     ensures
         trim_end(s + spaces(n)) == trim_end(s),
@@ -34,6 +45,9 @@ pub proof fn lemma_trim_end_spaces(s: Seq<char>, n: nat)
     }
 }
 
+/// Proves a sequence consisting only of spaces trims to the empty sequence.
+///
+/// Holds for every natural sequence length, including zero.
 pub proof fn lemma_trim_spaces(n: nat)
     ensures
         trim_start(spaces(n)) == Seq::<char>::empty(),
@@ -47,6 +61,10 @@ pub proof fn lemma_trim_spaces(n: nat)
     }
 }
 
+/// Proves layout padding disappears around a normalized cell payload.
+///
+/// Requires normalized(s). Any natural number of leading and trailing
+/// spaces is removed, leaving exactly s.
 pub proof fn lemma_padding(s: Seq<char>, left: nat, right: nat)
     requires
         normalized(s),

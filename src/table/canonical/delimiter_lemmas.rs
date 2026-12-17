@@ -12,14 +12,25 @@ verus! {
 
 broadcast use vstd::seq::group_seq_axioms;
 
+/// Builds one alignment spelling per column from the supplied widths.
+///
+/// Callers must provide equal-length alignment and width sequences so every
+/// indexed width exists. The output retains the column order.
 pub open spec fn delimiter_cells(a: Seq<Align>, ws: Seq<nat>) -> Seq<Seq<char>> {
     Seq::new(a.len(), |i: int| separator(a[i], ws[i]))
 }
 
+/// Measures each generated separator after applying the renderer escape rule.
+///
+/// Callers must provide equal-length alignment and width sequences. Since
+/// separator cells contain no pipes, escaping leaves their spelling unchanged.
 pub open spec fn delimiter_widths(a: Seq<Align>, ws: Seq<nat>) -> Seq<nat> {
     Seq::new(a.len(), |i: int| width(escape(separator(a[i], ws[i]))))
 }
 
+/// Shows escaping leaves a sequence without pipes unchanged.
+///
+/// The precondition excludes a pipe from every payload position.
 pub proof fn lemma_escape_identity(s: Seq<char>)
     requires
         forall|i: int| 0 <= i < s.len() ==> s[i] != '|',
@@ -33,6 +44,10 @@ pub proof fn lemma_escape_identity(s: Seq<char>)
     }
 }
 
+/// Equates the aligned delimiter tail with an ordinary padded row tail.
+///
+/// Requires one width per alignment. This lets the cell-splitting proof
+/// recover the generated separator cells using the same row lemma.
 pub proof fn lemma_delimiter_tail(a: Seq<Align>, ws: Seq<nat>)
     requires
         a.len() == ws.len(),
@@ -60,6 +75,11 @@ pub proof fn lemma_delimiter_tail(a: Seq<Align>, ws: Seq<nat>)
     }
 }
 
+/// Proves parsing the rendered delimiter recovers every alignment in order.
+///
+/// Requires at least one column and equal-length alignment and width
+/// sequences. Each separator is also shown to be a normalized payload, so the
+/// shared row-splitting lemma applies.
 pub proof fn lemma_delimiter_row(a: Seq<Align>, ws: Seq<nat>)
     requires
         a.len() > 0,

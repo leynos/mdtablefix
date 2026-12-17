@@ -6,6 +6,12 @@ verus! {
 
 broadcast use vstd::seq::group_seq_axioms;
 
+/// Establishes the maximum-width contract for one column.
+///
+/// Requires a non-negative column index present in every row. The result is
+/// at least the separator minimum of three, bounds each escaped cell width,
+/// and is either that minimum or a width attained by a row. Empty input yields
+/// the minimum.
 pub proof fn lemma_width_maximum(rows: Seq<Seq<Seq<char>>>, column: int)
     requires
         0 <= column,
@@ -47,6 +53,11 @@ pub proof fn lemma_width_maximum(rows: Seq<Seq<Seq<char>>>, column: int)
     }
 }
 
+/// Applies the column maximum lemma to a well-formed canonical table.
+///
+/// Requires wf(t) and a column within the table alignment sequence. It proves
+/// the computed width bounds every escaped payload and equals either three or
+/// an attained emitted-cell width.
 pub proof fn lemma_width(t: TableView, column: int)
     requires
         wf(t),

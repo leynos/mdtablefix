@@ -17,9 +17,9 @@
 //!
 //! - **Escaping.** A payload pipe is written `\|` and read back as a literal pipe, so it never
 //!   opens a column.
-//! - **Width.** A column is as wide as the widest *emitted* payload, measured after escaping, with
-//!   three columns as the Markdown minimum. Byte length and unescaped width are both wrong
-//!   measures; the CJK and `\|` fixtures exist to catch either substitution.
+//! - **Width.** Each column takes the maximum escaped display width, with a minimum of three
+//!   positions including alignment colons. The CJK and escaped-pipe fixtures catch byte counting
+//!   and measuring before escaping.
 //! - **Padding.** Padding is spaces after the payload. Parsing trims it, so it is layout and never
 //!   content, and it cannot change the next column's width.
 //!

@@ -109,6 +109,8 @@ fn render_pads_by_display_width_not_bytes_or_characters() {
 #[case(Align::Center, ":-:")]
 fn render_writes_each_alignment_spelling(#[case] alignment: Align, #[case] cell: &str) {
     let rendered = canonical_render(&table(&[&["a"]], &[alignment]));
+    let production = crate::table::format_separator_cells(&[1], &[cell.to_owned()]);
+    assert_eq!(production, [cell], "production minimum for {alignment:?}");
     assert_eq!(
         rendered[1],
         format!("| {cell} |"),

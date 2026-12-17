@@ -7,6 +7,10 @@ use super::{
 };
 verus! {
 
+/// Proves that formatting any alignment at width w parses back to that tag.
+///
+/// There are no input preconditions. The separator model raises widths below
+/// three to the Markdown minimum before placing alignment colons.
 pub proof fn lemma_separator_alignment(a: Align, w: nat)
     ensures
         alignment(separator(a, w)) == Some(a),
@@ -62,6 +66,11 @@ pub proof fn lemma_separator_alignment(a: Align, w: nat)
     }
 }
 
+/// Proves separator width, alphabet, and trimming properties.
+///
+/// There are no input preconditions. The result is at least three characters,
+/// contains only hyphens and alignment colons, has no table boundary or layout
+/// characters, and is unchanged by ASCII-space trimming.
 pub proof fn lemma_separator_shape(a: Align, w: nat)
     ensures
         separator(a, w).len() >= 3,

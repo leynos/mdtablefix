@@ -35,7 +35,8 @@ The table reflow pipeline now follows these rules:
 - Re-escape literal pipe characters in non-leading cells when rebuilding a
   protected row, so reparsing preserves the original cell boundaries.
 - Measure column widths with `UnicodeWidthStr::width` and keep separator
-  columns at a minimum width of three dashes while preserving alignment markers.
+  cells at least three positions wide, counting alignment colons. At the
+  minimum width the four spellings are `---`, `:--`, `--:`, and `:-:`.
 - Apply the enabled table substitutions to buffered table lines before calling
   `reflow_table`, with code-emphasis repair first and ellipsis replacement
   second, so the formatter sees the final cell contents.

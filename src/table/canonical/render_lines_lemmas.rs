@@ -25,10 +25,12 @@ verus! {
 
 broadcast use vstd::seq_lib::group_seq_properties;
 
+/// Reports whether every payload cell in a row excludes CR and LF.
 pub open spec fn safe_row(row: Seq<Seq<char>>) -> bool {
     forall|c: int| 0 <= c < row.len() ==> no_breaks(row[c])
 }
 
+/// Proves concatenation preserves no_breaks when both parts satisfy it.
 pub proof fn lemma_no_breaks_concat(left: Seq<char>, right: Seq<char>)
     requires
         no_breaks(left),
@@ -46,6 +48,9 @@ pub proof fn lemma_no_breaks_concat(left: Seq<char>, right: Seq<char>)
     }
 }
 
+/// Proves escaping a line-break-free payload introduces no line break.
+///
+/// Requires no_breaks(s).
 pub proof fn lemma_escape_no_breaks(s: Seq<char>)
     requires
         no_breaks(s),
@@ -68,6 +73,7 @@ pub proof fn lemma_escape_no_breaks(s: Seq<char>)
     }
 }
 
+/// Proves any natural-length ASCII space sequence contains no line breaks.
 pub proof fn lemma_spaces_no_breaks(n: nat)
     ensures
         no_breaks(spaces(n)),
@@ -78,6 +84,7 @@ pub proof fn lemma_spaces_no_breaks(n: nat)
     }
 }
 
+/// Proves any natural-length dash sequence contains no line breaks.
 pub proof fn lemma_dashes_no_breaks(n: nat)
     ensures
         no_breaks(dashes(n)),
@@ -88,6 +95,9 @@ pub proof fn lemma_dashes_no_breaks(n: nat)
     }
 }
 
+/// Proves escaped payload and layout padding contain no CR or LF.
+///
+/// Requires no_breaks(s); the width is otherwise unrestricted.
 pub proof fn lemma_padded_no_breaks(s: Seq<char>, w: nat)
     requires
         no_breaks(s),
@@ -121,6 +131,9 @@ pub proof fn lemma_padded_no_breaks(s: Seq<char>, w: nat)
     );
 }
 
+/// Proves a generated alignment separator contains no CR or LF.
+///
+/// No precondition is needed for an alignment and natural width.
 pub proof fn lemma_separator_no_breaks(a: super::Align, w: nat)
     ensures
         no_breaks(separator(a, w)),
@@ -132,6 +145,9 @@ pub proof fn lemma_separator_no_breaks(a: super::Align, w: nat)
     }
 }
 
+/// Proves joining a row and its padding produces no physical line breaks.
+///
+/// Requires matching cell and width counts and safe_row(row).
 pub proof fn lemma_row_tail_no_breaks(row: Seq<Seq<char>>, ws: Seq<nat>)
     requires
         row.len() == ws.len(),
@@ -174,6 +190,9 @@ pub proof fn lemma_row_tail_no_breaks(row: Seq<Seq<char>>, ws: Seq<nat>)
     }
 }
 
+/// Proves the complete rendered row contains no CR or LF.
+///
+/// Requires matching cell and width counts and safe_row(row).
 pub proof fn lemma_render_row_no_breaks(row: Seq<Seq<char>>, ws: Seq<nat>)
     requires
         row.len() == ws.len(),
@@ -186,6 +205,9 @@ pub proof fn lemma_render_row_no_breaks(row: Seq<Seq<char>>, ws: Seq<nat>)
     lemma_no_breaks_concat(seq!['|', ' '], row_tail(row, ws));
 }
 
+/// Proves the joined alignment cells and boundaries contain no line breaks.
+///
+/// Requires one width per alignment.
 pub proof fn lemma_separator_tail_no_breaks(align: Seq<super::Align>, ws: Seq<nat>)
     requires
         align.len() == ws.len(),
@@ -220,6 +242,9 @@ pub proof fn lemma_separator_tail_no_breaks(align: Seq<super::Align>, ws: Seq<na
     }
 }
 
+/// Proves the complete rendered delimiter row contains no CR or LF.
+///
+/// Requires one width per alignment.
 pub proof fn lemma_render_separator_no_breaks(align: Seq<super::Align>, ws: Seq<nat>)
     requires
         align.len() == ws.len(),
@@ -231,6 +256,9 @@ pub proof fn lemma_render_separator_no_breaks(align: Seq<super::Align>, ws: Seq<
     lemma_no_breaks_concat(seq!['|', ' '], separator_tail(align, ws));
 }
 
+/// Proves rendering a well-formed table produces physical lines without CR/LF.
+///
+/// Requires wf(t), which excludes line breaks from every payload.
 pub proof fn lemma_render_lines(t: TableView)
     requires
         wf(t),

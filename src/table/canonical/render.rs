@@ -7,7 +7,7 @@
 //! escaped, so a payload can never open a new column.
 //!
 //! Column widths are measured on the *emitted* text — after escaping — and are
-//! never smaller than three, the Markdown minimum. Padding is spaces appended
+//! at least three, including any alignment colons. Padding is spaces appended
 //! after the escaped payload, so padding is layout and never payload.
 
 #[cfg(verus_keep_ghost)]

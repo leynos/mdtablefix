@@ -2,6 +2,9 @@
 use vstd::prelude::*;
 verus! {
 
+/// Escapes a literal pipe by prefixing it with a backslash.
+///
+/// All other characters are copied unchanged, so the result preserves arbitrary payloads.
 pub open spec fn escape(s: Seq<char>) -> Seq<char>
     decreases s.len(),
 {
@@ -16,6 +19,9 @@ pub open spec fn escape(s: Seq<char>) -> Seq<char>
     }
 }
 
+/// Decodes each backslash immediately followed by a pipe as one literal pipe.
+///
+/// Other characters, including backslashes not followed by a pipe, are retained.
 pub open spec fn unescape(s: Seq<char>) -> Seq<char>
     decreases s.len(),
 {
@@ -28,6 +34,9 @@ pub open spec fn unescape(s: Seq<char>) -> Seq<char>
     }
 }
 
+/// Removes all leading ASCII space characters from a sequence.
+///
+/// Other whitespace and all non-space characters remain unchanged.
 pub open spec fn trim_start(s: Seq<char>) -> Seq<char>
     decreases s.len(),
 {
@@ -38,6 +47,9 @@ pub open spec fn trim_start(s: Seq<char>) -> Seq<char>
     }
 }
 
+/// Removes all trailing ASCII space characters from a sequence.
+///
+/// Other whitespace and all non-space characters remain unchanged.
 pub open spec fn trim_end(s: Seq<char>) -> Seq<char>
     decreases s.len(),
 {
@@ -48,14 +60,21 @@ pub open spec fn trim_end(s: Seq<char>) -> Seq<char>
     }
 }
 
+/// Removes leading and trailing ASCII spaces while preserving interior spaces.
 pub open spec fn trim(s: Seq<char>) -> Seq<char> {
     trim_end(trim_start(s))
 }
 
+/// Constructs a sequence containing exactly n ASCII spaces.
 pub open spec fn spaces(n: nat) -> Seq<char> {
     Seq::new(n, |i: int| ' ')
 }
 
+/// Splits on unescaped pipes and trims ASCII layout spaces from each cell.
+///
+/// A backslash immediately before a pipe makes that pipe payload. The final
+/// cell is emitted even when it is empty. The current argument is the payload
+/// accumulated before scanning s.
 pub open spec fn split(s: Seq<char>, current: Seq<char>) -> Seq<Seq<char>>
     decreases s.len(),
 {

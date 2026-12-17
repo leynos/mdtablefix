@@ -68,8 +68,8 @@ pub fn split_cells(line: &str) -> Vec<String> {
 
 /// Formats separator cells so they match the computed table widths.
 ///
-/// Alignment markers from the source separator are preserved while each cell
-/// is widened to at least three dashes, as required by Markdown tables.
+/// Each cell occupies at least three positions. Alignment colons replace
+/// outer dashes, so a centred cell at the minimum width is `:-:`.
 ///
 /// # Arguments
 ///
