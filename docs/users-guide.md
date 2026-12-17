@@ -1051,13 +1051,14 @@ want renumbering must use `process_stream_opts` with `Options::renumber` set to
 library callers who need to inspect or render Markdown table rows. Its `Table`
 stores content rows and one `Align` value per column. Source delimiter widths
 are not retained. `canonical_render` and `canonical_parse` round-trip
-well-formed tables, whose rows are rectangular and whose cell payloads have no
-leading or trailing ASCII spaces or line breaks. Parsing expects the alignment
-delimiter on the second line and returns `None` for input outside that model.
+well-formed tables. They require at least one row and one column, equal row
+lengths and one alignment per column. Cells exclude carriage returns, line
+feeds and outer ASCII spaces. Parsing expects the alignment delimiter on the
+second line and returns `None` for input outside that model.
 
 ```rust
 use mdtablefix::table::canonical::{
-    canonical_parse, canonical_render, Align, Table,
+    canonical_parse, canonical_render, canonical_repair, Align, Table,
 };
 
 let table = Table {
@@ -1072,6 +1073,15 @@ assert_eq!(
     canonical_parse(&lines),
     Some(table),
     "canonical rendering must parse back to the same table",
+);
+
+let ragged = ["| Name | Value |", "| :--- | ---: |", "| alpha |"].map(String::from);
+let repaired = canonical_repair(&ragged);
+assert_eq!(repaired.rows[1], ["alpha", ""], "repair pads the short row");
+assert_eq!(
+    canonical_parse(&canonical_render(&repaired)),
+    Some(repaired),
+    "the repaired table also round-trips",
 );
 ```
 

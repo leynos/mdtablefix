@@ -3,7 +3,7 @@
 //! The reflow pipeline normalizes tables in place, so its output is a fixed
 //! point only relative to the pipeline's own notion of a table. This module
 //! states that notion directly. A [`Table`] is rectangular, has at least one
-//! column, carries one [`Align`] per column, and its payloads contain no
+//! row and column, carries one [`Align`] per column, and its payloads contain no
 //! leading or trailing ASCII spaces and no carriage return or line feed.
 //! For every such table `t`,
 //! [`canonical_parse`] of [`canonical_render`]`(t)` returns `t`. That is the
@@ -32,7 +32,18 @@
 //! Empty text occupies zero columns. Unicode ligatures can span concatenation
 //! boundaries, so measuring fragments independently would change the result.
 //! Replacing this measurement with byte length makes the `漢漢` regression
-//! emit six dashes instead of four.
+//! emit six dashes instead of four. To test the proof separately, in a copy
+//! of `model::widest` replace `let w = width(escape(rows[0][col]));` with
+//!
+//! ```text
+//! let s = escape(rows[0][col]);
+//! let w = if s == seq!['漢', '漢'] { 6nat } else { width(s) };
+//! ```
+//!
+//! Verus rejected the upper bound and the witness step of the attainment
+//! argument in `lemma_width_maximum`, along with the executable loop
+//! invariant (353 verified, two errors at revision `9ee163c`). Changing
+//! only the trusted width adapter body would leave the proof unchanged.
 //!
 //! The theorem's next step is compositional: this result is about one table,
 //! and applying the reflow pipeline's other passes in a different order is

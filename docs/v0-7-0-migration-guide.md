@@ -49,3 +49,10 @@ subscriber that does not key on `token` or `truncated` needs no change.
 - **Migration action:** Remove the unintended variable, or rename one side so
   the parent and the leaf no longer overlap. A run without such a pair is
   unchanged.
+
+## Optional canonical table API
+
+Library callers can use `mdtablefix::table::canonical` to parse, render and
+repair normalized tables. Existing callers of `reflow_table` need no changes.
+See the [canonical table model](users-guide.md#canonical-table-model) for
+examples and the limits of the round-trip guarantee.
