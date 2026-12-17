@@ -83,6 +83,26 @@ formatter sizes columns according to the glyphs that will actually be emitted.
 `format_rows` applies escaping and padding to each cell, and `insert_separator`
 restores the separator row with widths derived from the final table body.
 
+The proof-oriented `table::canonical` module defines a separate, normalized
+`Table` value for local render/parse reasoning. It stores payloads and
+alignments, so source delimiter widths are intentionally not retained.
+`canonical_render` measures each escaped payload as a whole, then derives a
+width per column. `canonical_parse` rejects embedded line breaks, splits on
+unescaped pipes, removes ASCII layout spaces, and recovers alignment from the
+second line. `canonical_repair` handles malformed input separately and is
+proved only to return a well-formed table. Keep the scanning, padding, and
+proof helpers private to this model and its tests. Production reflow continues
+to handle continuation rows through its existing pipeline. See
+[ADR 0001](adrs/0001-table-reflow-pipeline.md) and the
+[verification ledger](verification.md).
+
+The shared `verified_loop_function!` macro also accepts an optional
+`ghost_loop` block for proof-only values captured before each loop-body
+iteration. Use it when an invariant needs a snapshot of the pre-iteration
+state. It is erased from ordinary Cargo builds. The table kernel reuses the
+shared macro and sequence operations, keeping the executable loop body and its
+Verus contract together.
+
 ## Verus verification
 
 The verification harness is maintained by the same contributors who maintain

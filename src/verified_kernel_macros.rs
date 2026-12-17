@@ -60,6 +60,10 @@ macro_rules! verified_kernel_function {
 }
 
 /// Emits a scanner loop from one body while omitting proof annotations in Cargo.
+///
+/// An optional `ghost_loop` block captures proof values before each iteration.
+/// Its statements are emitted before the shared executable body under Verus.
+/// Ordinary Cargo builds erase that block together with the other proof regions.
 #[cfg(not(verus_keep_ghost))]
 macro_rules! verified_loop_function {
     (
@@ -72,6 +76,7 @@ macro_rules! verified_loop_function {
         before { $($before:tt)* }
         $(ghost_before { $($ghost_before:tt)* })?
         while ($condition:expr) invariant($($invariant:tt)*) $(decreases($($decreases:tt)*))? { $($loop_body:tt)* }
+        $(ghost_loop { $($ghost_loop:tt)* })?
         $(proof_loop { $($proof_loop:tt)* })?
         $(proof_after { $($proof_after:tt)* })?
         after { $($after:tt)* }
@@ -94,6 +99,7 @@ macro_rules! verified_loop_function {
         before { $($before:tt)* }
         $(ghost_before { $($ghost_before:tt)* })?
         while ($condition:expr) invariant($($invariant:tt)*) $(decreases($($decreases:tt)*))? { $($loop_body:tt)* }
+        $(ghost_loop { $($ghost_loop:tt)* })?
         $(proof_loop { $($proof_loop:tt)* })?
         $(proof_after { $($proof_after:tt)* })?
         after { $($after:tt)* }
@@ -121,6 +127,7 @@ macro_rules! verified_loop_function {
         before { $($before:tt)* }
         $(ghost_before { $($ghost_before:tt)* })?
         while ($condition:expr) invariant($($invariant:tt)*) $(decreases($($decreases:tt)*))? { $($loop_body:tt)* }
+        $(ghost_loop { $($ghost_loop:tt)* })?
         $(proof_loop { $($proof_loop:tt)* })?
         $(proof_after { $($proof_after:tt)* })?
         after { $($after:tt)* }
@@ -139,6 +146,7 @@ macro_rules! verified_loop_function {
                     invariant $($invariant)*
                     $(decreases $($decreases)*)?
                     {
+                        $($($ghost_loop)*)?
                         $($loop_body)*
                         $(proof { $($proof_loop)* })?
                     }
@@ -156,6 +164,7 @@ macro_rules! verified_loop_function {
         before { $($before:tt)* }
         $(ghost_before { $($ghost_before:tt)* })?
         while ($condition:expr) invariant($($invariant:tt)*) $(decreases($($decreases:tt)*))? { $($loop_body:tt)* }
+        $(ghost_loop { $($ghost_loop:tt)* })?
         $(proof_loop { $($proof_loop:tt)* })?
         $(proof_after { $($proof_after:tt)* })?
         after { $($after:tt)* }
@@ -173,6 +182,7 @@ macro_rules! verified_loop_function {
                     invariant $($invariant)*
                     $(decreases $($decreases)*)?
                     {
+                        $($($ghost_loop)*)?
                         $($loop_body)*
                         $(proof { $($proof_loop)* })?
                     }

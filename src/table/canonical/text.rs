@@ -1,192 +1,271 @@
-//! Character-addressed string primitives for the canonical table kernel.
+//! Standard Rust string operations shared by Cargo and Verus.
 //!
-//! The bodies in this module compile unchanged under Cargo and under Verus.
-//! Under the verifier the string operations come from `vstd`'s
-//! `StrSliceExecFns` and `StringExecFns`; Cargo builds get the same names with
-//! the same meaning from the traits below. Sharing the bodies is what keeps the
-//! executable model and the verified model one piece of code.
+//! Each scanner collects Unicode scalar values once and indexes that vector.
+//! Native `String::push` and `String::push_str` build output. Both builds use
+//! these same standard library operations, whose Verus specifications connect
+//! the executable values to character sequences.
 //!
-//! Everything here speaks in character indices rather than byte offsets,
-//! because the canonical model measures widths in characters and the verifier
-//! reasons about sequences of characters. A caller must keep every index at or
-//! below the string's character length.
+//! Replacing `display_width` with byte length fails the contract for emitted
+//! cell width, which the column maximum lemma relies on. The `漢漢` witness
+//! measures four display columns and six UTF-8 bytes. Both measurements exceed
+//! the separator minimum of three, so the delimiter exposes the mutation.
 
 #[cfg(verus_keep_ghost)]
 use vstd::prelude::*;
 
-use super::display_width;
+#[cfg(verus_keep_ghost)]
+use super::text_spec::*;
+#[cfg(verus_keep_ghost)]
+verus! { broadcast use vstd::seq_lib::group_seq_properties; }
 
-/// Character-addressed access to a string slice.
-///
-/// `vstd` supplies these methods under the verifier. The method names are
-/// deliberately identical so that the kernel bodies in this module need no
-/// build-dependent spelling.
-#[cfg(not(verus_keep_ghost))]
-pub(crate) trait StrSliceExecFns {
-    /// Number of characters, not bytes.
-    fn unicode_len(&self) -> usize;
-
-    /// The character at character index `i`.
+verified_loop_function! {
+    /// Escapes pipes without storing parser state in payload characters.
     ///
-    /// Callers pass `i < unicode_len()`. The fallback keeps an out-of-range
-    /// index from panicking in ordinary builds, where the precondition is not
-    /// checked.
-    fn get_char(&self, i: usize) -> char;
-
-    /// Characters in `from..to`, as a slice of the same string.
-    fn substring_char(&self, from: usize, to: usize) -> &str;
-}
-
-#[cfg(not(verus_keep_ghost))]
-impl StrSliceExecFns for str {
-    fn unicode_len(&self) -> usize { self.chars().count() }
-
-    fn get_char(&self, i: usize) -> char { self.chars().nth(i).unwrap_or('\0') }
-
-    fn substring_char(&self, from: usize, to: usize) -> &str {
-        let start = self
-            .char_indices()
-            .nth(from)
-            .map_or(self.len(), |(byte, _)| byte);
-        let end = self
-            .char_indices()
-            .nth(to)
-            .map_or(self.len(), |(byte, _)| byte);
-        &self[start..end]
+    /// `escape_payload("a|b")` returns `"a\\|b"`. Each iteration preserves the
+    /// escaped prefix and advances one payload character.
+    pub(super) fn escape_payload(payload: &str) -> String;
+    ensures(out =>
+        out@ == escape(payload@),
+    );
+    before {
+        let chars: Vec<char> = payload.chars().collect();
+        let mut out = String::new();
+        let mut index = 0;
+        let len = chars.len();
     }
-}
-
-/// Construction and extension of an owned string.
-///
-/// As with [`StrSliceExecFns`], these names mirror `vstd`'s `StringExecFns`.
-#[cfg(not(verus_keep_ghost))]
-pub(crate) trait StringExecFns {
-    /// Builds an owned string from a slice.
-    fn from_str(s: &str) -> String;
-
-    /// Appends `other` to the end of this string.
-    fn append(&mut self, other: &str);
-}
-
-#[cfg(not(verus_keep_ghost))]
-impl StringExecFns for String {
-    fn from_str(s: &str) -> String { s.to_owned() }
-
-    fn append(&mut self, other: &str) { self.push_str(other); }
-}
-
-/// Escapes every literal pipe so a renderer cannot read it as a separator.
-///
-/// The escape is exactly the one the reflow pipeline writes: a pipe becomes a
-/// backslash followed by a pipe, and every other character is copied. Because
-/// the inserted backslash is never itself escaped, reading the escaped text
-/// back with [`crate::table::canonical_parse`]'s rule recovers the payload
-/// exactly, including payloads that already contain backslashes.
-#[must_use]
-pub(crate) fn escape_payload(payload: &str) -> String {
-    escape_from(payload, 0, String::from_str(""))
-}
-
-/// Escapes `payload` from character index `index`, appending to `out`.
-fn escape_from(payload: &str, index: usize, out: String) -> String {
-    if index >= payload.unicode_len() {
-        out
-    } else {
-        let mut next = out;
-        if payload.get_char(index) == '|' {
-            next.append("\\|");
-        } else {
-            next.append(payload.substring_char(index, index + 1));
+    ghost_before {
+        proof {
+            assert(payload@.skip(0) =~= payload@);
         }
-        escape_from(payload, index + 1, next)
+    }
+    while (index < len) invariant(
+        0 <= index <= len,
+        len == payload@.len(),
+        chars@ == payload@,
+        out@ + escape(payload@.skip(index as int)) == escape(payload@),
+    ) decreases(len - index) {
+        if chars[index] == '|' {
+            out.push('\\');
+        }
+        out.push(chars[index]);
+        index += 1;
+    }
+    ghost_loop {
+        let ghost previous_out = out@;
+        let ghost previous_index = index;
+    }
+    proof_loop {
+        let before = payload@.skip(previous_index as int);
+        assert(before[0] == chars@[previous_index as int]);
+        assert(before.drop_first() =~= payload@.skip(index as int));
+        if before[0] == '|' {
+            assert(out@ =~= previous_out + seq!['\\', '|']);
+        } else {
+            assert(out@ =~= previous_out + seq![before[0]]);
+        }
+        assert(out@ + escape(payload@.skip(index as int)) =~= previous_out + escape(before));
+    }
+    after {
+        out
     }
 }
 
-/// Width of a payload as the renderer emits it, after pipe escaping.
-#[must_use]
-pub(crate) fn emitted_width(payload: &str) -> usize {
-    display_width(escape_payload(payload).as_str())
-}
-
-/// Removes leading and trailing ASCII spaces from `text`.
-///
-/// Only spaces are trimmed. The renderer pads with spaces, so this is the
-/// exact inverse of the padding it writes; a payload that itself begins or
-/// ends with a space is outside the canonical model the round-trip theorem
-/// covers, and [`super::canonical_repair`] trims it before making a table.
-#[must_use]
-pub(crate) fn trim_spaces(text: &str) -> String {
-    let len = text.unicode_len();
-    let start = skip_leading_spaces(text, 0, len);
-    let end = skip_trailing_spaces(text, start, len);
-    if start == end {
-        String::from_str("")
-    } else {
-        String::from_str(text.substring_char(start, end))
+verified_kernel_function! {
+    /// Trims precisely the layout spaces generated by rendering.
+    ///
+    /// `trim_spaces(" a ")` returns `"a"`. Trimming matches the renderer's
+    /// ASCII padding character.
+    pub(super) fn trim_spaces(text: &str) -> String;
+    ensures(out =>
+        out@ == trim(text@),
+    );
+    before {
+        let chars: Vec<char> = text.chars().collect();
+        let len = chars.len();
+        let start = skip_leading_spaces(&chars, 0, len);
+        let end = skip_trailing_spaces(&chars, start, len);
+    }
+    proof_after {
+        assert(chars@.subrange(0, chars@.len() as int) =~= text@);
+    }
+    after {
+        collect_range(&chars, start, end)
     }
 }
 
-/// Index of the first non-space character at or after `index`.
-pub(crate) fn skip_leading_spaces(text: &str, index: usize, end: usize) -> usize {
-    if index < end && text.get_char(index) == ' ' {
-        skip_leading_spaces(text, index + 1, end)
-    } else {
+verified_loop_function! {
+    /// Finds the first non-space in a bounded character range.
+    ///
+    /// For `[' ', ' ', 'a']` over `0..3`, the result is `2`. The index stays
+    /// within the caller's range while each skipped character is a space.
+    fn skip_leading_spaces(chars: &[char], from: usize, end: usize) -> usize;
+    requires(
+        from <= end <= chars@.len(),
+    );
+    ensures(out =>
+        from <= out <= end,
+        trim_start(chars@.subrange(from as int, end as int)) == chars@.subrange(
+            out as int,
+            end as int,
+        ),
+    );
+    before {
+        let mut index = from;
+    }
+    while (index < end && chars[index] == ' ') invariant(
+        from <= index <= end <= chars@.len(),
+        trim_start(chars@.subrange(from as int, end as int)) == trim_start(
+            chars@.subrange(index as int, end as int),
+        ),
+    ) decreases(end - index) {
+        index += 1;
+    }
+    proof_loop {
+        assert(chars@.subrange(index as int - 1, end as int).drop_first() =~= chars@.subrange(
+            index as int,
+            end as int,
+        ));
+    }
+    after {
         index
     }
 }
 
-/// Index just past the last non-space character before `end`.
-pub(crate) fn skip_trailing_spaces(text: &str, start: usize, end: usize) -> usize {
-    if end > start && text.get_char(end - 1) == ' ' {
-        skip_trailing_spaces(text, start, end - 1)
-    } else {
+verified_loop_function! {
+    /// Finds the last non-space in a bounded character range.
+    ///
+    /// For `['a', ' ', ' ']` over `0..3`, the result is `1`. The end moves
+    /// only while the last character is layout padding.
+    fn skip_trailing_spaces(chars: &[char], start: usize, upto: usize) -> usize;
+    requires(
+        start <= upto <= chars@.len(),
+    );
+    ensures(out =>
+        start <= out <= upto,
+        trim_end(chars@.subrange(start as int, upto as int)) == chars@.subrange(
+            start as int,
+            out as int,
+        ),
+    );
+    before {
+        let mut end = upto;
+    }
+    while (end > start && chars[end-1] == ' ') invariant(
+        start <= end <= upto <= chars@.len(),
+        trim_end(chars@.subrange(start as int, upto as int)) == trim_end(
+            chars@.subrange(start as int, end as int),
+        ),
+    ) decreases(end - start) {
+        end -= 1;
+    }
+    proof_loop {
+        assert(chars@.subrange(start as int, end as int + 1).drop_last() =~= chars@.subrange(
+            start as int,
+            end as int,
+        ));
+    }
+    after {
         end
     }
 }
 
-/// Removes line-break characters from `text`.
-///
-/// A canonical table is a sequence of lines, so a payload can never contain a
-/// line break. Repair accepts arbitrary caller text, including a string that
-/// still carries one, and this is where such a character is dropped rather
-/// than being allowed to split a rendered row.
-#[must_use]
-pub(crate) fn remove_line_breaks(text: &str) -> String {
-    filter_line_breaks(text, 0, String::from_str(""))
-}
-
-/// Copies `text` from `index`, dropping carriage returns and line feeds.
-fn filter_line_breaks(text: &str, index: usize, out: String) -> String {
-    if index >= text.unicode_len() {
-        out
-    } else {
-        let character = text.get_char(index);
-        let mut next = out;
-        if character != '\n' && character != '\r' {
-            next.append(text.substring_char(index, index + 1));
-        }
-        filter_line_breaks(text, index + 1, next)
+verified_loop_function! {
+    /// Appends a bounded number of ASCII spaces.
+    ///
+    /// `push_spaces(2, "a".to_owned())` returns `"a  "`. The loop adds exactly
+    /// one layout character per iteration.
+    pub(super) fn push_spaces(count: usize, out: String) -> String;
+    ensures(result =>
+        result@ == out@ + spaces(count as nat),
+    );
+    before {
+        let mut result = out;
+        let mut index = 0;
+    }
+    while (index < count) invariant(
+        0 <= index <= count,
+        result@ == out@ + spaces(index as nat),
+    ) decreases(count - index) {
+        result.push(' ');
+        index += 1;
+    }
+    proof_loop {
+        assert(spaces((index - 1) as nat).push(' ') =~= spaces(index as nat));
+    }
+    after {
+        result
     }
 }
 
-/// Appends `count` ASCII spaces to `out`.
-pub(crate) fn push_spaces(count: usize, out: String) -> String {
-    if count == 0 {
-        out
-    } else {
-        let mut next = out;
-        next.append(" ");
-        push_spaces(count - 1, next)
+verified_loop_function! {
+    /// Appends a bounded number of delimiter hyphens.
+    ///
+    /// `push_dashes(2, ":".to_owned())` returns `":--"`. The loop preserves
+    /// the initial prefix.
+    pub(super) fn push_dashes(count: usize, out: String) -> String;
+    ensures(result =>
+        result@ == out@ + super::model::dashes(count as nat),
+    );
+    before {
+        let mut result = out;
+        let mut index = 0;
+    }
+    while (index < count) invariant(
+        0 <= index <= count,
+        result@ == out@ + super::model::dashes(index as nat),
+    ) decreases(count - index) {
+        result.push('-');
+        index += 1;
+    }
+    proof_loop {
+        assert(super::model::dashes((index - 1) as nat).push('-') =~= super::model::dashes(
+            index as nat,
+        ));
+    }
+    after {
+        result
     }
 }
 
-/// Appends `count` hyphens to `out`.
-pub(crate) fn push_dashes(count: usize, out: String) -> String {
-    if count == 0 {
+verified_kernel_function! {
+    /// Measures the exact escaped text emitted for a cell.
+    ///
+    /// `emitted_width("a|b")` is four because its output is `"a\\|b"`.
+    pub(super) fn emitted_width(payload: &str) -> usize;
+    ensures(out =>
+        out as nat == super::model::width(escape(payload@)),
+    );
+    { super::display_width(escape_payload(payload).as_str()) }
+}
+
+verified_loop_function! {
+    /// Copies a bounded character range using native string pushes.
+    ///
+    /// The range `1..3` of `['a', 'b', 'c']` produces `"bc"`. The output is
+    /// exactly the part of the range already visited by the loop.
+    fn collect_range(chars: &[char], start: usize, end: usize) -> String;
+    requires(
+        start <= end <= chars@.len(),
+    );
+    ensures(out =>
+        out@ == chars@.subrange(start as int, end as int),
+    );
+    before {
+        let mut out = String::new();
+        let mut index = start;
+    }
+    while (index < end) invariant(
+        start <= index <= end <= chars@.len(),
+        out@ == chars@.subrange(start as int, index as int),
+    ) decreases(end - index) {
+        out.push(chars[index]);
+        index += 1;
+    }
+    proof_loop {
+        assert(chars@.subrange(start as int, index as int - 1).push(chars@[index as int - 1])
+            =~= chars@.subrange(start as int, index as int));
+    }
+    after {
         out
-    } else {
-        let mut next = out;
-        next.append("-");
-        push_dashes(count - 1, next)
     }
 }

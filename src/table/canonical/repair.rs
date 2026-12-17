@@ -15,225 +15,319 @@
 //! - missing alignments default to unspecified.
 //!
 //! Repair never guesses content: it only removes layout and adds empty cells.
+//!
+//! The proof establishes `wf` for the recovered result. A precise policy
+//! specification is required before repair can enter the round-trip theorem.
 
+#[cfg(verus_keep_ghost)]
+use vstd::prelude::*;
+
+#[cfg(verus_keep_ghost)]
+use super::{model::*, normalize_lemmas::*};
+#[cfg(verus_keep_ghost)]
+verus! {broadcast use vstd::seq_lib::group_seq_properties;}
 use super::{
     Align,
     Table,
     parse::{alignments_of, parse_row},
-    text::{StrSliceExecFns, StringExecFns, remove_line_breaks, trim_spaces},
+    text::trim_spaces,
 };
 
-/// Builds a well-formed canonical table from arbitrary lines.
-///
-/// The result always has at least one row and at least one column, one
-/// alignment per column, and rectangular rows whose payloads carry neither
-/// leading or trailing spaces nor line breaks. Applying
-/// [`super::canonical_render`] to the result therefore produces a table that
-/// [`super::canonical_parse`] reads back unchanged.
-///
-/// # Examples
-///
-/// ```
-/// use mdtablefix::table::canonical::{Align, canonical_repair};
-///
-/// let lines = vec![
-///     "  Name | Value  ".to_string(),
-///     " --- | ---: ".to_string(),
-///     " alpha | 1 ".to_string(),
-///     " lone ".to_string(),
-/// ];
-/// let table = canonical_repair(&lines);
-/// assert_eq!(table.align, vec![Align::None, Align::Right]);
-/// assert_eq!(table.rows.len(), 3);
-/// assert_eq!(table.rows[2], vec!["lone".to_string(), String::new()]);
-/// ```
-#[must_use]
-pub fn canonical_repair(lines: &[String]) -> Table {
-    let sanitized = sanitize_lines(lines, 0, Vec::new());
-    let kept = drop_empty_rows(&sanitized, 0, Vec::new());
-    let (body, found) = take_alignment(kept, 0, Vec::new(), None);
-    let columns = columns_of(&body, found.as_deref());
-    let align = pad_align(found.unwrap_or_default(), columns);
-    let mut rows = pad_rows(&body, 0, columns, Vec::new());
-    if rows.is_empty() {
-        rows.push(blank_row(columns, Vec::new()));
+verified_loop_function! {
+    /// Drops line breaks without substituting in-band parser sentinels.
+    ///
+    /// `remove_line_breaks("a\r\nb")` returns `"ab"`. All other characters retain their order.
+    fn remove_line_breaks(text: &str) -> String;
+    ensures(out =>
+        out@ == filter_breaks(text@),
+    );
+    before {
+        let mut out = String::new();
+        let mut index = 0;
+        let chars: Vec<char> = text.chars().collect();
+        let len = chars.len();
     }
-    Table { rows, align }
-}
-
-/// Parses and sanitizes every line into cells.
-fn sanitize_lines(lines: &[String], index: usize, out: Vec<Vec<String>>) -> Vec<Vec<String>> {
-    if index >= lines.len() {
+    ghost_before {
+        proof {
+            reveal_strlit("");
+            assert(text@.skip(0) =~= text@);
+        }
+    }
+    while (index < len) invariant(
+        0 <= index <= len,
+        len == text@.len(),
+        chars@ == text@,
+        out@ + filter_breaks(text@.skip(index as int)) == filter_breaks(text@),
+    ) decreases(len - index) {
+        let c = chars[index];
+        if c != '\n' && c != '\r' {
+            out.push(chars[index]);
+        }
+        index += 1;
+    }
+    proof_loop {
+        lemma_filter_step(text@.skip(index as int - 1));
+        assert(text@.skip(index as int - 1).drop_first() =~= text@.skip(index as int));
+    }
+    proof_after {
+        lemma_filter_step(text@.skip(index as int));
+    }
+    after {
         out
-    } else {
-        let cells = parse_row(lines[index].as_str());
-        let mut next = out;
-        next.push(sanitize_cells(&cells, 0, Vec::new()));
-        sanitize_lines(lines, index + 1, next)
     }
 }
 
-/// Trims and de-line-breaks every cell of one row.
-fn sanitize_cells(cells: &[String], index: usize, out: Vec<String>) -> Vec<String> {
-    if index >= cells.len() {
-        out
-    } else {
+verified_loop_function! {
+    /// Normalizes every cell before it enters the recovered table.
+    ///
+    /// Cells `" a\n "` and `" b "` become `"a"` and `"b"`. Line breaks are removed before edge
+    /// padding is trimmed.
+    fn sanitize_cells(cells: &[String]) -> Vec<String>;
+    ensures(out =>
+        out.len() == cells.len(),
+        forall|i: int| 0 <= i < out.len() ==> payload_wf(out@[i]@),
+    );
+    before {
+        let mut out: Vec<String> = Vec::new();
+        let mut index = 0;
+    }
+    while (index < cells.len()) invariant(
+        0 <= index <= cells.len(),
+        out.len() == index,
+        forall|i: int| 0 <= i < out.len() ==> payload_wf(out@[i]@),
+    ) decreases(cells.len() - index) {
         let cleared = remove_line_breaks(cells[index].as_str());
-        let mut next = out;
-        next.push(trim_spaces(cleared.as_str()));
-        sanitize_cells(cells, index + 1, next)
+        let normalized = trim_spaces(cleared.as_str());
+        canonical_proof! {lemma_normalize(cells@[index as int]@);}
+        out.push(normalized);
+        index += 1;
     }
-}
-
-/// Drops rows whose every cell is empty.
-fn drop_empty_rows(rows: &[Vec<String>], index: usize, out: Vec<Vec<String>>) -> Vec<Vec<String>> {
-    if index >= rows.len() {
+    after {
         out
-    } else {
-        let mut next = out;
-        if !is_empty_row(&rows[index]) {
-            next.push(copy_row(&rows[index], 0, Vec::new()));
-        }
-        drop_empty_rows(rows, index + 1, next)
     }
 }
 
-/// Reports whether every cell of `row` is empty.
-fn is_empty_row(row: &[String]) -> bool { all_empty(row, 0) }
-
-/// Reports whether `cells[index..]` are all empty.
-fn all_empty(cells: &[String], index: usize) -> bool {
-    if index >= cells.len() {
+verified_loop_function! {
+    /// Recognizes rows with no remaining content after normalization.
+    ///
+    /// A row of two empty cells is empty. The scan stops at the first remaining payload.
+    fn is_empty_row(row: &[String]) -> bool;
+    ensures(out =>
+        out == (forall|i: int| 0 <= i < row.len() ==> row@[i]@.len() == 0),
+    );
+    before {
+        let mut index = 0;
+    }
+    while (index < row.len()) invariant(
+        0 <= index <= row.len(),
+        forall|i: int| 0 <= i < index ==> row@[i]@.len() == 0,
+    ) decreases(row.len() - index) {
+        if !row[index].is_empty() {
+            return false;
+        }
+        index += 1;
+    }
+    after {
         true
-    } else if cells[index].as_str().unicode_len() == 0 {
-        all_empty(cells, index + 1)
-    } else {
-        false
     }
 }
 
-/// Takes the first delimiter row as alignments, keeping every other row.
-fn take_alignment(
-    rows: Vec<Vec<String>>,
-    index: usize,
-    kept: Vec<Vec<String>>,
-    found: Option<Vec<Align>>,
-) -> (Vec<Vec<String>>, Option<Vec<Align>>) {
-    if index >= rows.len() {
-        (kept, found)
-    } else {
-        let mut kept = kept;
-        let mut found = found;
-        match alignments_of(&rows[index]) {
-            Some(align) if found.is_none() => found = Some(align),
-            _ => kept.push(copy_row(&rows[index], 0, Vec::new())),
+verified_loop_function! {
+    /// Recovers rows and the first delimiter while retaining a rectangularization bound.
+    ///
+    /// For `"a | b"` followed by `"--- | ---:"`, recovery retains one row, two alignments and a
+    /// two-column bound.
+    fn recover_rows(raw: &[String]) -> (Vec<Vec<String>>, Vec<Align>, usize);
+    ensures(result =>
+        result.2 >= 1,
+        result.1.len() <= result.2,
+        forall|r: int|
+            0 <= r < result.0.len() ==> result.0@[r].len() <= result.2 && forall|c: int|
+                0 <= c < result.0@[r].len() ==> payload_wf(result.0@[r]@[c]@),
+    );
+    before {
+        let mut rows: Vec<Vec<String>> = Vec::new();
+        let mut align = Vec::new();
+        let mut has_alignment = false;
+        let mut columns = 1;
+        let mut index = 0;
+    }
+    while (index < raw.len()) invariant(
+        0 <= index <= raw.len(),
+        columns >= 1,
+        align.len() <= columns,
+        forall|r: int|
+            0 <= r < rows.len() ==> rows@[r].len() <= columns && forall|c: int|
+                0 <= c < rows@[r].len() ==> payload_wf(rows@[r]@[c]@),
+    ) decreases(raw.len() - index) {
+        let parsed = parse_row(raw[index].as_str());
+        let row = sanitize_cells(&parsed);
+        if !is_empty_row(&row) {
+            columns = columns.max(row.len());
+            match alignments_of(&row) {
+                Some(values) if !has_alignment => {
+                    align = values;
+                    has_alignment = true;
+                }
+                _ => rows.push(row),
+            }
         }
-        take_alignment(rows, index + 1, kept, found)
+        index += 1;
+    }
+    after {
+        (rows, align, columns)
     }
 }
 
-/// Column count of the repaired table: the widest row, the alignment row, or
-/// one, whichever is largest.
-fn columns_of(rows: &[Vec<String>], align: Option<&[Align]>) -> usize {
-    let widest = widest_row(rows, 0, 0);
-    let alignments = match align {
-        Some(values) => values.len(),
-        None => 0,
-    };
-    let columns = if widest > alignments {
-        widest
-    } else {
-        alignments
-    };
-    if columns == 0 { 1 } else { columns }
-}
+verified_loop_function! {
+    /// Extends one row with empty payloads to the recovered column count.
+    ///
+    /// The row `["a"]` padded to two columns becomes `["a", ""]`. Existing normalized payloads
+    /// retain their positions.
+    fn pad_row(mut row: Vec<String>, columns: usize) -> Vec<String>;
+    requires(
+        row.len() <= columns,
+        forall|i: int| 0 <= i < row.len() ==> payload_wf(row@[i]@),
+    );
+    ensures(out =>
+        out.len() == columns,
+        forall|i: int| 0 <= i < out.len() ==> payload_wf(out@[i]@),
+    );
+    before {
 
-/// Length of the widest row from `index`, against `best` so far.
-fn widest_row(rows: &[Vec<String>], index: usize, best: usize) -> usize {
-    if index >= rows.len() {
-        best
-    } else {
-        let len = rows[index].len();
-        let best = if len > best { len } else { best };
-        widest_row(rows, index + 1, best)
+    }
+    while (row.len()<columns) invariant(
+        row.len() <= columns,
+        forall|i: int| 0 <= i < row.len() ==> payload_wf(row@[i]@),
+    ) decreases(columns - row.len()) {
+        row.push(String::new());
+    }
+    proof_loop {
+        reveal_strlit("");
+    }
+    after {
+        row
     }
 }
 
-/// Extends `align` with unspecified alignment until it has `columns` entries.
-fn pad_align(align: Vec<Align>, columns: usize) -> Vec<Align> {
-    if align.len() >= columns {
+verified_loop_function! {
+    /// Pads one alignment value per recovered column.
+    ///
+    /// One left alignment padded to two columns becomes left followed by unspecified.
+    fn pad_align(mut align: Vec<Align>, columns: usize) -> Vec<Align>;
+    requires(
+        align.len() <= columns,
+    );
+    ensures(out =>
+        out.len() == columns,
+    );
+    before {
+
+    }
+    while (align.len()<columns) invariant(
+        align.len() <= columns,
+    ) decreases(columns - align.len()) {
+        align.push(Align::None);
+    }
+    after {
         align
-    } else {
-        // Compute the count before the move: argument evaluation would
-        // otherwise borrow `align` after handing ownership to the callee.
-        let missing = columns - align.len();
-        push_default_align(align, missing)
     }
 }
 
-/// Appends `count` unspecified alignments to `align`.
-fn push_default_align(align: Vec<Align>, count: usize) -> Vec<Align> {
-    if count == 0 {
-        align
-    } else {
-        let mut next = align;
-        next.push(Align::None);
-        push_default_align(next, count - 1)
+verified_loop_function! {
+    /// Pads all rows and provides an empty header when recovery found no content.
+    ///
+    /// No recovered rows at one column produce one empty header cell. Every returned row has
+    /// the same column count.
+    fn rectangular_rows(rows: Vec<Vec<String>>, columns: usize) -> Vec<Vec<String>>;
+    requires(
+        columns >= 1,
+        forall|r: int|
+            0 <= r < rows.len() ==> rows@[r].len() <= columns && forall|c: int|
+                0 <= c < rows@[r].len() ==> payload_wf(rows@[r]@[c]@),
+    );
+    ensures(out =>
+        out.len() > 0,
+        forall|r: int|
+            0 <= r < out.len() ==> out@[r].len() == columns && forall|c: int|
+                0 <= c < out@[r].len() ==> payload_wf(out@[r]@[c]@),
+    );
+    before {
+        let mut out: Vec<Vec<String>> = Vec::new();
+        let mut index = 0;
     }
-}
-
-/// Pads every row to `columns` cells.
-fn pad_rows(
-    rows: &[Vec<String>],
-    index: usize,
-    columns: usize,
-    out: Vec<Vec<String>>,
-) -> Vec<Vec<String>> {
-    if index >= rows.len() {
+    while (index < rows.len()) invariant(
+        0 <= index <= rows.len(),
+        out.len() == index,
+        columns >= 1,
+        forall|r: int|
+            0 <= r < rows.len() ==> rows@[r].len() <= columns && forall|c: int|
+                0 <= c < rows@[r].len() ==> payload_wf(rows@[r]@[c]@),
+        forall|r: int|
+            0 <= r < out.len() ==> out@[r].len() == columns && forall|c: int|
+                0 <= c < out@[r].len() ==> payload_wf(out@[r]@[c]@),
+    ) decreases(rows.len() - index) {
+        out.push(pad_row(rows[index].clone(), columns));
+        index += 1;
+    }
+    after {
+        if out.is_empty() {
+            out.push(pad_row(Vec::new(), columns));
+        }
         out
-    } else {
-        let mut next = out;
-        next.push(pad_row(&rows[index], columns));
-        pad_rows(rows, index + 1, columns, next)
     }
 }
 
-/// Copies `row` and appends empty cells until it holds `columns` cells.
-fn pad_row(row: &[String], columns: usize) -> Vec<String> {
-    copy_cells(row, 0, columns, Vec::new())
-}
-
-/// Copies `row[index..]`, then appends empty cells up to `columns`.
-fn copy_cells(row: &[String], index: usize, columns: usize, out: Vec<String>) -> Vec<String> {
-    if out.len() >= columns {
-        out
-    } else if index < row.len() {
-        let mut next = out;
-        next.push(row[index].clone());
-        copy_cells(row, index + 1, columns, next)
-    } else {
-        blank_row(columns, out)
+verified_kernel_function! {
+    /// Builds a well-formed canonical table from arbitrary lines.
+    ///
+    /// The result always has at least one row and at least one column, one
+    /// alignment per column, and rectangular rows whose payloads carry neither
+    /// leading or trailing spaces nor line breaks. Applying
+    /// [`super::canonical_render`] to the result therefore produces a table that
+    /// [`super::canonical_parse`] reads back unchanged.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use mdtablefix::table::canonical::{Align, canonical_repair};
+    ///
+    /// let lines = vec![
+    ///     "  Name | Value  ".to_string(),
+    ///     " --- | ---: ".to_string(),
+    ///     " alpha | 1 ".to_string(),
+    ///     " lone ".to_string(),
+    /// ];
+    /// let table = canonical_repair(&lines);
+    /// assert_eq!(
+    ///     table.align,
+    ///     vec![Align::None, Align::Right],
+    ///     "repair must retain alignment"
+    /// );
+    /// assert_eq!(
+    ///     table.rows.len(),
+    ///     3,
+    ///     "repair must keep all nonempty content rows"
+    /// );
+    /// assert_eq!(
+    ///     table.rows[2],
+    ///     vec!["lone".to_string(), String::new()],
+    ///     "short rows must receive empty cells"
+    /// );
+    /// ```
+    pub fn canonical_repair(raw: &[String]) -> Table;
+    ensures(out =>
+        wf(out@),
+    );
+    before {
+        let (rows, align, columns) = recover_rows(raw);
+        let align = pad_align(align, columns);
+        let rows = rectangular_rows(rows, columns);
     }
-}
+    proof_after {
 
-/// Appends empty cells to `out` until it holds `columns` cells.
-fn blank_row(columns: usize, out: Vec<String>) -> Vec<String> {
-    if out.len() >= columns {
-        out
-    } else {
-        let mut next = out;
-        next.push(String::from_str(""));
-        blank_row(columns, next)
     }
-}
-
-/// Copies every cell of `row` into a new vector, from `index`.
-fn copy_row(row: &[String], index: usize, out: Vec<String>) -> Vec<String> {
-    if index >= row.len() {
-        out
-    } else {
-        let mut next = out;
-        next.push(row[index].clone());
-        copy_row(row, index + 1, next)
+    after {
+        Table { rows, align }
     }
 }

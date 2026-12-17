@@ -4,10 +4,14 @@
 //! point only relative to the pipeline's own notion of a table. This module
 //! states that notion directly. A [`Table`] is rectangular, has at least one
 //! column, carries one [`Align`] per column, and its payloads contain no
-//! leading or trailing spaces and no line breaks. For every such table `t`,
+//! leading or trailing ASCII spaces and no carriage return or line feed.
+//! For every such table `t`,
 //! [`canonical_parse`] of [`canonical_render`]`(t)` returns `t`. That is the
-//! theorem issue #487 asks for, and `verus/lib.rs` proves it about the bodies
-//! in this module rather than about a model free to drift from them.
+//! local property targeted by issue #487. The Verus entry point includes these
+//! executable bodies and proves their refinement and round-trip composition.
+//!
+//! Every other Rust character is permitted, including U+001D and U+001F.
+//! No payload character is reserved as parser state.
 //!
 //! Three properties are stated separately because they can fail separately:
 //!
@@ -24,11 +28,11 @@
 //! [`canonical_repair`] bridges arbitrary lines to the model, but it is outside
 //! the theorem and guarantees only that its result is well formed.
 //!
-//! Display width is the one external contract. The proof reasons about it only
-//! through the properties `docs/verification.md` records: it is non-negative,
-//! zero for the empty string, additive over concatenation, and one for an
-//! ASCII space. The Unicode tables themselves are trusted, as Unicode width
-//! always must be.
+//! Display width is a deterministic measurement of the entire escaped string.
+//! Empty text occupies zero columns. Unicode ligatures can span concatenation
+//! boundaries, so measuring fragments independently would change the result.
+//! Replacing this measurement with byte length makes the `漢漢` regression
+//! emit six dashes instead of four.
 //!
 //! The theorem's next step is compositional: this result is about one table,
 //! and applying the reflow pipeline's other passes in a different order is
@@ -36,18 +40,71 @@
 
 #[cfg(not(verus_keep_ghost))]
 use unicode_width::UnicodeWidthStr;
+#[cfg(verus_keep_ghost)]
+use vstd::prelude::*;
 
+include!("../verified_kernel_macros.rs");
+
+/// Erases local proof annotations from ordinary executable builds.
+#[cfg(not(verus_keep_ghost))]
+macro_rules! canonical_proof {
+    ($($tokens:tt)*) => {};
+}
+/// Expands local proof annotations through the pinned verifier.
+#[cfg(verus_keep_ghost)]
+macro_rules! canonical_proof { ($($tokens:tt)*) => { vstd::prelude::proof! { $($tokens)* } }; }
+
+#[path = "canonical/parse.rs"]
 mod parse;
+#[path = "canonical/render.rs"]
 mod render;
+#[path = "canonical/repair.rs"]
 mod repair;
-mod text;
-
 #[cfg(test)]
+#[path = "canonical/tests.rs"]
 mod tests;
-
+#[path = "canonical/text.rs"]
+mod text;
 pub use parse::canonical_parse;
 pub use render::canonical_render;
 pub use repair::canonical_repair;
+
+#[cfg(verus_keep_ghost)]
+#[path = "canonical/delimiter_lemmas.rs"]
+pub mod delimiter_lemmas;
+#[cfg(verus_keep_ghost)]
+#[path = "canonical/escape_lemmas.rs"]
+pub mod escape_lemmas;
+#[cfg(verus_keep_ghost)]
+#[path = "canonical/model.rs"]
+pub mod model;
+#[cfg(verus_keep_ghost)]
+#[path = "canonical/normalize_lemmas.rs"]
+pub mod normalize_lemmas;
+#[cfg(verus_keep_ghost)]
+#[path = "canonical/render_lines_lemmas.rs"]
+pub mod render_lines_lemmas;
+#[cfg(verus_keep_ghost)]
+#[path = "canonical/row_borders.rs"]
+pub mod row_borders;
+#[cfg(verus_keep_ghost)]
+#[path = "canonical/row_lemmas.rs"]
+pub mod row_lemmas;
+#[cfg(verus_keep_ghost)]
+#[path = "canonical/separator_lemmas.rs"]
+pub mod separator_lemmas;
+#[cfg(verus_keep_ghost)]
+#[path = "canonical/text_spec.rs"]
+pub mod text_spec;
+#[cfg(verus_keep_ghost)]
+#[path = "canonical/theorem.rs"]
+pub mod theorem;
+#[cfg(verus_keep_ghost)]
+#[path = "canonical/trim_lemmas.rs"]
+pub mod trim_lemmas;
+#[cfg(verus_keep_ghost)]
+#[path = "canonical/width_lemmas.rs"]
+pub mod width_lemmas;
 
 /// How a column's cells are aligned in the delimiter row.
 ///
@@ -74,8 +131,7 @@ pub enum Align {
 /// breaks. [`canonical_repair`] always produces a table of this shape; a table
 /// built by hand must uphold it, because [`canonical_render`] indexes rows by
 /// column.
-#[derive(Clone)]
-#[cfg_attr(not(verus_keep_ghost), derive(Debug, Eq, PartialEq))]
+#[cfg_attr(not(verus_keep_ghost), derive(Clone, Debug, Eq, PartialEq))]
 pub struct Table {
     /// Content rows in document order, including the header at index zero.
     pub rows: Vec<Vec<String>>,
@@ -83,22 +139,41 @@ pub struct Table {
     pub align: Vec<Align>,
 }
 
-/// Display width of `text` in terminal columns.
-///
-/// Width is measured with `unicode-width`, so a wide CJK character counts as
-/// two columns and a combining mark as none. It is not byte length and not
-/// character count; the canonical renderer pads by this measure so a table's
-/// columns line up in a terminal.
-///
-/// # Examples
-///
-/// ```
-/// use mdtablefix::table::canonical::display_width;
-///
-/// assert_eq!(display_width("abc"), 3);
-/// assert_eq!(display_width("漢"), 2);
-/// assert_eq!(display_width(""), 0);
-/// ```
-#[cfg(not(verus_keep_ghost))]
-#[must_use]
-pub fn display_width(text: &str) -> usize { UnicodeWidthStr::width(text) }
+verified_kernel_function! {
+    /// Display width of `text` in terminal columns.
+    ///
+    /// Width is measured with `unicode-width`, so a wide CJK character counts as
+    /// two columns and a combining mark as none. It is not byte length and not
+    /// character count; the canonical renderer pads by this measure so a table's
+    /// columns line up in a terminal.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use mdtablefix::table::canonical::display_width;
+    ///
+    /// assert_eq!(
+    ///     display_width("abc"),
+    ///     3,
+    ///     "ASCII letters must occupy one column each"
+    /// );
+    /// assert_eq!(
+    ///     display_width("漢"),
+    ///     2,
+    ///     "the CJK witness must occupy two columns"
+    /// );
+    /// assert_eq!(display_width(""), 0, "empty text must have zero width");
+    /// ```
+    #[cfg_attr(verus_keep_ghost, verifier::external_body)]
+    pub fn display_width(text: &str) -> usize;
+    ensures(out =>
+        out as nat == model::width(text@),
+        text@.len() == 0 ==> out == 0,
+    );
+    {
+        #[cfg(not(verus_keep_ghost))]
+        { UnicodeWidthStr::width(text) }
+        #[cfg(verus_keep_ghost)]
+        { unimplemented!() }
+    }
+}

@@ -31,6 +31,13 @@ pub mod production_fence;
 #[path = "../src/fences/plan.rs"]
 pub mod production_plan;
 
+/// Canonical table parsing and rendering shared with ordinary Cargo builds.
+///
+/// Their sequence contracts and round-trip proof live beside the executable
+/// bodies. Display width remains an external contract.
+#[path = "../src/table/canonical.rs"]
+pub mod production_table;
+
 use production_classify::LineClass;
 
 /// State relevant to a structural decision after source scanning.
