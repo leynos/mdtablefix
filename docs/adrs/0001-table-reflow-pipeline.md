@@ -35,8 +35,7 @@ The table reflow pipeline now follows these rules:
 - Re-escape literal pipe characters in non-leading cells when rebuilding a
   protected row, so reparsing preserves the original cell boundaries.
 - Measure column widths with `UnicodeWidthStr::width` and keep separator
-  cells at least three positions wide, counting alignment colons. At the
-  minimum width the four spellings are `---`, `:--`, `--:`, and `:-:`.
+  columns at a minimum width of three dashes while preserving alignment markers.
 - Apply the enabled table substitutions to buffered table lines before calling
   `reflow_table`, with code-emphasis repair first and ellipsis replacement
   second, so the formatter sees the final cell contents.
@@ -73,3 +72,7 @@ that parsing a rendered table recovers the normalized payloads and alignments,
 including U+001D, U+001F, and literal pipes. The
 [verification ledger](../verification.md) describes the width contract and the
 boundary between this model and production reflow.
+
+The minimum of three dashes in the original decision describes an unaligned
+column. Separator cells occupy at least three positions, counting alignment
+colons. The minimum spellings are `---`, `:--`, `--:`, and `:-:`.
