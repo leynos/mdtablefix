@@ -1,4 +1,9 @@
-//! The column maximum is computed on escaped, emitted cell text.
+//! Proves that column widths describe escaped, emitted cell text.
+//!
+//! The lemmas characterize `model::widths` as the maximum whole-string width
+//! of each escaped payload, subject to the separator minimum. The round-trip
+//! theorem uses this bound to show that parsing removes renderer padding
+//! without changing payloads.
 use vstd::prelude::*;
 
 use super::{model::*, text_spec::*};

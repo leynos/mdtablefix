@@ -69,3 +69,8 @@ fn bench_internals_surface_compiles() {
     let cases = trybuild::TestCases::new();
     cases.pass("tests/ui/bench_internals_pass.rs");
 }
+
+#[test]
+fn verified_loop_accepts_optional_ghost_state() {
+    trybuild::TestCases::new().pass("tests/ui/verified_loop_ghost_loop_pass.rs");
+}

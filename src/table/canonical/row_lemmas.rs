@@ -1,4 +1,9 @@
-//! Row inversion lemmas for the canonical table renderer.
+//! Proves that parsing a rendered row recovers its normalized cells.
+//!
+//! The lemmas invert `model`'s padded row construction, using
+//! `escape_lemmas` for escaped pipes, `row_borders` for boundary removal, and
+//! `text_spec` for splitting and trimming. They provide the row-level step
+//! used by the round-trip theorem.
 use vstd::prelude::*;
 
 use super::{

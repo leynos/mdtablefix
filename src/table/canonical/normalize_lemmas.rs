@@ -1,4 +1,9 @@
-//! Character-sequence lemmas for line-break repair and canonical trimming.
+//! Proves the character normalization used by malformed-input repair.
+//!
+//! `filter_breaks` removes CR and LF, while the lemmas establish that this
+//! filtering and the `text_spec` trimming operations produce normalized cell
+//! payloads. These obligations support `canonical_repair` without extending
+//! the render/parse round-trip theorem to malformed input.
 use vstd::prelude::*;
 
 use super::{

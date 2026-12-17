@@ -1,4 +1,8 @@
-//! Proofs that rendered delimiter cells preserve their alignment tags.
+//! Proves the separator grammar preserves alignment tags and shape.
+//!
+//! The lemmas characterize `model::separator`, including its three-character
+//! minimum, so `delimiter_lemmas` can prove that parsing the delimiter row
+//! recovers the table's per-column alignments.
 use vstd::prelude::*;
 
 use super::{

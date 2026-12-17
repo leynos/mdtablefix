@@ -390,3 +390,6 @@ proptest! {
         prop_assert!(widths.iter().all(|width| *width == widths[1]), "narrow rows must share the same width");
     }
 }
+
+#[path = "tests/recovery.rs"]
+mod recovery;

@@ -1,4 +1,8 @@
-//! Structural borders of rendered rows, independent of payload spelling.
+//! Proves how the outer pipe borders of rendered rows are recovered.
+//!
+//! These lemmas strip the first and last boundary from `model::render_row`
+//! output without inspecting cell payloads. `row_lemmas` uses them to connect
+//! the structural row shape to the cell-splitting and padding proofs.
 use vstd::prelude::*;
 
 use super::{

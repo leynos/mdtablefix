@@ -1,4 +1,9 @@
-//! Delimiter-cell grammar and column alignment decoding for canonical tables.
+//! Defines the delimiter-cell grammar used to decode canonical alignments.
+//!
+//! The executable helpers recognize separator cells and validate a complete
+//! delimiter row. The ghost predicates and lemmas connect that grammar to
+//! `model::alignment` and `model::parse_alignments`, which the parent `parse`
+//! module uses to preserve each column's alignment tag.
 
 #[cfg(verus_keep_ghost)]
 use vstd::prelude::*;

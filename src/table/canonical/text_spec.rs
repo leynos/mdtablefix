@@ -1,4 +1,9 @@
-//! Character-sequence semantics for escaping and layout padding.
+//! Specifies escaping, unescaping, splitting, and layout-space operations.
+//!
+//! These sequence functions are the ghost counterparts used by the
+//! executable text helpers in `text.rs`. The escape, row, trim, and delimiter
+//! lemma modules use them to state and prove the parser's character-level
+//! behaviour.
 use vstd::prelude::*;
 verus! {
 

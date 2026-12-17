@@ -1,4 +1,9 @@
-//! Inversion of the ASCII padding used by canonical rendering.
+//! Proves that canonical layout padding disappears when cells are parsed.
+//!
+//! The lemmas characterize normalized payloads and show how `text_spec`
+//! trimming removes arbitrary leading and trailing ASCII padding while
+//! preserving the cell contents. `row_lemmas` uses this result to invert the
+//! renderer's padded cells.
 use vstd::prelude::*;
 
 use super::text_spec::*;

@@ -1,4 +1,8 @@
-//! Proof that canonical rendering never places a line break inside an output line.
+//! Proves canonical rendering produces lines without embedded line breaks.
+//!
+//! The lemmas apply `model`'s row and separator constructors to safe payloads
+//! and establish that escaping and padding preserve line-break freedom. The
+//! resulting guarantee supplies the line structure expected by `model::parse`.
 use vstd::prelude::*;
 
 use super::{

@@ -1,4 +1,8 @@
-//! Inductive character-sequence lemmas for canonical table escaping.
+//! Proves the character-sequence steps used by canonical escaping and splitting.
+//!
+//! The lemmas establish escape/unescape inversion and how escaped prefixes
+//! behave during row splitting. They justify the text operations in
+//! `text_spec` and support the rendered-row inversion in `row_lemmas`.
 use vstd::prelude::*;
 
 use super::text_spec::{escape, split, unescape};

@@ -1,4 +1,9 @@
-//! Canonical table round trip by composition of independently checked lemmas.
+//! Composes the canonical table lemmas into the render/parse round-trip proof.
+//!
+//! The theorem combines cell escaping and row inversion, emitted-width and
+//! padding facts, and delimiter alignment recovery from the neighbouring lemma
+//! modules. Under `model::wf`, it establishes the local canonical
+//! model property and makes no claim about production reflow or pass ordering.
 use vstd::prelude::*;
 
 use super::{

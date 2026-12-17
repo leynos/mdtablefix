@@ -1,4 +1,10 @@
-//! Canonical table semantic values and deterministic emitted widths.
+//! Defines the canonical table model and its render/parse specifications.
+//!
+//! `TableView`, `wf`, `width`, and the row, separator, render, and parse
+//! functions describe the semantic values and deterministic emitted widths.
+//! The executable adapters in the parent module are tied to these specs; the
+//! lemma modules establish their local properties and compose them in
+//! `theorem`.
 
 use vstd::prelude::*;
 

@@ -107,7 +107,9 @@ The shared `verified_loop_function!` macro also accepts an optional
 iteration. Use it when an invariant needs a snapshot of the pre-iteration
 state. It is erased from ordinary Cargo builds. The table kernel reuses the
 shared macro and sequence operations, keeping the executable loop body and its
-Verus contract together.
+Verus contract together. The compile-pass fixture
+`tests/ui/verified_loop_ghost_loop_pass.rs` checks invocation with and without
+the optional block.
 
 ## Verus verification
 

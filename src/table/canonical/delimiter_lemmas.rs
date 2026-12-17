@@ -1,4 +1,9 @@
-//! The delimiter row is parsed as alignments at its distinguished position.
+//! Specifies and proves recovery of the canonical table's alignment row.
+//!
+//! `delimiter_cells` builds the separator cells and `delimiter_widths` records
+//! their emitted widths. The lemmas connect `model::separator` and
+//! `separator_lemmas` to `row_lemmas`, showing that the parser recovers one
+//! alignment per column from the distinguished delimiter row.
 use vstd::prelude::*;
 
 use super::{
