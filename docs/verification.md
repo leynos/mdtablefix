@@ -283,6 +283,17 @@ are computed after pipe escaping, are at least three, and equal the maximum
 emitted width or the separator minimum. It does not prove the Unicode width
 tables.
 
+For a negative control, mirror the proof tree with `mirror_verus_proof_tree`
+from `scripts/verus-mutation-mirror.sh`. In the mirror's
+`src/table/canonical/text.rs`, replace the call
+`super::display_width(escape_payload(payload).as_str())` in `emitted_width` with
+`escape_payload(payload).as_str().as_bytes_vec().len()`. Run the pinned Verus
+harness on the mirror's `lib.rs`. At revision `95de376`, Verus verified 354
+obligations and rejected one, the refinement postcondition
+`out as nat == super::model::width(escape(payload@))`. The executable witness
+`漢漢` occupies four columns and six bytes. The abstract maximum lemma still
+holds. Changing only the trusted adapter body would evade verification.
+
 `canonical_repair` is proved only to produce a well-formed table. Its
 malformed-input policy is not part of the round-trip theorem. The property
 tests and fixture sweep remain executable evidence in addition to the proof.

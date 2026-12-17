@@ -256,6 +256,11 @@ verified_loop_function! {
     /// );
     /// ```
     ///
+    /// On unframed input the immediately preceding backslash escapes a
+    /// final pipe even after another backslash. For example, `a\\|` yields
+    /// `a\|`. Production `split_cells` treats an even backslash count as a
+    /// border here. Rendered rows always separate the border with a space.
+    ///
     /// A row of a different width is rejected:
     ///
     /// ```

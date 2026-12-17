@@ -91,8 +91,14 @@ width per column. `canonical_parse` rejects embedded line breaks, splits on
 unescaped pipes, removes ASCII layout spaces, and recovers alignment from the
 second line. `canonical_repair` handles malformed input separately and is
 proved only to return a well-formed table. Keep the scanning, padding, and
-proof helpers private to this model and its tests. Production reflow continues
-to handle continuation rows through its existing pipeline. See
+proof helpers private to this model and its tests. In
+`tests/canonical_tables.rs`, extract contiguous pipe-prefixed runs for paired
+document checks and round trips of unpaired table samples. Only the fixture
+adapter unfolds adjacent row borders and removes the offset fixture’s escaped
+delimiter. Recover continuation rows and convert HTML before checking those
+pairs. A delimiter without a header or a single pipe-prefixed line falls
+outside the table domain. Production reflow continues to handle continuation
+rows through its existing pipeline. See
 [ADR 0001](adrs/0001-table-reflow-pipeline.md) and the
 [verification ledger](verification.md).
 
