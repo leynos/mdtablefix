@@ -191,8 +191,8 @@ or further manipulation.
    (CJK) text, emoji, and accented characters align by display width rather
    than byte count.
 4. `format_rows` and `insert_separator` emit the final table. Separator cells
-   preserve alignment markers, and each separator column is widened to at least
-   three dashes to keep Markdown linters satisfied.
+   occupy at least three positions, including any alignment colons. A centred
+   column of width three therefore uses `:-:`.
 
 The parse stage converts `Cell` values to strings only after structural row
 recovery. Formatting then uses `emitted_cell_width`, which measures the escaped

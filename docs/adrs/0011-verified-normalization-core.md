@@ -202,3 +202,37 @@ The marker-family control is stated at the specification level.
 production body, and requires `lemma_witness_marker_family_holds_the_region` to
 fail, so the specification's own marker comparison is pinned and not only the
 production code that realises it.
+
+## Addendum (2026-12-17)
+
+Issue #487 adds a canonical table kernel to the production-used proof entry
+point. The executable `canonical_render` and `canonical_parse` functions carry
+specifications in their shared bodies. A `TableView` records every payload as a
+Unicode scalar sequence, the rectangular row and column structure, and each
+column's alignment. The renderer specification computes a deterministic maximum
+over the escaped emitted payloads and applies the separator minimum. Parsing
+keeps the delimiter row's role explicit, recovers the same alignment sequence,
+splits only on unescaped pipes, and trims layout padding. Lemmas establish
+escape/unescape inversion, splitting of joined escaped cells, removal of
+renderer padding, width maximum, and delimiter alignment. Their composition
+proves `parse(render(t)) == Some(t)` for every well-formed canonical table.
+
+The single external contract is `display_width`. Its implementation measures
+the entire escaped string with `unicode-width`. Its abstract width is
+uninterpreted by the proof and has only the whole-string equality and
+zero-for-empty clauses. No additivity clause is assumed. The proof therefore
+establishes width selection relative to that external measurement. The repair
+function is outside the round-trip theorem and has a separate proof that it
+produces a well-formed table.
+
+The witness proof uses two rows and two columns with a literal `\|` payload and
+two CJK characters, and the executable property test generates Unicode
+characters except carriage return and line feed. Negative controls mutate pipe
+escaping, byte-based width, and delimiter alignment, and each mutation fails
+its corresponding proof obligation. These proofs complement the existing
+property tests.
+
+The ledger marks render and parse as local functional correctness and records
+the width contract as unverified. The theorem covers one canonical table. It
+does not establish cross-pass preservation or that layout is the final
+content-changing pass. That broader ordering question remains issue #484.

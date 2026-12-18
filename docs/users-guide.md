@@ -1045,6 +1045,52 @@ it does not enable ordered-list renumbering implicitly. Library callers that
 want renumbering must use `process_stream_opts` with `Options::renumber` set to
 `true`. The command-line `--renumber` flag opts into the same option.
 
+### Canonical table model
+
+`mdtablefix::table::canonical` provides a separate normalized table model for
+library callers who need to inspect or render Markdown table rows. Its `Table`
+stores content rows and one `Align` value per column. Source delimiter widths
+are not retained. `canonical_render` and `canonical_parse` round-trip
+well-formed tables. They require at least one row and one column, equal row
+lengths and one alignment per column. Cells exclude carriage returns, line
+feeds and outer ASCII spaces. Parsing expects the alignment delimiter on the
+second line and returns `None` for input outside that model.
+
+```rust
+use mdtablefix::table::canonical::{
+    canonical_parse, canonical_render, canonical_repair, Align, Table,
+};
+
+let table = Table {
+    rows: vec![
+        vec!["Name".to_string(), "Value".to_string()],
+        vec!["alpha".to_string(), "1 | 2".to_string()],
+    ],
+    align: vec![Align::Left, Align::Right],
+};
+let lines = canonical_render(&table);
+assert_eq!(
+    canonical_parse(&lines),
+    Some(table),
+    "canonical rendering must parse back to the same table",
+);
+
+let ragged = ["| Name | Value |", "| :--- | ---: |", "| alpha |"].map(String::from);
+let repaired = canonical_repair(&ragged);
+assert_eq!(repaired.rows[1], ["alpha", ""], "repair pads the short row");
+assert_eq!(
+    canonical_parse(&canonical_render(&repaired)),
+    Some(repaired),
+    "the repaired table also round-trips",
+);
+```
+
+`canonical_repair` accepts malformed lines and returns a well-formed `Table`,
+but its recovery policy does not guarantee that the result matches the caller’s
+intended content. `display_width` measures the display width of the whole
+string in columns. This canonical API does not change the production reflow
+pipeline or its output.
+
 ### Atomic in-place rewrites
 
 `rewrite(path)` and `rewrite_no_wrap(path)` give library callers the same

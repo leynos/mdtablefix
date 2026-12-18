@@ -64,3 +64,15 @@ directly, so `\|` contributes a literal pipe without substituting a payload
 character. Parsed cells are converted to strings after structural parsing,
 before width calculation and formatting. This removes the U+001D and U+001F
 sentinels while preserving the intended table-reflow behaviour.
+
+## Addendum (2026-12-17)
+
+The [canonical table proof](0011-verified-normalization-core.md) establishes
+that parsing a rendered table recovers the normalized payloads and alignments,
+including U+001D, U+001F, and literal pipes. The
+[verification ledger](../verification.md) describes the width contract and the
+boundary between this model and production reflow.
+
+The minimum of three dashes in the original decision describes an unaligned
+column. Separator cells occupy at least three positions, counting alignment
+colons. The minimum spellings are `---`, `:--`, `--:`, and `:-:`.
