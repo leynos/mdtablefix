@@ -7,10 +7,16 @@
 //! method, and parent, so the transition tests can assert on the structured
 //! observation rather than on its rendering.
 //!
-//! It is local to `src/process/buffer/`. Statelet's own capture subscriber is
-//! documented as local too; neither is a shared utility, and roadmap task
-//! 6.3.1 owns that extraction. The module's line count is evidence for the
-//! validation note.
+//! It lives in `src/process/buffer/` and is test-only. A `#[cfg(test)]`
+//! re-export from `crate::process` lets tests elsewhere in the crate reach it.
+//! Statelet's own capture subscriber is documented as local too; neither is a
+//! shared utility, and roadmap task 6.3.1 owns that extraction. The module's
+//! line count is evidence for the validation note.
+//!
+//! Each field's record count is kept beside its value, because the value map is
+//! keyed by field name and a second record of one field overwrites the first
+//! without leaving a trace. A count of one on a boundary field is what proves
+//! the boundary recorded its outcome exactly once.
 //!
 //! The subscriber is installed with [`tracing::subscriber::with_default`],
 //! which scopes it to the calling thread, so the tests keep running in
@@ -38,7 +44,7 @@ use crate::process::{Options, process_stream_opts};
 
 /// How a value reached the subscriber.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Via {
+pub(crate) enum Via {
     /// Delivered through `Visit::record_str`.
     Str,
     /// Delivered through `Visit::record_debug`.
@@ -47,48 +53,56 @@ pub(super) enum Via {
 
 /// One recorded field value and how it arrived.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct CapturedValue {
+pub(crate) struct CapturedValue {
     /// The recorded text.
-    pub(super) text: String,
+    pub(crate) text: String,
     /// How `tracing` delivered the value.
-    pub(super) via: Via,
+    pub(crate) via: Via,
 }
 
 /// Everything the subscriber observed about one span.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct CapturedSpan {
+pub(crate) struct CapturedSpan {
     /// The creation-order identifier `tracing` assigned.
-    pub(super) id: u64,
+    pub(crate) id: u64,
     /// The span this one was created under, if any.
-    pub(super) parent: Option<u64>,
+    pub(crate) parent: Option<u64>,
     /// The span's name, from its metadata.
-    pub(super) name: String,
+    pub(crate) name: String,
     /// Every field the span declared, in metadata order.
-    pub(super) declared: Vec<String>,
+    pub(crate) declared: Vec<String>,
     /// The values recorded on the span, keyed by field name.
-    pub(super) values: BTreeMap<String, CapturedValue>,
+    pub(crate) values: BTreeMap<String, CapturedValue>,
+    /// How many times each field was recorded, keyed by field name.
+    pub(crate) record_counts: BTreeMap<String, usize>,
 }
 
 impl CapturedSpan {
     /// The recorded value for `field`, or `None` when it was not recorded.
     #[must_use]
-    pub(super) fn value(&self, field: &str) -> Option<&CapturedValue> { self.values.get(field) }
+    pub(crate) fn value(&self, field: &str) -> Option<&CapturedValue> { self.values.get(field) }
+
+    /// How many times the span recorded `field`; zero when never recorded.
+    #[must_use]
+    pub(crate) fn record_count(&self, field: &str) -> usize {
+        self.record_counts.get(field).copied().unwrap_or(0)
+    }
 
     /// The recorded text for `field`, or `None` when it was not recorded.
     #[must_use]
-    pub(super) fn text(&self, field: &str) -> Option<&str> {
+    pub(crate) fn text(&self, field: &str) -> Option<&str> {
         self.value(field).map(|value| value.text.as_str())
     }
 
     /// Whether the span declared `field`.
     #[must_use]
-    pub(super) fn declares(&self, field: &str) -> bool {
+    pub(crate) fn declares(&self, field: &str) -> bool {
         self.declared.iter().any(|declared| declared == field)
     }
 
     /// Whether this span is a transition boundary span.
     #[must_use]
-    pub(super) fn is_transition(&self) -> bool { self.declares("transition.name") }
+    pub(crate) fn is_transition(&self) -> bool { self.declares("transition.name") }
 }
 
 /// One span's live state inside the subscriber.
@@ -101,6 +115,8 @@ struct SpanState {
     declared: Vec<String>,
     /// The values recorded so far.
     values: BTreeMap<String, CapturedValue>,
+    /// How many times each field has been recorded so far.
+    counts: BTreeMap<String, usize>,
     /// The span this one was created under.
     parent: Option<u64>,
 }
@@ -121,7 +137,7 @@ struct Capture {
 /// Cloning shares the same state, so [`capturing`] can install one handle in
 /// the scoped dispatcher and read through another after the closure returns.
 #[derive(Clone)]
-pub(super) struct CaptureSubscriber {
+pub(crate) struct CaptureSubscriber {
     /// Shared state, so `&self` methods can mutate it.
     state: Arc<Mutex<Capture>>,
     /// The maximum level this subscriber admits.
@@ -131,7 +147,7 @@ pub(super) struct CaptureSubscriber {
 impl CaptureSubscriber {
     /// Creates an empty subscriber admitting spans up to `max_level`.
     #[must_use]
-    pub(super) fn new(max_level: LevelFilter) -> Self {
+    pub(crate) fn new(max_level: LevelFilter) -> Self {
         Self {
             state: Arc::new(Mutex::new(Capture {
                 next_id: 1,
@@ -161,21 +177,33 @@ impl CaptureSubscriber {
                 name: span.name.clone(),
                 declared: span.declared.clone(),
                 values: span.values.clone(),
+                record_counts: span.counts.clone(),
             })
             .collect()
     }
 }
 
-/// Collects a span's field values into a map.
+/// Collects a span's field values and per-field record counts.
 struct FieldVisitor<'a> {
     /// The map the visitor fills.
     values: &'a mut BTreeMap<String, CapturedValue>,
+    /// The per-field record counts the visitor increments.
+    counts: &'a mut BTreeMap<String, usize>,
+}
+
+impl FieldVisitor<'_> {
+    /// Stores one recorded value and counts the record against its field.
+    fn record(&mut self, field: &tracing::field::Field, value: CapturedValue) {
+        let name = field.name().to_owned();
+        *self.counts.entry(name.clone()).or_insert(0) += 1;
+        self.values.insert(name, value);
+    }
 }
 
 impl Visit for FieldVisitor<'_> {
     fn record_str(&mut self, field: &tracing::field::Field, value: &str) {
-        self.values.insert(
-            field.name().to_owned(),
+        self.record(
+            field,
             CapturedValue {
                 text: value.to_owned(),
                 via: Via::Str,
@@ -184,8 +212,8 @@ impl Visit for FieldVisitor<'_> {
     }
 
     fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn fmt::Debug) {
-        self.values.insert(
-            field.name().to_owned(),
+        self.record(
+            field,
             CapturedValue {
                 text: format!("{value:?}"),
                 via: Via::Debug,
@@ -202,8 +230,10 @@ impl Subscriber for CaptureSubscriber {
     fn new_span(&self, attributes: &Attributes<'_>) -> Id {
         let metadata = attributes.metadata();
         let mut values = BTreeMap::new();
+        let mut counts = BTreeMap::new();
         attributes.record(&mut FieldVisitor {
             values: &mut values,
+            counts: &mut counts,
         });
 
         let mut state = self.state();
@@ -228,6 +258,7 @@ impl Subscriber for CaptureSubscriber {
                 name: metadata.name().to_owned(),
                 declared,
                 values,
+                counts,
                 parent,
             },
         );
@@ -241,6 +272,7 @@ impl Subscriber for CaptureSubscriber {
         };
         values.record(&mut FieldVisitor {
             values: &mut entry.values,
+            counts: &mut entry.counts,
         });
     }
 
@@ -292,7 +324,7 @@ fn ensure_global_subscriber() {
 ///
 /// The only outcome it does not reach is `flush`'s `verbatim` arm, which the
 /// driver cannot reach; `transition_tests`' module documentation explains why.
-pub(super) fn deterministic_document() -> Vec<String> {
+pub(crate) fn deterministic_document() -> Vec<String> {
     [
         "| a | b |",
         "| --- | --- |",
@@ -328,7 +360,7 @@ pub(super) fn deterministic_document() -> Vec<String> {
 }
 
 /// Runs a document through the public pipeline under a capturing subscriber.
-pub(super) fn observe(document: &[String]) -> Vec<CapturedSpan> {
+pub(crate) fn observe(document: &[String]) -> Vec<CapturedSpan> {
     let ((), spans) = capturing(LevelFilter::TRACE, || {
         drop(process_stream_opts(document, Options::default()));
     });
@@ -338,7 +370,7 @@ pub(super) fn observe(document: &[String]) -> Vec<CapturedSpan> {
 /// Runs `body` under a fresh capture subscriber and returns its output and
 /// every span it created.
 #[must_use]
-pub(super) fn capturing<T>(
+pub(crate) fn capturing<T>(
     max_level: LevelFilter,
     body: impl FnOnce() -> T,
 ) -> (T, Vec<CapturedSpan>) {

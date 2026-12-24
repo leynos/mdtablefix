@@ -1,5 +1,9 @@
 //! High-level Markdown stream processing.
 mod buffer;
+// The transition capture subscriber stays local to `src/process/buffer/`;
+// this re-export lets tests elsewhere in the crate reach it.
+#[cfg(test)]
+pub(crate) use buffer::transition_capture;
 #[cfg(test)]
 mod code_emphasis_tests;
 mod pipeline;
@@ -269,3 +273,42 @@ where
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod capture_count_tests {
+    //! Verifies the capture subscriber's per-field record counts.
+
+    use super::buffer::transition_capture::{deterministic_document, observe};
+
+    /// The four fields every transition boundary declares.
+    const CONTRACTED_FIELDS: [&str; 4] = [
+        "transition.name",
+        "transition.state.before",
+        "transition.event",
+        "transition.outcome",
+    ];
+
+    /// Every transition span records each contracted field exactly once.
+    #[test]
+    fn each_transition_field_is_recorded_once() {
+        let spans = observe(&deterministic_document());
+        let transitions = spans
+            .iter()
+            .filter(|span| span.is_transition())
+            .collect::<Vec<_>>();
+        assert!(
+            !transitions.is_empty(),
+            "the deterministic document must capture at least one transition span"
+        );
+        for span in transitions {
+            for field in CONTRACTED_FIELDS {
+                assert_eq!(
+                    span.record_count(field),
+                    1,
+                    "the {} span must record {field} exactly once",
+                    span.name
+                );
+            }
+        }
+    }
+}

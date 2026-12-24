@@ -152,3 +152,38 @@ fn scan_continuation_filter_distinguishes_closed_and_open_spans() {
         Some(1)
     );
 }
+
+/// Runs `document` through [`crate::wrap::wrap_text`] under a capture subscriber.
+///
+/// Returns the wrapped lines beside the spans the run created, so a test can
+/// compare the lines with a run made under no subscriber.
+fn capture_wrap(
+    document: &[String],
+    width: usize,
+) -> (
+    Vec<String>,
+    Vec<crate::process::transition_capture::CapturedSpan>,
+) {
+    crate::process::transition_capture::capturing(
+        tracing::level_filters::LevelFilter::TRACE,
+        || crate::wrap::wrap_text(document, width),
+    )
+}
+
+/// The capture subscriber is reachable from `wrap` tests through the
+/// `#[cfg(test)]` re-export, and capturing a wrap leaves its output unchanged.
+#[test]
+fn captured_wrap_matches_plain_wrap_text() {
+    let document = [
+        "- item `code".to_owned(),
+        "  continued across lines`".to_owned(),
+    ];
+
+    let (captured, _spans) = capture_wrap(&document, 80);
+    let plain = crate::wrap::wrap_text(&document, 80);
+
+    assert_eq!(
+        captured, plain,
+        "installing the capture subscriber must not change the wrapped lines"
+    );
+}

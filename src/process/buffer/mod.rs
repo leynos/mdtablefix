@@ -357,7 +357,7 @@ impl ProcessBuffer {
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-mod transition_capture;
+pub(crate) mod transition_capture;
 #[cfg(test)]
 mod transition_props;
 #[cfg(test)]
