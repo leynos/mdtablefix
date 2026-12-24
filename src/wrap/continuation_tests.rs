@@ -187,3 +187,77 @@ fn captured_wrap_matches_plain_wrap_text() {
         "installing the capture subscriber must not change the wrapped lines"
     );
 }
+
+/// The three continuation boundaries the bare arm instruments.
+const BARE_BOUNDARIES: [&str; 3] = [
+    "apply_continuation_chunk",
+    "update_span_state",
+    "reopen_pending_span",
+];
+
+/// A document that reaches every continuation boundary.
+///
+/// The first line is long enough to defer with no open span, and the second
+/// opens a new span midway through the chunk, which is the close-and-reopen
+/// arm that calls `reopen_pending_span`.
+fn boundary_document() -> Vec<String> {
+    [
+        "- item text that is long enough to wrap onto a tail line beyond width",
+        "  aaa `a",
+    ]
+    .iter()
+    .map(|line| (*line).to_owned())
+    .collect()
+}
+
+/// Renders one bare-arm span as its name, mode, and delivery method.
+fn render_bare_span(span: &crate::process::transition_capture::CapturedSpan) -> String {
+    let mode = span.text("mode").unwrap_or("missing");
+    let via = span
+        .value("mode")
+        .map_or("missing".to_owned(), |value| format!("{:?}", value.via));
+    format!("{} mode={mode} via={via}", span.name)
+}
+
+/// The bare plain-`tracing` arm reports one `mode` field on each boundary.
+#[test]
+fn bare_arm_reports_one_mode_field_per_boundary() {
+    use std::collections::BTreeSet;
+
+    let (_, spans) = capture_wrap(&boundary_document(), 40);
+    let boundaries = spans
+        .iter()
+        .filter(|span| BARE_BOUNDARIES.contains(&span.name.as_str()))
+        .collect::<Vec<_>>();
+    let names = boundaries
+        .iter()
+        .map(|span| span.name.as_str())
+        .collect::<BTreeSet<_>>();
+    let expected = BARE_BOUNDARIES.into_iter().collect::<BTreeSet<_>>();
+    assert_eq!(
+        names, expected,
+        "the document must reach all three continuation boundaries"
+    );
+    for span in &boundaries {
+        assert_eq!(
+            span.declared,
+            vec!["mode".to_owned()],
+            "the {} bare span must declare only the mode field",
+            span.name
+        );
+        assert_eq!(
+            span.record_count("mode"),
+            1,
+            "the {} bare span must record mode exactly once",
+            span.name
+        );
+    }
+    let rendered = boundaries
+        .iter()
+        .map(|span| render_bare_span(span))
+        .collect::<Vec<_>>()
+        .join("\n");
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("continuation-transition-sequence", rendered);
+    });
+}

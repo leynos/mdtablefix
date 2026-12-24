@@ -51,13 +51,28 @@ mod tests;
 /// Centralises the join/update/dispatch path shared by the prefixed and
 /// non-prefixed continuation branches in `handle_pending_continuation`.
 /// Returns silently when `state.pending_prefix` is `None`.
+// The explicit unit return type keeps `tracing`'s generated return edge on a
+// line inside the function body. With an implicit unit return the attribute
+// expansion places that edge on the identifier's line, above this multi-line
+// signature, and Whitaker's `bumpy_road_function` lint raises an internal
+// compiler error on the out-of-range segment.
+#[expect(
+    clippy::unused_unit,
+    reason = "explicit unit return type works around a Whitaker bumpy_road_function ICE on \
+              instrumented functions whose multi-line signature has an implicit unit return"
+)]
+#[tracing::instrument(
+    level = "trace",
+    skip_all,
+    fields(mode = ?state.pending_prefix.as_ref().map(|pending| &pending.continuation_mode))
+)]
 pub(super) fn apply_continuation_chunk(
     text: &str,
     source_line: &str,
     hard_break: bool,
     writer: &mut ParagraphWriter<'_>,
     state: &mut ParagraphState,
-) {
+) -> () {
     if should_emit_verbatim_for_width(text, state)
         && emit_verbatim_for_width(source_line, hard_break, writer, state)
     {
@@ -227,6 +242,7 @@ fn disable_tail_reflow_after_reopen(pending: &mut PendingPrefix) {
 /// span, and preserving it would emit an MD038 (space-inside-code-span)
 /// violation. Returns `true` when the reopened span is already closed,
 /// signalling the caller to flush immediately.
+#[tracing::instrument(level = "trace", skip_all, fields(mode = ?pending.continuation_mode))]
 fn reopen_pending_span(
     writer: &mut ParagraphWriter<'_>,
     pending: &mut PendingPrefix,

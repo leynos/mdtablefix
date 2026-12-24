@@ -107,6 +107,7 @@ pub(super) enum SpanStateUpdate {
 ///
 /// The result distinguishes an unfinished span, a close-and-reopen boundary,
 /// and a safe flush so callers never merge text across a fence transition.
+#[tracing::instrument(level = "trace", skip_all, fields(mode = ?pending.continuation_mode))]
 pub(super) fn update_span_state(
     continuation: &str,
     continuation_offset: usize,

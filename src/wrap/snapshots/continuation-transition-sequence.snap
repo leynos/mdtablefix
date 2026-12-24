@@ -1,0 +1,7 @@
+---
+source: src/wrap/continuation_tests.rs
+expression: rendered
+---
+apply_continuation_chunk mode=Some(Normalize) via=Debug
+update_span_state mode=Normalize via=Debug
+reopen_pending_span mode=Normalize via=Debug
