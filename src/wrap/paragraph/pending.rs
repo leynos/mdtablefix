@@ -47,6 +47,20 @@ pub(in crate::wrap) enum ContinuationMode {
     VerbatimFlush,
 }
 
+impl ContinuationMode {
+    /// The stable label this mode reports to a transition span.
+    ///
+    /// The label matches the variant's name so a trace reader can map it back
+    /// to the code without a second lookup table.
+    pub(in crate::wrap) const fn label(&self) -> &'static str {
+        match self {
+            Self::Normalize => "Normalize",
+            Self::TightCodeSpan => "TightCodeSpan",
+            Self::VerbatimFlush => "VerbatimFlush",
+        }
+    }
+}
+
 /// Records whether a resolved span may absorb later continuation prose.
 #[derive(Debug, PartialEq)]
 pub(in crate::wrap) enum TailReflow {

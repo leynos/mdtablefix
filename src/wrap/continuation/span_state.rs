@@ -10,7 +10,7 @@
 //! Nothing here emits output; each function reports a [`SpanStateUpdate`] and
 //! leaves the emission decision to the caller.
 
-use tracing::trace;
+use tracing::{Span, trace};
 
 use super::super::{
     paragraph::{ContinuationMode, PendingPrefix},
@@ -107,7 +107,16 @@ pub(super) enum SpanStateUpdate {
 ///
 /// The result distinguishes an unfinished span, a close-and-reopen boundary,
 /// and a safe flush so callers never merge text across a fence transition.
-#[tracing::instrument(level = "trace", skip_all, fields(mode = ?pending.continuation_mode))]
+#[tracing::instrument(
+    level = "trace",
+    skip_all,
+    fields(
+        transition.name = "update_span_state",
+        transition.state.before = pending.continuation_mode.label(),
+        transition.event = "chunk_joined",
+        transition.outcome = tracing::field::Empty,
+    )
+)]
 pub(super) fn update_span_state(
     continuation: &str,
     continuation_offset: usize,
@@ -115,7 +124,7 @@ pub(super) fn update_span_state(
 ) -> SpanStateUpdate {
     let chunk = ContinuationChunk::new(continuation, continuation_offset);
     let raw_fence = pending.open_fence_len.unwrap_or(0);
-    match scan_continuation_span_state(continuation, raw_fence) {
+    let update = match scan_continuation_span_state(continuation, raw_fence) {
         Some(new_fence) if new_fence > 0 => {
             record_open_span(
                 chunk,
@@ -128,6 +137,21 @@ pub(super) fn update_span_state(
             SpanStateUpdate::StillOpen
         }
         _ => resolve_closed_span(chunk, raw_fence, pending),
+    };
+    Span::current().record("transition.outcome", outcome_label(&update));
+    update
+}
+
+/// Projects a span-state update to the outcome label its transition records.
+///
+/// The `ClosedAndReopened` payload names where to split the buffer and the new
+/// fence width; neither changes what happened, so the projection ignores them
+/// and the label set stays closed under the three variants.
+pub(super) fn outcome_label(update: &SpanStateUpdate) -> &'static str {
+    match update {
+        SpanStateUpdate::StillOpen => "still_open",
+        SpanStateUpdate::ClosedAndReopened { .. } => "closed_and_reopened",
+        SpanStateUpdate::Flush => "ready_to_flush",
     }
 }
 

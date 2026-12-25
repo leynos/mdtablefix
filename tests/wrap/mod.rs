@@ -19,6 +19,7 @@ mod cli_issue_329_property;
 #[path = "../support/cli_stdin.rs"]
 mod cli_stdin;
 mod code_span_reflow;
+mod continuation_observation;
 mod date_snapshots;
 mod fence_behaviour;
 mod footnotes;

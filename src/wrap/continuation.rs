@@ -11,7 +11,7 @@
 
 use std::borrow::Cow;
 
-use tracing::trace;
+use tracing::{Span, trace};
 
 use super::{
     paragraph::{
@@ -45,6 +45,14 @@ use span_state::{SpanStateUpdate, update_span_state};
 #[path = "continuation_tests.rs"]
 mod tests;
 
+#[cfg(test)]
+#[path = "continuation_transition_tests.rs"]
+mod continuation_transition_tests;
+
+#[cfg(test)]
+#[path = "continuation_transition_props.rs"]
+mod continuation_transition_props;
+
 /// Joins `text` onto the active pending-prefix buffer and reacts to the
 /// resulting span-state update.
 ///
@@ -64,7 +72,15 @@ mod tests;
 #[tracing::instrument(
     level = "trace",
     skip_all,
-    fields(mode = ?state.pending_prefix.as_ref().map(|pending| &pending.continuation_mode))
+    fields(
+        transition.name = "apply_continuation_chunk",
+        transition.state.before = state
+            .pending_prefix
+            .as_ref()
+            .map(|pending| pending.continuation_mode.label()),
+        transition.event = "continuation_line",
+        transition.outcome = tracing::field::Empty,
+    )
 )]
 pub(super) fn apply_continuation_chunk(
     text: &str,
@@ -76,14 +92,17 @@ pub(super) fn apply_continuation_chunk(
     if should_emit_verbatim_for_width(text, state)
         && emit_verbatim_for_width(source_line, hard_break, writer, state)
     {
+        Span::current().record("transition.outcome", "emitted_verbatim");
         return;
     }
 
     let Some(pending) = state.pending_prefix.as_mut() else {
+        Span::current().record("transition.outcome", "no_pending_prefix");
         return;
     };
     pending.original_lines.push(source_line.to_owned());
     let Some(continuation_offset) = join_chunk_with_spacing(pending, text, hard_break) else {
+        Span::current().record("transition.outcome", "empty_chunk");
         return;
     };
     apply_span_update(text, continuation_offset, hard_break, writer, state);
@@ -178,19 +197,47 @@ fn apply_span_update(
     let Some(pending) = state.pending_prefix.as_mut() else {
         return;
     };
-    match update_span_state(text, continuation_offset, pending) {
-        SpanStateUpdate::StillOpen => disable_reflow_if_verbatim(pending),
+    let outcome = match update_span_state(text, continuation_offset, pending) {
+        SpanStateUpdate::StillOpen => {
+            disable_reflow_if_verbatim(pending);
+            "kept_buffering"
+        }
         SpanStateUpdate::ClosedAndReopened { split_at, new_len } => {
             disable_tail_reflow_after_reopen(pending);
-            if reopen_pending_span(writer, pending, split_at, new_len) {
+            let reopened = reopen_pending_span(writer, pending, split_at, new_len);
+            if reopened {
                 writer.flush_paragraph(state);
             }
+            split_outcome(reopened)
         }
         SpanStateUpdate::Flush => {
-            if hard_break || pending.tail_reflow == TailReflow::Disallowed {
+            let should_flush = hard_break || pending.tail_reflow == TailReflow::Disallowed;
+            if should_flush {
                 writer.flush_paragraph(state);
             }
+            flush_outcome(should_flush)
         }
+    };
+    Span::current().record("transition.outcome", outcome);
+}
+
+/// Labels the outer outcome of a close-and-reopen chunk.
+///
+/// `reopened` is `reopen_pending_span`'s return value: a reopened span that is
+/// already closed flushes the buffer, and any other split keeps buffering.
+const fn split_outcome(reopened: bool) -> &'static str {
+    if reopened { "flushed" } else { "split" }
+}
+
+/// Labels the outer outcome of a resolved chunk.
+///
+/// `should_flush` is true when the source broke the line or tail reflow was
+/// already disallowed; otherwise the buffer stays open for later prose.
+const fn flush_outcome(should_flush: bool) -> &'static str {
+    if should_flush {
+        "flushed"
+    } else {
+        "kept_buffering"
     }
 }
 
@@ -242,7 +289,16 @@ fn disable_tail_reflow_after_reopen(pending: &mut PendingPrefix) {
 /// span, and preserving it would emit an MD038 (space-inside-code-span)
 /// violation. Returns `true` when the reopened span is already closed,
 /// signalling the caller to flush immediately.
-#[tracing::instrument(level = "trace", skip_all, fields(mode = ?pending.continuation_mode))]
+#[tracing::instrument(
+    level = "trace",
+    skip_all,
+    fields(
+        transition.name = "reopen_pending_span",
+        transition.state.before = pending.continuation_mode.label(),
+        transition.event = "span_reopened",
+        transition.outcome = tracing::field::Empty,
+    )
+)]
 fn reopen_pending_span(
     writer: &mut ParagraphWriter<'_>,
     pending: &mut PendingPrefix,
@@ -282,7 +338,16 @@ fn reopen_pending_span(
     );
     pending.continuation_mode = continuation_mode;
     pending.hard_break = false;
-    pending.open_fence_len.is_none()
+    let is_already_closed = pending.open_fence_len.is_none();
+    Span::current().record(
+        "transition.outcome",
+        if is_already_closed {
+            "already_closed"
+        } else {
+            "still_deferring"
+        },
+    );
+    is_already_closed
 }
 
 /// Emit the closed prefix segment and advance the continuation indentation.

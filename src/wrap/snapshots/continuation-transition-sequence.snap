@@ -1,7 +1,13 @@
 ---
-source: src/wrap/continuation_tests.rs
+source: src/wrap/continuation_transition_props.rs
 expression: rendered
 ---
-apply_continuation_chunk mode=Some(Normalize) via=Debug
-update_span_state mode=Normalize via=Debug
-reopen_pending_span mode=Normalize via=Debug
+apply_continuation_chunk event=continuation_line before=Normalize outcome=kept_buffering
+  update_span_state event=chunk_joined before=Normalize outcome=still_open
+apply_continuation_chunk event=continuation_line before=Normalize outcome=kept_buffering
+  update_span_state event=chunk_joined before=Normalize outcome=ready_to_flush
+apply_continuation_chunk event=continuation_line before=Normalize outcome=flushed
+  update_span_state event=chunk_joined before=Normalize outcome=ready_to_flush
+apply_continuation_chunk event=continuation_line before=Normalize outcome=split
+  update_span_state event=chunk_joined before=Normalize outcome=closed_and_reopened
+  reopen_pending_span event=span_reopened before=Normalize outcome=still_deferring

@@ -1,4 +1,10 @@
-//! Unit tests for pending-prefix continuation decisions.
+//! Unit tests and scenario bindings for pending-prefix continuation decisions.
+//!
+//! The plain unit tests drive the continuation helpers directly. The scenario
+//! bindings at the end serve the first two scenarios of
+//! `tests/features/continuation_transition_fields.feature`, which read the
+//! crate-private capture subscriber; the third reads only the public
+//! `wrap_text` boundary and is bound under `tests/`.
 
 use std::borrow::Cow;
 
@@ -188,76 +194,134 @@ fn captured_wrap_matches_plain_wrap_text() {
     );
 }
 
-/// The three continuation boundaries the bare arm instruments.
-const BARE_BOUNDARIES: [&str; 3] = [
-    "apply_continuation_chunk",
-    "update_span_state",
-    "reopen_pending_span",
-];
+// ---------------------------------------------------------------------------
+// Scenario bindings for the first two scenarios of
+// `tests/features/continuation_transition_fields.feature`. The third scenario
+// reads only the public `wrap_text` boundary and is bound under `tests/`.
+// ---------------------------------------------------------------------------
 
-/// A document that reaches every continuation boundary.
-///
-/// The first line is long enough to defer with no open span, and the second
-/// opens a new span midway through the chunk, which is the close-and-reopen
-/// arm that calls `reopen_pending_span`.
-fn boundary_document() -> Vec<String> {
-    [
-        "- item text that is long enough to wrap onto a tail line beyond width",
-        "  aaa `a",
-    ]
-    .iter()
-    .map(|line| (*line).to_owned())
-    .collect()
+use rstest_bdd_macros::{given, then, when};
+use tracing::level_filters::LevelFilter;
+
+use crate::{
+    process::transition_capture::{CapturedSpan, capturing},
+    wrap::wrap_text,
+};
+
+/// The state one scenario accumulates: the document, its width, and the spans
+/// the run created.
+#[derive(Default)]
+pub struct TransitionState {
+    /// The source lines the scenario wraps.
+    lines: Vec<String>,
+    /// The wrap width the scenario uses.
+    width: usize,
+    /// The spans the last run created.
+    spans: Vec<CapturedSpan>,
 }
 
-/// Renders one bare-arm span as its name, mode, and delivery method.
-fn render_bare_span(span: &crate::process::transition_capture::CapturedSpan) -> String {
-    let mode = span.text("mode").unwrap_or("missing");
-    let via = span
-        .value("mode")
-        .map_or("missing".to_owned(), |value| format!("{:?}", value.via));
-    format!("{} mode={mode} via={via}", span.name)
-}
-
-/// The bare plain-`tracing` arm reports one `mode` field on each boundary.
-#[test]
-fn bare_arm_reports_one_mode_field_per_boundary() {
-    use std::collections::BTreeSet;
-
-    let (_, spans) = capture_wrap(&boundary_document(), 40);
-    let boundaries = spans
-        .iter()
-        .filter(|span| BARE_BOUNDARIES.contains(&span.name.as_str()))
-        .collect::<Vec<_>>();
-    let names = boundaries
-        .iter()
-        .map(|span| span.name.as_str())
-        .collect::<BTreeSet<_>>();
-    let expected = BARE_BOUNDARIES.into_iter().collect::<BTreeSet<_>>();
-    assert_eq!(
-        names, expected,
-        "the document must reach all three continuation boundaries"
-    );
-    for span in &boundaries {
-        assert_eq!(
-            span.declared,
-            vec!["mode".to_owned()],
-            "the {} bare span must declare only the mode field",
-            span.name
-        );
-        assert_eq!(
-            span.record_count("mode"),
-            1,
-            "the {} bare span must record mode exactly once",
-            span.name
-        );
+impl TransitionState {
+    /// Wraps the accumulated lines at `width` under the capture subscriber.
+    fn run(&mut self) {
+        let (_, spans) = capturing(LevelFilter::TRACE, || wrap_text(&self.lines, self.width));
+        self.spans = spans;
     }
-    let rendered = boundaries
-        .iter()
-        .map(|span| render_bare_span(span))
-        .collect::<Vec<_>>()
-        .join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("continuation-transition-sequence", rendered);
-    });
+
+    /// Finds the one transition span named `name`, or reports its absence.
+    fn boundary(&self, name: &str) -> Result<&CapturedSpan, String> {
+        self.spans
+            .iter()
+            .find(|span| span.is_transition() && span.name == name)
+            .ok_or_else(|| format!("the run captured no {name} transition span"))
+    }
 }
+
+#[given("a checklist item whose inline code span is still open at end of line")]
+fn checklist_open_at_eol(state: &mut TransitionState) {
+    state.lines = vec!["- [x] Run `".to_owned()];
+    state.width = 80;
+}
+
+#[given("a bullet item that deferred with no open code span")]
+fn bullet_deferred(state: &mut TransitionState) {
+    state.lines =
+        vec!["- item text that is long enough to wrap onto a tail line beyond width".to_owned()];
+    state.width = 40;
+}
+
+#[when("the next source line continues the span without closing it")]
+fn continues_span(state: &mut TransitionState) {
+    state.lines.push("  cargo test".to_owned());
+    state.run();
+}
+
+#[when("the next source line opens a code span without closing it")]
+fn opens_span(state: &mut TransitionState) {
+    state.lines.push("  aaa `a".to_owned());
+    state.run();
+}
+
+#[then("the continuation boundary reports the mode it held on entry")]
+fn continuation_reports_entry_mode(state: &TransitionState) -> Result<(), String> {
+    let span = state.boundary("apply_continuation_chunk")?;
+    assert_eq!(
+        span.text("transition.state.before"),
+        Some("TightCodeSpan"),
+        "the continuation span must record the TightCodeSpan mode held on entry"
+    );
+    Ok(())
+}
+
+#[then("the span-state boundary reports that the span is still open")]
+fn span_state_reports_still_open(state: &TransitionState) -> Result<(), String> {
+    let span = state.boundary("update_span_state")?;
+    assert_eq!(
+        span.text("transition.outcome"),
+        Some("still_open"),
+        "the span-state span must record the still_open outcome"
+    );
+    Ok(())
+}
+
+#[then("the span-state boundary reports a close-and-reopen outcome")]
+fn span_state_reports_close_and_reopen(state: &TransitionState) -> Result<(), String> {
+    let span = state.boundary("update_span_state")?;
+    assert_eq!(
+        span.text("transition.outcome"),
+        Some("closed_and_reopened"),
+        "the span-state span must record the closed_and_reopened outcome"
+    );
+    Ok(())
+}
+
+#[then("a reopen boundary is reported beneath the same continuation boundary")]
+fn reopen_beneath_continuation(state: &TransitionState) -> Result<(), String> {
+    let continuation = state.boundary("apply_continuation_chunk")?;
+    let reopen = state.boundary("reopen_pending_span")?;
+    assert_eq!(
+        reopen.parent,
+        Some(continuation.id),
+        "the reopen span must be a child of the continuation span"
+    );
+    Ok(())
+}
+
+/// Keeps the feature file these bindings serve part of the build, so a
+/// rename or move fails compilation rather than silently skipping scenarios.
+const _: &str = include_str!("../../tests/features/continuation_transition_fields.feature");
+
+#[test_macros::allow_fixture_expansion_lints]
+#[rstest::fixture]
+fn state() -> TransitionState { TransitionState::default() }
+
+#[rstest_bdd_macros::scenario(
+    path = "tests/features/continuation_transition_fields.feature",
+    name = "A continuation line that keeps a code span open"
+)]
+fn keeps_span_open(#[from(state)] _state: TransitionState) {}
+
+#[rstest_bdd_macros::scenario(
+    path = "tests/features/continuation_transition_fields.feature",
+    name = "A continuation line defers with no open span and a later line opens one"
+)]
+fn defers_then_opens(#[from(state)] _state: TransitionState) {}
