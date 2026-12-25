@@ -1,0 +1,116 @@
+name: Build measurement (spike)
+
+# Measurement harness for roadmap task 2.2.3. It exists only on the unmerged
+# spike branch `statelet-2-2-continuation-baseline`, is cited as a measurement
+# harness rather than as a comparison arm, and is never merged to `main`.
+# Each arm is checked out into its own directory so the arms never share a
+# build cache. The base is checked out twice; the second copy is the
+# same-code control that bounds the noise floor.
+'on':
+  push:
+    branches:
+      - statelet-2-2-continuation-baseline
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: '0'
+    steps:
+      # Checked out at the workspace root first so `setup-rust` finds
+      # `rust-toolchain.toml` and installs the pinned nightly. Without it the
+      # action falls back to stable with a directory override, and every arm
+      # below would build with the wrong compiler. This checkout is not built.
+      - name: Check out the spike branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Setup Rust
+        uses: leynos/shared-actions/.github/actions/setup-rust@0606ca899ce2995a0c4bc78e660e80832e6e8855
+        with:
+          install-mold: 'true'
+          use-sccache: false
+          # An assigned RUSTFLAGS replaces every rustflags table in
+          # .cargo/config.toml, so the default `-D warnings` would drop the
+          # parallel frontend and the mold linker the commands below expect.
+          # The empty string leaves RUSTFLAGS unset so the configuration
+          # applies, matching the measurement commands in the plan.
+          rustflags: ''
+      - name: Assert the compiler cache is disabled
+        run: |
+          set -euo pipefail
+          if [ -n "${RUSTC_WRAPPER:-}" ]; then
+            echo "RUSTC_WRAPPER must be empty for the measurement, got: ${RUSTC_WRAPPER}" >&2
+            exit 1
+          fi
+          echo "RUSTC_WRAPPER is empty"
+      - name: Check out base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 15463fbb283d633a98cde820497da8bb6fef7adb
+          path: base
+          persist-credentials: false
+      - name: Check out base control
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 15463fbb283d633a98cde820497da8bb6fef7adb
+          path: base-control
+          persist-credentials: false
+      - name: Check out T3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: b6581b30d5ffb9710d9f7910bece985fa9c29be1
+          path: t3
+          persist-credentials: false
+      - name: Check out T4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 55f4e7875d5bd903a4b5d9a8add680a7571f11e0
+          path: t4
+          persist-credentials: false
+      - name: Measure build times and artefact sizes
+        run: |
+          set -euo pipefail
+          arms=(base base-control t3 t4)
+
+          echo "== cold builds (context only) =="
+          for arm in "${arms[@]}"; do
+            (cd "$arm" && cargo fetch --locked >/dev/null 2>&1)
+            started=$(date +%s%N)
+            (cd "$arm" && cargo build --locked --bin mdtablefix >/dev/null)
+            finished=$(date +%s%N)
+            echo "cold_build arm=${arm} ms=$(( (finished - started) / 1000000 ))"
+          done
+
+          echo "== rebuild samples of the affected crates =="
+          for round in 1 2 3 4 5 6; do
+            if [ $((round % 2)) -eq 1 ]; then
+              order=("${arms[@]}")
+            else
+              order=(t4 t3 base-control base)
+            fi
+            for arm in "${order[@]}"; do
+              if [ "$arm" = t4 ]; then
+                (cd "$arm" && cargo clean -p mdtablefix -p statelet >/dev/null)
+              else
+                (cd "$arm" && cargo clean -p mdtablefix >/dev/null)
+              fi
+              started=$(date +%s%N)
+              (cd "$arm" && cargo build --locked --bin mdtablefix >/dev/null)
+              finished=$(date +%s%N)
+              echo "sample arm=${arm} round=${round} ms=$(( (finished - started) / 1000000 ))"
+            done
+          done
+
+          echo "== release artefact sizes =="
+          for arm in "${arms[@]}"; do
+            (cd "$arm" && cargo build --release --locked --bin mdtablefix --lib >/dev/null)
+            binary_bytes=$(stat -c %s "$arm/target/release/mdtablefix")
+            rlib_bytes=$(stat -c %s "$arm/target/release/libmdtablefix.rlib")
+            echo "release arm=${arm} binary_bytes=${binary_bytes} rlib_bytes=${rlib_bytes}"
+          done
