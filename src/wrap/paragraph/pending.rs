@@ -4,6 +4,7 @@
 //! handling. Callers outside `wrap` must use `wrap_text` rather than composing
 //! this internal state directly.
 
+use statelet::StateName;
 use unicode_width::UnicodeWidthStr;
 
 use super::{ParagraphState, ParagraphWriter, PrefixLine};
@@ -47,12 +48,8 @@ pub(in crate::wrap) enum ContinuationMode {
     VerbatimFlush,
 }
 
-impl ContinuationMode {
-    /// The stable label this mode reports to a transition span.
-    ///
-    /// The label matches the variant's name so a trace reader can map it back
-    /// to the code without a second lookup table.
-    pub(in crate::wrap) const fn label(&self) -> &'static str {
+impl StateName for ContinuationMode {
+    fn state_name(&self) -> &'static str {
         match self {
             Self::Normalize => "Normalize",
             Self::TightCodeSpan => "TightCodeSpan",

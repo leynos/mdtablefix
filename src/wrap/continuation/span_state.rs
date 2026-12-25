@@ -10,6 +10,7 @@
 //! Nothing here emits output; each function reports a [`SpanStateUpdate`] and
 //! leaves the emission decision to the caller.
 
+use statelet::{StateName, fields};
 use tracing::{Span, trace};
 
 use super::super::{
@@ -111,10 +112,10 @@ pub(super) enum SpanStateUpdate {
     level = "trace",
     skip_all,
     fields(
-        transition.name = "update_span_state",
-        transition.state.before = pending.continuation_mode.label(),
-        transition.event = "chunk_joined",
-        transition.outcome = tracing::field::Empty,
+        {fields::TRANSITION_NAME} = "update_span_state",
+        {fields::TRANSITION_STATE_BEFORE} = pending.continuation_mode.state_name(),
+        {fields::TRANSITION_EVENT} = "chunk_joined",
+        {fields::TRANSITION_OUTCOME} = tracing::field::Empty,
     )
 )]
 pub(super) fn update_span_state(
@@ -138,7 +139,7 @@ pub(super) fn update_span_state(
         }
         _ => resolve_closed_span(chunk, raw_fence, pending),
     };
-    Span::current().record("transition.outcome", outcome_label(&update));
+    Span::current().record(fields::TRANSITION_OUTCOME, outcome_label(&update));
     update
 }
 

@@ -11,6 +11,7 @@
 
 use std::borrow::Cow;
 
+use statelet::{StateName, fields};
 use tracing::{Span, trace};
 
 use super::{
@@ -73,13 +74,13 @@ mod continuation_transition_props;
     level = "trace",
     skip_all,
     fields(
-        transition.name = "apply_continuation_chunk",
-        transition.state.before = state
+        {fields::TRANSITION_NAME} = "apply_continuation_chunk",
+        {fields::TRANSITION_STATE_BEFORE} = state
             .pending_prefix
             .as_ref()
-            .map(|pending| pending.continuation_mode.label()),
-        transition.event = "continuation_line",
-        transition.outcome = tracing::field::Empty,
+            .map(|pending| pending.continuation_mode.state_name()),
+        {fields::TRANSITION_EVENT} = "continuation_line",
+        {fields::TRANSITION_OUTCOME} = tracing::field::Empty,
     )
 )]
 pub(super) fn apply_continuation_chunk(
@@ -92,17 +93,17 @@ pub(super) fn apply_continuation_chunk(
     if should_emit_verbatim_for_width(text, state)
         && emit_verbatim_for_width(source_line, hard_break, writer, state)
     {
-        Span::current().record("transition.outcome", "emitted_verbatim");
+        Span::current().record(fields::TRANSITION_OUTCOME, "emitted_verbatim");
         return;
     }
 
     let Some(pending) = state.pending_prefix.as_mut() else {
-        Span::current().record("transition.outcome", "no_pending_prefix");
+        Span::current().record(fields::TRANSITION_OUTCOME, "no_pending_prefix");
         return;
     };
     pending.original_lines.push(source_line.to_owned());
     let Some(continuation_offset) = join_chunk_with_spacing(pending, text, hard_break) else {
-        Span::current().record("transition.outcome", "empty_chunk");
+        Span::current().record(fields::TRANSITION_OUTCOME, "empty_chunk");
         return;
     };
     apply_span_update(text, continuation_offset, hard_break, writer, state);
@@ -218,7 +219,7 @@ fn apply_span_update(
             flush_outcome(should_flush)
         }
     };
-    Span::current().record("transition.outcome", outcome);
+    Span::current().record(fields::TRANSITION_OUTCOME, outcome);
 }
 
 /// Labels the outer outcome of a close-and-reopen chunk.
@@ -293,10 +294,10 @@ fn disable_tail_reflow_after_reopen(pending: &mut PendingPrefix) {
     level = "trace",
     skip_all,
     fields(
-        transition.name = "reopen_pending_span",
-        transition.state.before = pending.continuation_mode.label(),
-        transition.event = "span_reopened",
-        transition.outcome = tracing::field::Empty,
+        {fields::TRANSITION_NAME} = "reopen_pending_span",
+        {fields::TRANSITION_STATE_BEFORE} = pending.continuation_mode.state_name(),
+        {fields::TRANSITION_EVENT} = "span_reopened",
+        {fields::TRANSITION_OUTCOME} = tracing::field::Empty,
     )
 )]
 fn reopen_pending_span(
@@ -340,7 +341,7 @@ fn reopen_pending_span(
     pending.hard_break = false;
     let is_already_closed = pending.open_fence_len.is_none();
     Span::current().record(
-        "transition.outcome",
+        fields::TRANSITION_OUTCOME,
         if is_already_closed {
             "already_closed"
         } else {
