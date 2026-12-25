@@ -90,19 +90,22 @@ fn pending_prefix(
 }
 
 /// Runs one `apply_continuation_chunk` call under a capture subscriber.
+///
+/// The row names only the continuation text; the source line it continues is
+/// always that text under a two-space prefix, so the helper derives it.
 fn capture_chunk(
     mode: Option<ContinuationMode>,
     buffer: Buf,
     text: &str,
-    source: &str,
     hard_break: bool,
 ) -> Vec<CapturedSpan> {
+    let source = format!("  {text}");
     let mut out = Vec::new();
     let mut writer = ParagraphWriter::new(&mut out, 80);
     let ((), spans) = capturing(LevelFilter::TRACE, || {
         let mut state = ParagraphState::default();
         state.pending_prefix = mode.map(|mode| buffer.build(mode));
-        apply_continuation_chunk(text, source, hard_break, &mut writer, &mut state);
+        apply_continuation_chunk(text, &source, hard_break, &mut writer, &mut state);
     });
     spans
 }
@@ -132,22 +135,54 @@ fn capture_reopen(
     spans
 }
 
+/// The continuation boundary a table row exercises, with its event label.
+#[derive(Clone, Copy)]
+enum Boundary {
+    /// `apply_continuation_chunk`, entering on one continuation line.
+    Chunk,
+    /// `update_span_state`, entering on one joined chunk.
+    Update,
+    /// `reopen_pending_span`, entering on one reopened span.
+    Reopen,
+}
+
+impl Boundary {
+    /// The span name this boundary records.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Chunk => "apply_continuation_chunk",
+            Self::Update => "update_span_state",
+            Self::Reopen => "reopen_pending_span",
+        }
+    }
+
+    /// The event label the transition this boundary records declares.
+    fn event(self) -> &'static str {
+        match self {
+            Self::Chunk => "continuation_line",
+            Self::Update => "chunk_joined",
+            Self::Reopen => "span_reopened",
+        }
+    }
+}
+
 /// Checks one row's boundary span against the four contracted fields.
 ///
 /// `before` is absent only on the defensive no-pending exit, where the entry
 /// mode is unrecorded.
 fn check_row(
     spans: &[CapturedSpan],
-    name: &str,
-    event: &str,
+    boundary: Boundary,
     before: Option<&str>,
     outcome: &str,
 ) -> Result<(), String> {
+    let name = boundary.name();
+    let event = boundary.event();
     let boundaries = spans
         .iter()
         .filter(|span| span.is_transition() && span.name == name)
         .collect::<Vec<_>>();
-    let [boundary] = boundaries.as_slice() else {
+    let [captured] = boundaries.as_slice() else {
         return Err(format!(
             "the {name} row for outcome {outcome} captured {} {name} spans, expected one",
             boundaries.len()
@@ -160,7 +195,7 @@ fn check_row(
         ("transition.outcome", Some(outcome)),
     ] {
         assert_eq!(
-            boundary.text(field),
+            captured.text(field),
             expected,
             "the {name} row for outcome {outcome} must record {field} as {expected:?}"
         );
@@ -169,7 +204,7 @@ fn check_row(
         if before.is_none() && field == "transition.state.before" {
             continue;
         }
-        let value = boundary
+        let value = captured
             .value(field)
             .ok_or_else(|| format!("the {name} row for outcome {outcome} recorded no {field}"))?;
         assert_eq!(
@@ -180,16 +215,16 @@ fn check_row(
     }
     let declared = CONTRACTED_FIELDS.map(str::to_owned).to_vec();
     assert_eq!(
-        boundary.declared, declared,
+        captured.declared, declared,
         "the {name} row for outcome {outcome} must declare exactly the four contracted fields"
     );
     assert_eq!(
-        boundary.record_count("transition.outcome"),
+        captured.record_count("transition.outcome"),
         1,
         "the {name} row for outcome {outcome} must record its outcome exactly once"
     );
     assert!(
-        !boundary.declares("transition.error"),
+        !captured.declares("transition.error"),
         "the {name} boundary is infallible and must not declare transition.error"
     );
     Ok(())
@@ -206,91 +241,60 @@ fn label_of(mode: &ContinuationMode) -> &'static str {
 }
 
 #[rstest]
-#[case(
-    Some(VerbatimFlush),
-    Buf::Overwide,
-    "b`",
-    "  b`",
-    false,
-    "emitted_verbatim"
-)]
-#[case(
+#[case((Some(VerbatimFlush), Buf::Overwide, "b`", false, "emitted_verbatim"))]
+#[case((
     Some(Normalize),
     Buf::Overwide,
     " -> Result<Docker, PodbotError>`",
-    "  -> Result<Docker, PodbotError>`",
     false,
-    "emitted_verbatim"
-)]
-#[case(None, Buf::Open, "x", "  x", false, "no_pending_prefix")]
-#[case(Some(Normalize), Buf::Open, "", "  ", false, "empty_chunk")]
-#[case(Some(Normalize), Buf::Open, " more", "  more", false, "kept_buffering")]
-#[case(Some(Normalize), Buf::Deferred, "aaa `a", "  aaa `a", false, "split")]
-#[case(Some(Normalize), Buf::Open, "bar`", "  bar`", true, "flushed")]
-#[case(Some(Normalize), Buf::Open, "bar`", "  bar`", false, "kept_buffering")]
+    "emitted_verbatim",
+))]
+#[case((None, Buf::Open, "x", false, "no_pending_prefix"))]
+#[case((Some(Normalize), Buf::Open, "", false, "empty_chunk"))]
+#[case((Some(Normalize), Buf::Open, " more", false, "kept_buffering"))]
+#[case((Some(Normalize), Buf::Deferred, "aaa `a", false, "split"))]
+#[case((Some(Normalize), Buf::Open, "bar`", true, "flushed"))]
+#[case((Some(Normalize), Buf::Open, "bar`", false, "kept_buffering"))]
 fn chunk_return_paths_record_the_field_set(
-    #[case] mode: Option<ContinuationMode>,
-    #[case] buffer: Buf,
-    #[case] text: &str,
-    #[case] source: &str,
-    #[case] hard_break: bool,
-    #[case] outcome: &str,
+    #[case] (mode, buffer, text, hard_break, outcome): (
+        Option<ContinuationMode>,
+        Buf,
+        &str,
+        bool,
+        &str,
+    ),
 ) -> Result<(), String> {
     let before = mode.as_ref().map(label_of);
-    let spans = capture_chunk(mode, buffer, text, source, hard_break);
-    check_row(
-        &spans,
-        "apply_continuation_chunk",
-        "continuation_line",
-        before,
-        outcome,
-    )
+    let spans = capture_chunk(mode, buffer, text, hard_break);
+    check_row(&spans, Boundary::Chunk, before, outcome)
 }
 
 #[rstest]
-#[case(Normalize, Buf::Open, " more", "still_open")]
-#[case(Normalize, Buf::Deferred, "aaa `a", "closed_and_reopened")]
-#[case(Normalize, Buf::Open, "bar`", "ready_to_flush")]
+#[case((Normalize, Buf::Open, " more", "still_open"))]
+#[case((Normalize, Buf::Deferred, "aaa `a", "closed_and_reopened"))]
+#[case((Normalize, Buf::Open, "bar`", "ready_to_flush"))]
 fn update_return_paths_record_the_field_set(
-    #[case] mode: ContinuationMode,
-    #[case] buffer: Buf,
-    #[case] chunk: &str,
-    #[case] outcome: &str,
+    #[case] (mode, buffer, chunk, outcome): (ContinuationMode, Buf, &str, &str),
 ) -> Result<(), String> {
     let before = label_of(&mode);
     let spans = capture_update(mode, buffer, chunk);
-    check_row(
-        &spans,
-        "update_span_state",
-        "chunk_joined",
-        Some(before),
-        outcome,
-    )
+    check_row(&spans, Boundary::Update, Some(before), outcome)
 }
 
 #[rstest]
-#[case("`foo` `bar`", 6, 1, "already_closed")]
-#[case("`foo` `bar", 6, 1, "still_deferring")]
+#[case(("`foo` `bar`", 6, 1, "already_closed"))]
+#[case(("`foo` `bar", 6, 1, "still_deferring"))]
 fn reopen_return_paths_record_the_field_set(
-    #[case] rest: &str,
-    #[case] split_at: usize,
-    #[case] new_len: usize,
-    #[case] outcome: &str,
+    #[case] (rest, split_at, new_len, outcome): (&str, usize, usize, &str),
 ) -> Result<(), String> {
     let before = label_of(&Normalize);
     let spans = capture_reopen(Normalize, rest, split_at, new_len);
-    check_row(
-        &spans,
-        "reopen_pending_span",
-        "span_reopened",
-        Some(before),
-        outcome,
-    )
+    check_row(&spans, Boundary::Reopen, Some(before), outcome)
 }
 
 /// Captures the entry-mode label a continuation span records for `mode`.
 fn entry_mode_label_recorded(mode: ContinuationMode) -> Result<String, String> {
-    let spans = capture_chunk(Some(mode), Buf::Open, " more", "  more", false);
+    let spans = capture_chunk(Some(mode), Buf::Open, " more", false);
     let boundary = spans
         .iter()
         .find(|span| span.name == "apply_continuation_chunk")

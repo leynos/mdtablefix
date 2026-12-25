@@ -193,6 +193,16 @@ proptest! {
     }
 }
 
+/// Maps an update outcome label to its counted key.
+fn update_count_key(label: &str) -> &'static str {
+    match label {
+        "still_open" => "update:still_open",
+        "closed_and_reopened" => "update:closed_and_reopened",
+        "ready_to_flush" => "update:ready_to_flush",
+        _ => "update:unknown",
+    }
+}
+
 /// Counts the transitions one captured run contributes to `counts`.
 fn record_counts(spans: &[CapturedSpan], counts: &mut BTreeMap<&'static str, usize>) {
     for span in spans.iter().filter(|span| span.is_transition()) {
@@ -202,13 +212,7 @@ fn record_counts(spans: &[CapturedSpan], counts: &mut BTreeMap<&'static str, usi
         if span.name == "update_span_state"
             && let Some(outcome) = span.text("transition.outcome")
         {
-            let key = match outcome {
-                "still_open" => "update:still_open",
-                "closed_and_reopened" => "update:closed_and_reopened",
-                "ready_to_flush" => "update:ready_to_flush",
-                _ => "update:unknown",
-            };
-            *counts.entry(key).or_insert(0) += 1;
+            *counts.entry(update_count_key(outcome)).or_insert(0) += 1;
         }
     }
 }

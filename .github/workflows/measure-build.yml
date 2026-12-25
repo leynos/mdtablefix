@@ -111,6 +111,7 @@ jobs:
           for arm in "${arms[@]}"; do
             (cd "$arm" && cargo build --release --locked --bin mdtablefix --lib >/dev/null)
             binary_bytes=$(stat -c %s "$arm/target/release/mdtablefix")
-            rlib_bytes=$(stat -c %s "$arm/target/release/libmdtablefix.rlib")
+            rlib_path=$(find "$arm/target/release" -name 'libmdtablefix-*.rlib' -print -quit)
+            rlib_bytes=$(stat -c %s "$rlib_path")
             echo "release arm=${arm} binary_bytes=${binary_bytes} rlib_bytes=${rlib_bytes}"
           done
