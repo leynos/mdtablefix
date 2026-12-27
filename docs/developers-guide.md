@@ -2395,10 +2395,15 @@ directory is the fixture root, not from the in-process tables.
 
 Coverage has two persistent outputs, the CodeScene upload and the ratchet
 baseline, and both are written only by `.github/workflows/coverage-main.yml`,
-which runs on a push to `main`. The pull-request lane in `ci.yml` still
-measures coverage, with `with-ratchet: 'true'` so a regression fails the pull
-request, but it neither archives the report (`publish-artefact: 'false'`) nor
-contacts CodeScene. This is concordat's CV-005.
+which runs on a push to `main`. Each runner provider keeps its own cache store,
+so the baseline is written twice. `coverage-upload`, on a GitHub-hosted runner,
+saves it to GitHub's store and hands its figures on as an artefact;
+`coverage-baseline`, on Ubicloud, ratchets the same figures and saves them to
+the store the Ubicloud pull-request lane reads. The pull-request lane in
+`ci.yml` still measures coverage, with `with-ratchet: 'true'` so a regression
+fails the pull request, but it neither archives the report
+(`publish-artefact: 'false'`) nor contacts CodeScene. This is concordat's
+CV-005.
 
 The split is not tidiness. A pull request from a fork cannot read
 `secrets.CS_ACCESS_TOKEN`, so an upload on that lane is silently inert for the
@@ -2454,9 +2459,9 @@ a duplicate key, or a workflow declaring both a quoted and an unquoted `on`
 key, is refused rather than silently resolved, and a reading failure exits 2
 rather than passing.
 
-The uploader's own pin and its retired inputs stay in
-`tests/codescene_uploader_contract.rs`: the library holds that the coverage
-actions share one commit, not which commit is approved.
+The uploader's retired inputs, and its being pinned to a full commit, stay in
+`tests/codescene_uploader_contract.rs`. Neither it nor the library says which
+commit, so a Dependabot bump needs no edit here.
 
 ## The build standard
 
@@ -2538,9 +2543,9 @@ MSVC the `cli_matrix` and `wrap` test binaries exit abnormally with
 
 ## Runner placement
 
-`ci.yml`'s `build-test` and `coverage-main.yml`'s `coverage-upload`, main's
-only cache writer, run on `ubicloud-standard-4`. `runs-on` selects it with the
-runner-selection expression:
+`ci.yml`'s `build-test` runs on `ubicloud-standard-4`. `coverage-main.yml`'s
+`coverage-upload` runs on `ubuntu-latest`, and its `coverage-baseline` on
+`ubicloud-standard-2`. `build-test` selects its runner with this expression:
 
 ```yaml
 runs-on: >-
