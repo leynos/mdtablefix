@@ -51,7 +51,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup Rust
-        uses: leynos/shared-actions/.github/actions/setup-rust@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
+        uses: leynos/shared-actions/.github/actions/setup-rust@56b5ee0bdce16f04c9dab3a401be5a5fdedacd11
         with:
           install-mold: 'true'
       - name: Install ripgrep
@@ -78,7 +78,7 @@ jobs:
           # linker. Assigning RUSTFLAGS displaces every `rustflags` table in
           # .cargo/config.toml.
           RUSTFLAGS: -D warnings
-        uses: leynos/shared-actions/.github/actions/generate-coverage@6cec89bac47a21cf756d68d638a9a510998e57f8
+        uses: leynos/shared-actions/.github/actions/generate-coverage@56b5ee0bdce16f04c9dab3a401be5a5fdedacd11
         with:
           output-path: lcov.info
           format: lcov
@@ -87,6 +87,11 @@ jobs:
           # this path, so the restore misses the 95.43% measured on the previous
           # toolchain and the committed file sets the baseline.
           baseline-rust-file: .coverage-baseline-v2.rust
+          # This job saves the baseline to GitHub's cache store, which fork and
+          # Dependabot pull requests read. The figures are also handed to
+          # `coverage-baseline` below, for the store the other pull requests
+          # read.
+          baseline-artefact-name: coverage-baseline-handover
       # Whether the token is set, as a plain step output. The expression is
       # evaluated before the shell runs, so this step binds nothing: the token
       # sits in no `env` in this workflow, because the upload action is
@@ -101,9 +106,33 @@ jobs:
         # uploading a branch CodeScene does not analyse: the push trigger is
         # restricted to `main`, but a dispatch may name any branch.
         if: ${{ steps.codescene-token.outputs.available == 'true' && github.ref == 'refs/heads/main' }}
-        uses: leynos/shared-actions/.github/actions/upload-codescene-coverage@6cec89bac47a21cf756d68d638a9a510998e57f8
+        uses: leynos/shared-actions/.github/actions/upload-codescene-coverage@56b5ee0bdce16f04c9dab3a401be5a5fdedacd11
         with:
           path: lcov.info
           format: lcov
           mode: upload
           access-token: ${{ secrets.CS_ACCESS_TOKEN }}
+
+  # The same figures, ratcheted again for Ubicloud's cache store. Each runner
+  # provider keeps its own, so nothing the job above saves reaches the
+  # pull-request lane on Ubicloud, which without this would find no baseline and
+  # compare its coverage with zero. It runs only if `coverage-upload` passed,
+  # and carries no `if`, as CV-005 requires of a publisher job: on a dispatch
+  # the action publishes nothing.
+  coverage-baseline:
+    needs: coverage-upload
+    # The estate's runner expression, as every Ubicloud lane writes it. This
+    # workflow runs on a push or a dispatch, so it selects Ubicloud.
+    runs-on: >-
+      ${{ (github.event.pull_request.head.repo.fork
+      || github.event.pull_request.user.login == 'dependabot[bot]')
+      && 'ubuntu-latest' || 'ubicloud-standard-2' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Publish the ratchet baseline
+        uses: leynos/shared-actions/.github/actions/publish-coverage-baseline@56b5ee0bdce16f04c9dab3a401be5a5fdedacd11
+        with:
+          artefact-name: coverage-baseline-handover
+          baseline-rust-file: .coverage-baseline-v2.rust

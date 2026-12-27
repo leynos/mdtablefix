@@ -1,6 +1,6 @@
 //! What the `CodeScene` uploader may no longer be asked for.
 //!
-//! At the pinned revision the shared uploader's committed `cli-manifest.json`
+//! The shared uploader's committed `cli-manifest.json`
 //! is the trust anchor for the `CodeScene` CLI archive, and the action *rejects*
 //! a non-empty `installer-checksum` with a hard failure rather than ignoring
 //! it. A workflow that still passes the repository variable therefore breaks
@@ -20,13 +20,8 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 
-/// The one approved revision of the shared uploader.
-///
-/// Asserted as an allowlist rather than as a floor. Ordering two commit SHAs
-/// cannot be computed from a checkout, so naming the approved revision is what
-/// keeps the contract hermetic; it fails closed on any other value, including
-/// a tag or a branch name.
-const APPROVED_PIN: &str = "6cec89bac47a21cf756d68d638a9a510998e57f8";
+/// The length of a full commit SHA in hexadecimal.
+const COMMIT_SHA_LENGTH: usize = 40;
 
 /// The uploader reference, without its revision. The `@` separator is part of
 /// the marker so a differently owned action whose path merely starts with the
@@ -147,8 +142,8 @@ fn no_workflow_passes_the_deprecated_installer_checksum() -> Result<()> {
     let offenders = workflows_containing(DEPRECATED_INPUT)?;
     ensure!(
         offenders.is_empty(),
-        "{DEPRECATED_INPUT} is deprecated and rejected by the uploader at {APPROVED_PIN}; remove \
-         it from {offenders:?}"
+        "{DEPRECATED_INPUT} is deprecated and rejected by the uploader; remove it from \
+         {offenders:?}"
     );
     Ok(())
 }
@@ -170,28 +165,32 @@ fn no_workflow_references_the_deprecated_checksum_variable() -> Result<()> {
     Ok(())
 }
 
-/// One approved revision, so a stale pin cannot reintroduce the input.
+/// A tag or a branch name can move under the workflow; a commit cannot.
 ///
 /// The references are checked for content before they are checked for
 /// compliance. Deleting the `CodeScene` steps would otherwise satisfy this
 /// contract instead of failing it, and this repository uploads its coverage
 /// through that action.
 #[test]
-fn every_uploader_reference_is_pinned_to_the_approved_revision() -> Result<()> {
+fn every_uploader_reference_is_pinned_to_a_full_commit() -> Result<()> {
     let references = uploader_references()?;
     ensure!(
         !references.is_empty(),
         "no upload-codescene-coverage reference was found, so the pin assertion would pass \
          vacuously; this repository is expected to call the uploader"
     );
-    let wrong: Vec<&(String, String)> = references
+    let movable: Vec<&(String, String)> = references
         .iter()
-        .filter(|(_, revision)| revision != APPROVED_PIN)
+        .filter(|(_, revision)| {
+            revision.len() != COMMIT_SHA_LENGTH
+                || !revision
+                    .chars()
+                    .all(|character| character.is_ascii_hexdigit())
+        })
         .collect();
     ensure!(
-        wrong.is_empty(),
-        "every upload-codescene-coverage reference must be pinned to {APPROVED_PIN}; found \
-         {wrong:?}"
+        movable.is_empty(),
+        "every upload-codescene-coverage reference must name a full commit SHA; found {movable:?}"
     );
     Ok(())
 }

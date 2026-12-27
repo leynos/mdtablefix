@@ -17,8 +17,8 @@ jobs:
   build-test:
     # Ubicloud, to avoid the hosted queue. A pull request from a fork cannot
     # obtain an Ubicloud runner, so it falls back to the hosted pool. Main's
-    # Ubicloud coverage-upload writes the cache scope this reads. standard-4,
-    # not standard-2, for the same reason as that writer: two trybuild compile
+    # coverage-baseline job writes the ratchet baseline this reads. standard-4,
+    # not standard-2, because two trybuild compile
     # tests exceed nextest's 180 s allowance on two vCPUs (runs 36556931315
     # and 36558819122).
     # Dependabot pull requests run on the hosted pool too (free on a public
@@ -42,7 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Setup Rust
-        uses: leynos/shared-actions/.github/actions/setup-rust@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
+        uses: leynos/shared-actions/.github/actions/setup-rust@56b5ee0bdce16f04c9dab3a401be5a5fdedacd11
         with:
           install-mold: 'true'
       - name: Install ripgrep
@@ -52,7 +52,7 @@ jobs:
       - name: Install mdtablefix
         # `make check-fmt` runs `mdtablefix --check --git`; 0.6.0 is the
         # first release with `--check` and `--git`.
-        uses: leynos/shared-actions/.github/actions/install-mdtablefix@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
+        uses: leynos/shared-actions/.github/actions/install-mdtablefix@56b5ee0bdce16f04c9dab3a401be5a5fdedacd11
         with:
           version: "0.6.1"
 
@@ -70,14 +70,14 @@ jobs:
         with:
           globs: '**/*.md'
       - name: Install Whitaker
-        uses: leynos/shared-actions/.github/actions/install-whitaker@0eabb6bc07148981de5da395e30cd78d83f5c7c2
+        uses: leynos/shared-actions/.github/actions/install-whitaker@56b5ee0bdce16f04c9dab3a401be5a5fdedacd11
         with:
           # The Cranelift component stays installed so the opt-in selection in
           # .cargo/config.toml still works for the Dylint driver. See
           # tests/build_standard_support/cranelift.rs.
           cranelift: 'true'
       - name: Install the YAML lint tools
-        uses: leynos/shared-actions/.github/actions/install-yaml-lint@a108423efa7fb83565089449f2647d34286a48a4
+        uses: leynos/shared-actions/.github/actions/install-yaml-lint@56b5ee0bdce16f04c9dab3a401be5a5fdedacd11
       - name: Lint
         run: make lint
       - name: Fetch dependencies
@@ -101,7 +101,7 @@ jobs:
           # linker. Assigning RUSTFLAGS displaces every `rustflags` table in
           # .cargo/config.toml.
           RUSTFLAGS: -D warnings
-        uses: leynos/shared-actions/.github/actions/generate-coverage@6cec89bac47a21cf756d68d638a9a510998e57f8
+        uses: leynos/shared-actions/.github/actions/generate-coverage@56b5ee0bdce16f04c9dab3a401be5a5fdedacd11
         with:
           output-path: lcov.info
           format: lcov
@@ -142,7 +142,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Setup Rust
-        uses: leynos/shared-actions/.github/actions/setup-rust@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
+        uses: leynos/shared-actions/.github/actions/setup-rust@56b5ee0bdce16f04c9dab3a401be5a5fdedacd11
         with:
           install-mold: 'true'
           install-binstall: false
@@ -207,7 +207,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Setup Rust
-        uses: leynos/shared-actions/.github/actions/setup-rust@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
+        uses: leynos/shared-actions/.github/actions/setup-rust@56b5ee0bdce16f04c9dab3a401be5a5fdedacd11
         with:
           install-mold: 'true'
           install-binstall: false
@@ -283,7 +283,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Setup Rust at the declared MSRV
-        uses: leynos/shared-actions/.github/actions/setup-rust@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
+        uses: leynos/shared-actions/.github/actions/setup-rust@56b5ee0bdce16f04c9dab3a401be5a5fdedacd11
         with:
           toolchain: '1.89.0'
           # The build standard's flags minus `-Zthreads`, which a stable
