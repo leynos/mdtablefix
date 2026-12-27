@@ -2400,10 +2400,14 @@ so the baseline is written twice. `coverage-upload`, on a GitHub-hosted runner,
 saves it to GitHub's store and hands its figures on as an artefact;
 `coverage-baseline`, on Ubicloud, ratchets the same figures and saves them to
 the store the Ubicloud pull-request lane reads. The pull-request lane in
-`ci.yml` still measures coverage, with `with-ratchet: 'true'` so a regression
-fails the pull request, but it neither archives the report
-(`publish-artefact: 'false'`) nor contacts CodeScene. This is concordat's
-CV-005.
+`ci.yml` still measures coverage, with `with-ratchet: 'true'`, but it neither
+archives the report (`publish-artefact: 'false'`) nor contacts CodeScene. This
+is concordat's CV-005.
+
+What the ratchet fails depends on the baseline. With a baseline above the 85%
+floor, a pull request fails only when coverage falls below 85%, and a drop of
+more than one point warns. A baseline at or below 85% is ratcheted: coverage
+more than one point under it fails the pull request.
 
 The split is not tidiness. A pull request from a fork cannot read
 `secrets.CS_ACCESS_TOKEN`, so an upload on that lane is silently inert for the
