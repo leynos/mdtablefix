@@ -2503,11 +2503,13 @@ direct `cargo test` needs GNU make on the `PATH`. It fails when `make` is
 missing instead of skipping, so a missing tool cannot read as a pass.
 `tests/ci_rustflags_contract.rs` holds the workflow places that assign
 `RUSTFLAGS` themselves: the Windows atomic-write job restates the parallel
-frontend beside the warning deny at job level, the two coverage steps take the
-deny alone, and the two release-build steps state the deny alone in their own
-`env:` block so they take the platform linker and not the development flags. A
-step is judged by its own `env:` block and a job by its own, so a sibling's, a
-comment or a job-level assignment does not stand in.
+frontend beside the warning deny at job level, the two coverage measurements
+take the deny alone, and the two release-build steps state the deny alone in
+their own `env:` block so they take the platform linker and not the development
+flags. A step is judged by its own `env:` block and a job by its own, so a
+sibling's, a comment or a job-level assignment does not stand in. The
+build-standard contract also checks `seed-cache` alongside both measurements so
+that the cache writer uses the same warning policy and platform linker.
 
 ### Cold-cache allowance for the trybuild tests
 
@@ -2548,8 +2550,9 @@ MSVC the `cli_matrix` and `wrap` test binaries exit abnormally with
 ## Runner placement
 
 `ci.yml`'s `build-test` runs on `ubicloud-standard-4`. `coverage-main.yml`'s
-`coverage-upload` runs on `ubuntu-latest`, and its `coverage-baseline` on
-`ubicloud-standard-2`. `build-test` selects its runner with this expression:
+`coverage-upload` runs on `ubuntu-latest`, its `coverage-baseline` on
+`ubicloud-standard-2`, and its `seed-cache` on `ubicloud-standard-4`.
+`build-test` selects its runner with this expression:
 
 ```yaml
 runs-on: >-
@@ -2567,32 +2570,28 @@ would flip the runner. A push and a dispatch have no pull request, so both
 values are empty strings (falsy) and the expression selects Ubicloud; a
 Dependabot pull request therefore builds cold on the hosted pool.
 
-The lanes are `standard-4` rather than the estate's `standard-2` on a measured
-shortfall: on two vCPUs two trybuild compile tests in `tests/compile.rs` exceed
-nextest's 180 s allowance, cold and warm (runs 36556931315 and 36558819122),
-where four vCPUs pass them.
+On a push to `main`, `seed-cache` compiles the instrumented tests on the same
+runner class as `build-test`. Ubicloud's cache proxy scopes entries by ref, so
+a new branch can reuse the compiler output from `main`. The hosted
+`coverage-upload` writes to a separate store. Keep the two Ubicloud builds'
+toolchain, coverage flags, features and targets aligned. The seed uses
+`generate-coverage` with `build-only` enabled, so it runs no tests and writes
+no report or baseline. It runs independently of the upload. A manual dispatch
+can exercise the same build on the selected ref.
 
-The writer sits on Ubicloud because Ubicloud's cache proxy is scoped by ref. A
-pull request's Ubicloud lane reads a warm main scope only when a main job on
-Ubicloud writes it, so a lane can move to Ubicloud only after its main writer
-has.
-
-An Ubicloud runner is a self-hosted just-in-time runner, so GitHub's six-hour
-cap for hosted jobs does not bound it and a hung job would hold a billable
-runner. Every job whose `runs-on` can select Ubicloud therefore states its own
-`timeout-minutes`: twice a measured warm Ubicloud run. `coverage-upload` is at
-10 minutes (its first standard-4 main run took 4.6 min, run 36568808595) and
-`build-test` at 15 (a warm standard-4 run took 6.0 min, run 36574662121). A
-fork's pull request restores a hosted cache that main no longer refreshes; fork
-pull requests are rare here, and a second hosted writer would pay double on
-every main push.
+Each Ubicloud job states a timeout because the hosted six-hour cap does not
+apply to self-hosted runners. The baseline handover and the hosted upload each
+allow 10 minutes. Both `build-test` and `seed-cache` allow 25 minutes. The
+original 15-minute limit for `build-test` expired three times on slow runners
+on 23 November 2026. A cold run took over 18 minutes (run 50971565808).
 
 `binstall-packaging` runs every row on GitHub-hosted runners, the Linux row on
 `ubuntu-latest` as `release.yml` does. The check is not required, and the run
 already waits on its hosted macOS and Windows rows. The contract still reads a
 matrix-placed job through its rows: each row that names Ubicloud is judged as a
 runner-selection expression, the hosted rows are left alone, and Ubicloud named
-under a key the `runs-on` does not read is refused.
+only under a key that `runs-on` ignores is refused. When the selected key
+already names Ubicloud, the contract ignores labels under other keys.
 
 `tests/runner_placement/placement_cases.rs` holds this to the files. It
 evaluates the expression for a push or dispatch, a same-repository pull

@@ -116,7 +116,7 @@ jobs:
   # The same figures, ratcheted again for Ubicloud's cache store. Each runner
   # provider keeps its own, so nothing the job above saves reaches the
   # pull-request lane on Ubicloud, which without this would find no baseline and
-  # compare its coverage with zero. It runs only if `coverage-upload` passed,
+  # compare its coverage with the committed baseline. It runs only if `coverage-upload` passed,
   # and carries no `if`, as CV-005 requires of a publisher job: on a dispatch
   # the action publishes nothing.
   coverage-baseline:
@@ -136,3 +136,38 @@ jobs:
         with:
           artefact-name: coverage-baseline-handover
           baseline-rust-file: .coverage-baseline-v2.rust
+
+  # A hosted compiler cache cannot seed Ubicloud. Compile independently of
+  # publication so a failed upload cannot leave the next pull request cold.
+  seed-cache:
+    runs-on: >-
+      ${{ (github.event.pull_request.head.repo.fork
+      || github.event.pull_request.user.login == 'dependabot[bot]')
+      && 'ubuntu-latest' || 'ubicloud-standard-4' }}
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      CARGO_TERM_COLOR: always
+      BUILD_PROFILE: debug
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Setup Rust
+        uses: leynos/shared-actions/.github/actions/setup-rust@69e902c43424a4bc77e00f91f61971759765efa1
+        with:
+          install-mold: 'true'
+          expect-cache: ubicloud
+      - name: Fetch dependencies
+        run: cargo fetch --locked
+      - name: Compile the instrumented tests
+        # Match build-test's instrumented flags and default feature and target
+        # selection. The action requires an output path even in build-only mode.
+        env:
+          RUSTFLAGS: -D warnings
+        uses: leynos/shared-actions/.github/actions/generate-coverage@69e902c43424a4bc77e00f91f61971759765efa1
+        with:
+          output-path: lcov.info
+          format: lcov
+          build-only: 'true'
