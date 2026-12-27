@@ -1,21 +1,20 @@
 //! Uniform column width regression tests.
 
-use super::*;
+use super::reflow_table;
 
+/// Checks each ASCII row against the width and cell count of the header.
 #[track_caller]
 fn assert_uniform_column_widths(output: &[String]) {
     assert!(!output.is_empty(), "reflowed table must contain rows");
-    let widths: Vec<usize> = output[0]
-        .trim_matches('|')
-        .split('|')
-        .map(str::len)
-        .collect();
+    let header = &output[0];
+    let widths: Vec<usize> = header.trim_matches('|').split('|').map(str::len).collect();
     for row in output {
         let cols: Vec<&str> = row.trim_matches('|').split('|').collect();
-        for (i, col) in cols.iter().enumerate() {
+        assert_eq!(cols.len(), widths.len(), "column count changed in {row:?}");
+        for (i, (col, width)) in cols.iter().zip(&widths).enumerate() {
             assert_eq!(
                 col.len(),
-                widths[i],
+                *width,
                 "column {i} has a different width in row {row:?}"
             );
         }
@@ -28,9 +27,11 @@ fn test_uniform_example_one() {
         "| Logical type | PostgreSQL | SQLite notes |",
         "|--------------|-------------------------|-------------------------------------------|",
         "| strings | `TEXT` (or `VARCHAR`) | `TEXT` - SQLite ignores the length specifier anyway |",
-        "| booleans | `BOOLEAN DEFAULT FALSE` | declare as `BOOLEAN`; Diesel serialises to 0 / 1 so this is fine |",
+        "| booleans | `BOOLEAN DEFAULT FALSE` | declare as `BOOLEAN`; Diesel serialises to 0 / 1 \
+         so this is fine |",
         "| integers | `INTEGER` / `BIGINT` | ditto |",
-        "| decimals | `NUMERIC` | stored as FLOAT in SQLite; Diesel `Numeric` round-trips, but beware precision |",
+        "| decimals | `NUMERIC` | stored as FLOAT in SQLite; Diesel `Numeric` round-trips, but \
+         beware precision |",
         "| blobs / raw | `BYTEA` | `BLOB` |",
     ];
     let output = reflow_table(&input);

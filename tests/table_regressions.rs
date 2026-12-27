@@ -1,7 +1,4 @@
 //! Regression tests for table reflow, named for the issues they guard.
-//!
-//! The older suite under `tests/table/` compiles into no test target (see
-//! #583), so regression cases that must run live here until it is revived.
 
 use assert_cmd::Command;
 use mdtablefix::{convert_html_tables, process_stream, reflow_table};
