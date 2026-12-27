@@ -90,6 +90,7 @@ pub(super) fn assert_gate_verdict(expectation: GateExpectation) -> Result<()> {
 /// Only a completed output-classification failure is a successful mutation control.
 #[rstest]
 #[case::class_postcondition("mutation_class_rejected", true)]
+#[case::missing_matcher("mutation_missing_matcher", false)]
 #[case::unexpected_success("mutation_accepted", false)]
 #[case::runner_failure("mutation_runner_failure", false)]
 #[case::equality_only("mutation_equality_only", false)]
@@ -112,6 +113,7 @@ fn mutation_gate_requires_output_classification_failure(
         let stderr = String::from_utf8_lossy(&output.stderr);
         ensure!(
             stderr.contains("ATX separator mutation unexpectedly verified")
+                || stderr.contains("no error block in classify_kernel_predicates.rs")
                 || stderr
                     .contains("did not fail the executable output-classification postcondition")
         );

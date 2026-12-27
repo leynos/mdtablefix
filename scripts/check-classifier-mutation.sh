@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Confirm that Verus rejects a production ATX marker without its separator.
+# Confirm that Verus rejects broken ATX assembly and structural matchers.
 set -euo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -64,3 +64,26 @@ fi
 
 show_mutation_output "${output_file}"
 echo "ATX separator mutation confirmed the expected executable output-classification rejection"
+
+# Restore the consumer so each matcher failure must come from its own body.
+cp src/classify_kernel_setext.rs "${proof_dir}/src/"
+cp "${proof_file}" "${proof_dir}/matchers.rs"
+proof_file="${proof_dir}/matchers.rs"
+predicates="${proof_dir}/src/classify_kernel_predicates.rs"
+sed -e 's/first < end && table_cells_are_delimiters/first < end || table_cells_are_delimiters/' \
+    -e 's/after { count >= 3 }/after { count >= 2 }/' \
+    -e 's/return matches!(next, Some/return !matches!(next, Some/' \
+    src/classify_kernel_predicates.rs > "${predicates}"
+
+# shellcheck disable=SC2086
+if ${VERUS_RUN} --proof-file "${proof_file}" > "${output_file}" 2>&1; then
+    echo "Matcher mutations unexpectedly verified" >&2
+    exit 1
+fi
+show_mutation_output "${output_file}"
+grep -Fq 'verification results::' "${output_file}"
+assert_failures_attributed "${output_file}" classify_kernel_predicates.rs
+for matcher in table_delimiter thematic_break ordered_list_item; do
+    assert_pins_in_block "${output_file}" classify_kernel_predicates.rs "crate::spec_${matcher}("
+done
+echo "All three classifier matcher mutations rejected"

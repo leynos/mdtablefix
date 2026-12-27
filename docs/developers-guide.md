@@ -137,18 +137,20 @@ Six mutation gates are the negative controls for the proofs, and each is run by
 its own Makefile target. `make verus-mutation` runs
 `scripts/check-classifier-mutation.sh`, which removes the mandatory separator
 from the production ATX assembly kernel and confirms Verus rejects the complete
-output-classification postcondition. `make verus-fence-mutation` runs
-`scripts/check-fence-mutation.sh`, which drops the marker-character comparison
-from `closes_fence` and requires the failed obligation to name that function's
-contract against `spec_closes`. `make verus-compression-mutation` runs
-`scripts/check-compression-mutation.sh`, which makes `delimiter_agendum` ignore
-its `compressible` argument and requires the run to fail with that kernel's own
-postcondition named. `make verus-emission-mutation` runs
-`scripts/check-emission-mutation.sh`, which replaces the `Normalized` arm of
-`spec_emission_reads_back` with `true` and requires the block theorem and the
-contract's own witness to fail. `make verus-blank-tag-mutation` runs
-`scripts/check-blank-tag-mutation.sh`, which deletes the
-`spec_blank_tag_raised` disjunct and requires
+output-classification postcondition. It then restores the ATX implementation
+and requires separate rejection of the table delimiter, thematic break and
+ordered list mutations in the same verification run.
+`make verus-fence-mutation` runs `scripts/check-fence-mutation.sh`, which drops
+the marker-character comparison from `closes_fence` and requires the failed
+obligation to name that function's contract against `spec_closes`.
+`make verus-compression-mutation` runs `scripts/check-compression-mutation.sh`,
+which makes `delimiter_agendum` ignore its `compressible` argument and requires
+the run to fail with that kernel's own postcondition named.
+`make verus-emission-mutation` runs `scripts/check-emission-mutation.sh`, which
+replaces the `Normalized` arm of `spec_emission_reads_back` with `true` and
+requires the block theorem and the contract's own witness to fail.
+`make verus-blank-tag-mutation` runs `scripts/check-blank-tag-mutation.sh`,
+which deletes the `spec_blank_tag_raised` disjunct and requires
 `lemma_witness_null_specifier_reads_back` to fail — the one obligation that
 makes the narrowed hypothesis's satisfiability visible.
 `make verus-marker-mutation` runs `scripts/check-marker-mutation.sh`, which is
