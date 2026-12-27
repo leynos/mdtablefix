@@ -111,7 +111,7 @@ jobs:
       # No toolchain input: setup-rust installs the nightly that the tagged
       # tree's rust-toolchain.toml pins, and cross and Cargo build with it.
       - name: Setup Rust
-        uses: leynos/shared-actions/.github/actions/setup-rust@56b5ee0bdce16f04c9dab3a401be5a5fdedacd11
+        uses: leynos/shared-actions/.github/actions/setup-rust@69e902c43424a4bc77e00f91f61971759765efa1
         with:
           install-binstall: false
           use-sccache: false
