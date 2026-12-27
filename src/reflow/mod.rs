@@ -270,19 +270,9 @@ pub(crate) fn insert_separator(
 /// A tuple containing the chosen separator cells and the index of the
 /// promoted separator row when one of the parsed rows is reused.
 ///
-/// # Examples
-///
-/// ```rust,ignore
-/// let rows = vec![
-///     vec!["head".to_owned(), "body".to_owned()],
-///     vec!["---".to_owned(), "---".to_owned()],
-///     vec!["row".to_owned(), "text".to_owned()],
-/// ];
-/// let (sep_cells, sep_row_idx) = mdtablefix::reflow::detect_separator(None, &rows, 2);
-///
-/// assert_eq!(sep_cells, Some(vec!["---".to_owned(), "---".to_owned()]));
-/// assert_eq!(sep_row_idx, Some(1));
-/// ```
+/// For example, parsing `| --- | --- | | a | b |` below a two-column header
+/// produces two logical rows. With no standalone separator, the first of
+/// those rows supplies the delimiter cells at index 1.
 pub(crate) fn detect_separator(
     sep_line: Option<&String>,
     rows: &[Vec<Cell>],

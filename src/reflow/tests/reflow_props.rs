@@ -94,12 +94,11 @@ proptest! {
     /// An empty or single-row slice cannot carry a delimiter row below the
     /// header, so `detect_separator` must report no separator row index.
     ///
-    /// Note on reachability: reverting only `detect_separator`'s inner
-    /// `rows.get(1)` cannot make this property fail, because
-    /// `should_use_second_row_as_separator` calls `second_row_is_separator`,
-    /// which rejects a slice below two entries first. That guard is therefore
-    /// unreachable defensive code by construction, and no mutation is claimed
-    /// for it.
+    /// A concatenated delimiter and body line reaches the promotion branch
+    /// in `detect_separator` (see `detect_separator_promotes_concatenated_row`).
+    /// Only the missing-row outcome of its guarded `rows.get(1)` is unreachable.
+    /// The earlier lookup in `second_row_is_separator` already rejects short
+    /// slices, so this property cannot detect removal of the later check.
     #[test]
     fn detect_separator_reports_no_promoted_row_below_two_rows(
         rows in prop::collection::vec(prop::collection::vec(cell_text_strategy(), 0..4), 0..2),
