@@ -37,6 +37,8 @@
 use mdtablefix::{compress_fences, process::WRAP_COLS, wrap::classify_regions};
 use proptest::prelude::*;
 
+#[path = "support/composition_witness.rs"]
+mod composition_witness;
 #[path = "support/idempotence_generators.rs"]
 mod idempotence_generators;
 

@@ -38,6 +38,10 @@ pub mod production_plan;
 #[path = "../src/table/canonical.rs"]
 pub mod production_table;
 
+/// Composition rule for a fixed sequence of passes and their normal forms.
+#[path = "composition.rs"]
+mod composition;
+
 use production_classify::LineClass;
 
 /// State relevant to a structural decision after source scanning.

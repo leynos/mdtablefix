@@ -152,6 +152,7 @@ function mask_rust_non_code() {
     '
 }
 
+unset masked_source
 while IFS= read -r symbol; do
     [[ -z "${symbol}" ]] && continue
     if [[ ! "${symbol}" =~ ^[[:alpha:]_][[:alnum:]_]*$ ]]; then
@@ -162,12 +163,16 @@ while IFS= read -r symbol; do
     visibility="(pub(\\((crate|self|super|in[[:space:]]+[[:alnum:]_:]+)\\))?[[:space:]]+)?"
     qualifiers="(const[[:space:]]+)?(async[[:space:]]+)?(unsafe[[:space:]]+)?(extern([[:space:]]+\"[^\"]+\")?[[:space:]]+)?"
     declaration="^[[:space:]]*${visibility}${qualifiers}fn[[:space:]]+${symbol}([[:space:]<(])"
-    source_files="$("${rg_cmd[@]}" --files --glob '*.rs' "${source_dir}")" || exit $?
-    masked_source="$(
-        while IFS= read -r source_file; do
-            mask_rust_non_code < "${source_file}"
-        done <<<"${source_files}"
-    )"
+    # All rows refer to the same source tree. Mask it once, after the first
+    # valid claim, so an empty ledger still requires no source scan.
+    if [[ -z "${masked_source+x}" ]]; then
+        source_files="$("${rg_cmd[@]}" --files --glob '*.rs' "${source_dir}")" || exit $?
+        masked_source="$(
+            while IFS= read -r source_file; do
+                mask_rust_non_code < "${source_file}"
+            done <<<"${source_files}"
+        )"
+    fi
     status=0
     printf '%s\n' "${masked_source}" | "${rg_cmd[@]}" --regexp "${declaration}" >/dev/null || status=$?
     case "${status}" in

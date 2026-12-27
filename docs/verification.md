@@ -9,13 +9,13 @@ connects it to the production function.
 ## Current status
 
 The proofs run under Verus `0.2026.09.06.8dea4a2`, the release pinned in
-`tools/verus/VERSION`. With the canonical table kernel, `make verus` reports
-355 verified items and zero errors. The previous total was 234. Three of those
-were `#722`'s split of the open-text classifier into the independently
-contracted `is_setext_follow_up`, `continues_quote_prefix`, and
-`within_indent_run`, and two are the region-sequence witnesses
-`lemma_witness_four_backtick_block_region_sequence` and
-`lemma_witness_short_closer_keeps_the_tail_literal`, so the count was five
+`tools/verus/VERSION`. With the composition rule, `make verus` reports 362
+verified items and zero errors. The canonical table kernel took the total from
+234 to 355. Three of the original 234 were `#722`'s split of the open-text
+classifier into the independently contracted `is_setext_follow_up`,
+`continues_quote_prefix`, and `within_indent_run`, and two are the
+region-sequence witnesses `lemma_witness_four_backtick_block_region_sequence`
+and `lemma_witness_short_closer_keeps_the_tail_literal`, so the count was five
 higher than the 229 recorded when the branch's earlier proofs were written.
 Most of the increase over the base revision's 176 is the fence-normalization
 document theorem, its composition lemmas, and its witnesses. Under the previous
@@ -305,6 +305,112 @@ the canonical rendering and restoration of the two extra columns separately.
 This is a local table theorem. It does not establish that layout is the final
 content-changing pass in the formatter. That ordering claim remains tracked by
 [issue #484](https://github.com/leynos/mdtablefix/issues/484).
+
+## Composition obligations
+
+For a fixed configuration, `process_stream_inner` applies the stages below in
+diagonal order. The CLI adds `format_breaks` in `process_lines`. A disabled
+stage acts as the identity with a trivially satisfied normal form. The table
+walk includes cell substitutions before measurement, and the emphasis pass
+includes the table marker guard. These are stages of the body transform.
+Frontmatter isolation, byte-order marks and line endings are separate
+boundaries, including #492.
+
+Each diagonal row requires establishment of the stage's normal form, stability
+on that form and closure of the supported document domain. Each later row
+requires preservation of the earlier form by the named executable function. The
+domain must carry well-formed lines, valid table markers and the supported
+repair grammar through every step. The relevant issue identifies a dependency,
+not a proof of the row. Rows marked `consumed-by-layout` record the scheduling
+decision in #484. They still require a preservation argument before the full
+theorem can be instantiated.
+
+`verus/composition.rs` proves a conditional rule over a fixed sequence of
+functions. `lemma_established_prefix` accumulates all forms by induction.
+`lemma_stable_prefix` shows that each prefix fixes a common normal form.
+`lemma_pipeline_fixed_point` combines these results. The positive two-bit
+witness applies two non-identity stages. The negative witness shows that
+individually stable stages can invalidate an earlier form. Neither witness
+represents Markdown. No production preservation obligation is assumed or
+discharged by the generic rule.
+
+`tests/idempotence_properties.rs` samples the composite through CLI flag
+subsets. Its all-options witness checks a single mixed document. The byte check
+can detect drift but cannot attribute it to an individual row. No row currently
+has a complete production proof or per-row mutation control. Regular expression
+recognition, Unicode display width, text wrapping and native adapters still
+need contracts connecting their local results to these rows.
+
+Table: Body transformation obligations in execution order.
+
+| Earlier pass                   | Executable function            | Status             | Basis |
+| ------------------------------ | ------------------------------ | ------------------ | ----- |
+| `normalize_fences`             | `normalize_fences`             | open               | #486  |
+| `normalize_fences`             | `convert_html_tables`          | open               | #486  |
+| `normalize_fences`             | `convert_footnote_references`  | open               | #486  |
+| `normalize_fences`             | `walk_fences_and_tables`       | open               | #486  |
+| `normalize_fences`             | `convert_setext_headings`      | open               | #486  |
+| `normalize_fences`             | `fix_code_emphasis`            | open               | #486  |
+| `normalize_fences`             | `renumber_lists`               | open               | #486  |
+| `normalize_fences`             | `replace_ellipsis`             | open               | #486  |
+| `normalize_fences`             | `wrap_text`                    | open               | #486  |
+| `normalize_fences`             | `convert_footnote_definitions` | open               | #486  |
+| `normalize_fences`             | `format_breaks`                | open               | #486  |
+| `convert_html_tables`          | `convert_html_tables`          | open               | #494  |
+| `convert_html_tables`          | `convert_footnote_references`  | open               | #494  |
+| `convert_html_tables`          | `walk_fences_and_tables`       | open               | #494  |
+| `convert_html_tables`          | `convert_setext_headings`      | open               | #494  |
+| `convert_html_tables`          | `fix_code_emphasis`            | open               | #494  |
+| `convert_html_tables`          | `renumber_lists`               | open               | #494  |
+| `convert_html_tables`          | `replace_ellipsis`             | open               | #494  |
+| `convert_html_tables`          | `wrap_text`                    | open               | #494  |
+| `convert_html_tables`          | `convert_footnote_definitions` | open               | #494  |
+| `convert_html_tables`          | `format_breaks`                | open               | #494  |
+| `convert_footnote_references`  | `convert_footnote_references`  | open               | #490  |
+| `convert_footnote_references`  | `walk_fences_and_tables`       | consumed-by-layout | #484  |
+| `convert_footnote_references`  | `convert_setext_headings`      | open               | #490  |
+| `convert_footnote_references`  | `fix_code_emphasis`            | open               | #490  |
+| `convert_footnote_references`  | `renumber_lists`               | open               | #490  |
+| `convert_footnote_references`  | `replace_ellipsis`             | open               | #490  |
+| `convert_footnote_references`  | `wrap_text`                    | open               | #490  |
+| `convert_footnote_references`  | `convert_footnote_definitions` | open               | #490  |
+| `convert_footnote_references`  | `format_breaks`                | open               | #490  |
+| `walk_fences_and_tables`       | `walk_fences_and_tables`       | open               | #585  |
+| `walk_fences_and_tables`       | `convert_setext_headings`      | open               | #585  |
+| `walk_fences_and_tables`       | `fix_code_emphasis`            | open               | #585  |
+| `walk_fences_and_tables`       | `renumber_lists`               | open               | #585  |
+| `walk_fences_and_tables`       | `replace_ellipsis`             | open               | #585  |
+| `walk_fences_and_tables`       | `wrap_text`                    | open               | #585  |
+| `walk_fences_and_tables`       | `convert_footnote_definitions` | open               | #585  |
+| `walk_fences_and_tables`       | `format_breaks`                | open               | #585  |
+| `convert_setext_headings`      | `convert_setext_headings`      | open               | #485  |
+| `convert_setext_headings`      | `fix_code_emphasis`            | open               | #485  |
+| `convert_setext_headings`      | `renumber_lists`               | open               | #485  |
+| `convert_setext_headings`      | `replace_ellipsis`             | open               | #485  |
+| `convert_setext_headings`      | `wrap_text`                    | open               | #485  |
+| `convert_setext_headings`      | `convert_footnote_definitions` | open               | #485  |
+| `convert_setext_headings`      | `format_breaks`                | open               | #485  |
+| `fix_code_emphasis`            | `fix_code_emphasis`            | open               | #494  |
+| `fix_code_emphasis`            | `renumber_lists`               | open               | #494  |
+| `fix_code_emphasis`            | `replace_ellipsis`             | open               | #494  |
+| `fix_code_emphasis`            | `wrap_text`                    | consumed-by-layout | #484  |
+| `fix_code_emphasis`            | `convert_footnote_definitions` | open               | #494  |
+| `fix_code_emphasis`            | `format_breaks`                | open               | #494  |
+| `renumber_lists`               | `renumber_lists`               | open               | #489  |
+| `renumber_lists`               | `replace_ellipsis`             | open               | #489  |
+| `renumber_lists`               | `wrap_text`                    | consumed-by-layout | #484  |
+| `renumber_lists`               | `convert_footnote_definitions` | open               | #489  |
+| `renumber_lists`               | `format_breaks`                | open               | #489  |
+| `replace_ellipsis`             | `replace_ellipsis`             | open               | #491  |
+| `replace_ellipsis`             | `wrap_text`                    | consumed-by-layout | #484  |
+| `replace_ellipsis`             | `convert_footnote_definitions` | open               | #491  |
+| `replace_ellipsis`             | `format_breaks`                | open               | #491  |
+| `wrap_text`                    | `wrap_text`                    | open               | #488  |
+| `wrap_text`                    | `convert_footnote_definitions` | open               | #488  |
+| `wrap_text`                    | `format_breaks`                | open               | #488  |
+| `convert_footnote_definitions` | `convert_footnote_definitions` | open               | #490  |
+| `convert_footnote_definitions` | `format_breaks`                | open               | #490  |
+| `format_breaks`                | `format_breaks`                | open               | #580  |
 
 ## Executable evidence
 

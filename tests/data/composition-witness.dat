@@ -1,0 +1,21 @@
+Composition
+===========
+
+| A | B |
+|---|---|
+| x | y |
+
+~~~~rust
+literal...
+~~~~
+
+This paragraph contains enough ordinary words to require a line break after
+the formatter joins these two source lines and repairs the prose ellipsis...
+See the note.[^7]
+
+1. First
+9. Next
+
+* * *
+
+[^7]: A short note.

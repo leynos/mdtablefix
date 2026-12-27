@@ -131,6 +131,7 @@ check-static-regexes: check-ripgrep ## Reject hand-rolled static regular express
 	@RG='$(RG)' scripts/check-static-regexes.sh .
 
 check-verification-ledger: check-ripgrep ## Verify verification-ledger symbols exist
+	@awk -f scripts/check-composition.awk docs/verification.md
 	@RG='$(RG)' scripts/check-verification-ledger.sh .
 
 check-prover-tools: ## Verify the configured prover-tools runner is available
