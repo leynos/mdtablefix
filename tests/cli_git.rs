@@ -282,3 +282,23 @@ fn help_documents_the_git_flags() {
         insta::assert_snapshot!("cli_git_help", help);
     });
 }
+
+/// Git's NUL-delimited listing preserves the control characters in this Unix
+/// filename. The public listing must encode them within a single record.
+#[cfg(unix)]
+#[test]
+fn list_files_uses_the_shared_control_encoding() {
+    let fixture = Fixture::new();
+    fixture.track("line\nbreak\t\u{1b}\u{2028}\\n.md", RAGGED);
+    let run = fixture.run(&["--git", "--list-files"]);
+
+    assert_eq!(
+        run.status, 0,
+        "listing a tracked path failed: {}",
+        run.stderr
+    );
+    assert_eq!(
+        run.stdout, "line\\nbreak\\t\\u{1b}\\u{2028}\\\\n.md\n",
+        "the listed filename must retain its literal backslash and escaped controls"
+    );
+}

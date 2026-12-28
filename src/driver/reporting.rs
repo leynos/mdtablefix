@@ -13,7 +13,7 @@ use anyhow::Context;
 use camino::Utf8Path;
 use mdtablefix::{
     LineEndingCounts,
-    report::{DiffOptions, write_unified_diff},
+    report::{DiffOptions, escape_filename, write_unified_diff},
 };
 use tracing::debug;
 
@@ -120,20 +120,11 @@ pub fn exit_status(mode: Mode, any_drift: bool, any_error: bool) -> ExitStatus {
 /// A path is one line only while it holds no line terminator, and Git's index
 /// may hold one that does: the NUL framing that lists the candidates is what
 /// lets such a name through the selection in the first place. The terminator,
-/// and the backslash that escapes it, are therefore written as `\n`, `\r`, and
-/// `\\`, so that one printed line is one selected path and a reader can
-/// recover the name from it. Every other character is printed as itself, so a
-/// path that holds none of the three is unchanged.
+/// and all terminal controls are therefore escaped with the same reversible
+/// encoding used for check reports and diff headers. This keeps one printed
+/// line equal to one selected path and leaves ordinary names unchanged.
 pub(super) fn listed(display_path: &Utf8Path) -> String {
-    // The backslash first: escaping it after the others would escape the
-    // escapes they introduced.
-    let escaped = display_path
-        .as_str()
-        .replace('\\', "\\\\")
-        .replace('\n', "\\n")
-        .replace('\r', "\\r");
-
-    format!("{escaped}\n")
+    format!("{}\n", escape_filename(display_path.as_str()))
 }
 
 /// Renders the unified diff for one changed file.
@@ -155,10 +146,19 @@ pub(super) fn render_diff(
         &assessment.formatted,
         DIFF_OPTIONS,
     )
-    .with_context(|| format!("rendering the diff for {display_path}"))?;
+    .with_context(|| {
+        format!(
+            "rendering the diff for {}",
+            escape_filename(display_path.as_str())
+        )
+    })?;
 
-    String::from_utf8(buffer)
-        .with_context(|| format!("validating the rendered diff for {display_path} as UTF-8"))
+    String::from_utf8(buffer).with_context(|| {
+        format!(
+            "validating the rendered diff for {} as UTF-8",
+            escape_filename(display_path.as_str())
+        )
+    })
 }
 
 /// Reports the line-ending decision at the command boundary that made it.

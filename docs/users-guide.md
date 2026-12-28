@@ -83,6 +83,16 @@ otherwise. The summary (`2 files would be reformatted, 1 file left unchanged.`)
 and every error go to standard error, so standard output can be piped or
 captured on its own.
 
+Filenames in check reports, diff headers, file listings and path-bearing
+diagnostics use a reversible one-line encoding. Backslash, line feed, carriage
+return and tab become `\\`, `\n`, `\r` and `\t`. Other Unicode control
+characters, line and paragraph separators, and directional embedding, override
+and isolate controls use `\u{hex}` with lowercase hexadecimal digits. Decode
+from left to right. For example, `a\\nb.md` contains a literal backslash
+followed by `n`, while `a\nb.md` contains a line feed. Diff headers continue to
+normalize Windows directory separators to `/` before encoding. On Unix a
+backslash is part of the name and is always doubled.
+
 ### Selecting files from Git
 
 `--git` takes the file list from Git rather than from the command line. It may
@@ -119,12 +129,8 @@ The selection is ordered by path, byte-wise, so it does not follow Git's own
 order and does not change between runs. `--list-files` prints it, one path per
 line, and exits without reading or writing any file content: it is how a
 selection is inspected before it is acted on, and how the same set can be
-handed to another tool. A selected path that itself holds a line terminator, or
-a backslash, cannot be printed as it stands without becoming two lines, so
-`--list-files` writes `\n`, `\r`, and `\\` for the line feed, the carriage
-return, and the backslash itself (literally backslash-n, backslash-r, and
-backslash-backslash in the output); every other path is printed unchanged, so
-the one-line-per-path contract holds for every name Git's index can hold.
+handed to another tool. `--list-files` uses the same filename encoding, so its
+one-line-per-path contract holds for every UTF-8 name Git's index can hold.
 
 The stream is escaped rather than plain, and default `xargs` does not decode
 it: it splits on spaces as well as newlines, and a quote or a backslash in a

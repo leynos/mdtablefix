@@ -7,10 +7,57 @@ use similar::{Algorithm, TextDiff};
 
 use super::delta::LineDelta;
 
+/// Escapes a filename for a line-oriented report or terminal message.
+///
+/// Backslashes, line feeds, carriage returns and tabs become `\\`, `\n`,
+/// `\r` and `\t`. Other Unicode controls, line and paragraph separators,
+/// and directional embedding, override and isolate controls use `\u{hex}`.
+/// Doubling each literal backslash distinguishes the two characters `\n`
+/// from an actual line feed. Ordinary filenames are unchanged.
+///
+/// # Examples
+///
+/// ```
+/// use mdtablefix::report::escape_filename;
+///
+/// assert_eq!(
+///     escape_filename("docs/a\\nb.md"),
+///     "docs/a\\\\nb.md",
+///     "a literal backslash must be escaped before the filename is printed"
+/// );
+/// ```
+#[must_use]
+pub fn escape_filename(filename: &str) -> String {
+    let mut escaped = String::with_capacity(filename.len());
+    for character in filename.chars() {
+        match character {
+            '\\' => escaped.push_str("\\\\"),
+            '\n' => escaped.push_str("\\n"),
+            '\r' => escaped.push_str("\\r"),
+            '\t' => escaped.push_str("\\t"),
+            character if is_filename_display_control(character) => {
+                escaped.push_str(&character.escape_unicode().to_string());
+            }
+            character => escaped.push(character),
+        }
+    }
+    escaped
+}
+
+/// Characters that can split a report record or alter terminal presentation.
+fn is_filename_display_control(character: char) -> bool {
+    character.is_control()
+        || matches!(
+            character,
+            '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+        )
+}
+
 /// Renders one report line, for example `docs/a.md +12 -8`.
 ///
-/// Consumers parse by taking the final two whitespace-separated fields as the
-/// counts and everything before them as the path.
+/// The filename uses [`escape_filename`] so each path stays inside one report
+/// record. Consumers parse by taking the final two whitespace-separated fields
+/// as the counts and everything before them as the encoded path.
 ///
 /// # Examples
 ///
@@ -27,7 +74,8 @@ use super::delta::LineDelta;
 #[must_use]
 pub fn render_report_line(display_path: &Utf8Path, delta: LineDelta) -> String {
     format!(
-        "{display_path} +{} -{}",
+        "{} +{} -{}",
+        escape_filename(display_path.as_str()),
         delta.insertions(),
         delta.deletions()
     )
@@ -105,11 +153,11 @@ pub struct DiffOptions {
 
 /// Streams a unified diff for `display_path` into `out`.
 ///
-/// Headers name `display_path` on both sides with directory separators
-/// normalized to `/`, and carry no timestamps, so output is deterministic and
-/// snapshot-stable. The `\ No newline at end of file` marker is retained; it
-/// can only ever appear on the `-` side, because the formatter always emits a
-/// trailing terminator. Output is never colourized.
+/// Headers name the encoded `display_path` on both sides with directory
+/// separators normalized to `/`, and carry no timestamps, so output is
+/// deterministic and snapshot-stable. The `\ No newline at end of file`
+/// marker is retained; it can only ever appear on the `-` side, because the
+/// formatter always emits a trailing terminator. Output is never colourized.
 ///
 /// # Errors
 ///
@@ -152,10 +200,12 @@ pub fn write_unified_diff(
     } else {
         Algorithm::Myers
     };
-    // Separators are normalized rather than taken from `display_path` as
-    // written, so a path rendered on Windows still names one file to the tools
-    // that consume unified diffs.
-    let header = display_path.as_str().replace('\\', "/");
+    // A Unix backslash is filename data. Only a native Windows separator
+    // should become a slash before the header is escaped.
+    #[cfg(windows)]
+    let header = escape_filename(&display_path.as_str().replace('\\', "/"));
+    #[cfg(not(windows))]
+    let header = escape_filename(display_path.as_str());
     let diff = TextDiff::configure()
         .algorithm(algorithm)
         .diff_lines(original, formatted);

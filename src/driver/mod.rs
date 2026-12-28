@@ -27,7 +27,7 @@ use camino::Utf8Path;
 use cap_std::fs_utf8::Dir;
 use mdtablefix::{
     io::SourceDocument,
-    report::{FileReport, LineDelta, render_report_line},
+    report::{FileReport, LineDelta, escape_filename, render_report_line},
 };
 pub use reporting::{ExitStatus, Mode, exit_status, report_line_endings};
 use reporting::{listed, render_diff};
@@ -92,13 +92,15 @@ pub fn analyse(
 
     // The read capability is derived from the caller's, so every mode reads
     // through one type and only `--in-place` holds a capability that can write.
-    let readable = ReadOnlyDir::new(
-        directory
-            .try_clone()
-            .with_context(|| format!("duplicating the capability on {storage_key}"))?,
-    );
+    let readable = ReadOnlyDir::new(directory.try_clone().with_context(|| {
+        format!(
+            "duplicating the capability on {}",
+            escape_filename(storage_key.as_str())
+        )
+    })?);
     let assessment = assess(&readable, storage_key, format)?;
-    report_line_endings(assessment.counts, "file", Some(display_path.as_str()));
+    let escaped_path = escape_filename(display_path.as_str());
+    report_line_endings(assessment.counts, "file", Some(&escaped_path));
     let is_changed = assessment.is_changed();
     // The counting diff is not asked to work on byte-equal texts: the byte
     // comparison above is what decides, so a clean tree costs no diff work.
@@ -181,16 +183,17 @@ fn rewrite_in_place(
 ) -> anyhow::Result<()> {
     if markers == ConflictMarkerState::Present && refuses(markers, guard.operation_state()?) {
         return Err(anyhow!(
-            "refusing to rewrite {display_path}: it contains conflict markers and a merge, \
-             rebase, revert, or cherry-pick is in progress. Resolve it first, or pass \
-             --allow-conflicted to rewrite it anyway."
+            "refusing to rewrite {}: it contains conflict markers and a merge, rebase, revert, or \
+             cherry-pick is in progress. Resolve it first, or pass --allow-conflicted to rewrite \
+             it anyway.",
+            escape_filename(display_path.as_str())
         ));
     }
     if !write_back(directory, storage_key, assessment)? {
         return Err(anyhow!(
-            "not rewriting {display_path}: it changed while it was being formatted, so the text \
-             this run read is no longer there. Run mdtablefix again to format the file as it is \
-             now."
+            "not rewriting {}: it changed while it was being formatted, so the text this run read \
+             is no longer there. Run mdtablefix again to format the file as it is now.",
+            escape_filename(display_path.as_str())
         ));
     }
     Ok(())

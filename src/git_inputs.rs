@@ -13,6 +13,7 @@
 //! as every other selection.
 
 use camino::{Utf8Path, Utf8PathBuf};
+use mdtablefix::report::escape_filename;
 
 use crate::{
     config::Settings,
@@ -55,7 +56,11 @@ impl GitInputsError {
     pub fn diagnostic(&self) -> String {
         match self {
             Self::Git(error) => error.diagnostic(),
-            Self::Probe(error) => error.to_string(),
+            Self::Probe(error) => format!(
+                "reading `{}` while selecting files: {}",
+                escape_filename(error.path.as_str()),
+                error.detail
+            ),
         }
     }
 }
@@ -216,7 +221,7 @@ pub fn working_directory() -> anyhow::Result<Utf8PathBuf> {
     Utf8PathBuf::from_path_buf(directory).map_err(|directory| {
         anyhow::anyhow!(
             "converting the working directory {} to a UTF-8 path",
-            directory.display()
+            escape_filename(&directory.display().to_string())
         )
     })
 }

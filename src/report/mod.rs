@@ -10,7 +10,13 @@ pub mod render;
 
 pub use crate::report::{
     delta::LineDelta,
-    render::{DiffOptions, render_report_line, render_summary, write_unified_diff},
+    render::{
+        DiffOptions,
+        escape_filename,
+        render_report_line,
+        render_summary,
+        write_unified_diff,
+    },
 };
 
 /// What one file's analysis produced, ready to render.

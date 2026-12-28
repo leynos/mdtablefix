@@ -16,7 +16,10 @@ use std::io::{self, BufWriter, Read, Write};
 use anyhow::Context;
 use camino::{Utf8Path, Utf8PathBuf};
 use cap_std::{ambient_authority, fs_utf8::Dir};
-use mdtablefix::{io::SourceDocument, report::render_summary};
+use mdtablefix::{
+    io::SourceDocument,
+    report::{escape_filename, render_summary},
+};
 use rayon::prelude::*;
 
 use super::{
@@ -48,11 +51,14 @@ pub(crate) fn open_file_parent(path: &Utf8Path) -> anyhow::Result<(Dir, Utf8Path
         .parent()
         .filter(|parent| !parent.as_str().is_empty())
         .unwrap_or(Utf8Path::new("."));
-    let file_name = path
-        .file_name()
-        .with_context(|| format!("selecting file name from {path}"))?;
+    let file_name = path.file_name().with_context(|| {
+        format!(
+            "selecting file name from {}",
+            escape_filename(path.as_str())
+        )
+    })?;
     let directory = Dir::open_ambient_dir(parent, ambient_authority())
-        .with_context(|| format!("opening {parent}"))?;
+        .with_context(|| format!("opening {}", escape_filename(parent.as_str())))?;
 
     Ok((directory, Utf8PathBuf::from(file_name)))
 }
@@ -102,7 +108,7 @@ fn analyse_one(
         .and_then(|(directory, storage_key)| {
             analyse(mode, guard, &directory, path, &storage_key, format)
         })
-        .with_context(|| format!("{} {}", mode.verb(), path))
+        .with_context(|| format!("{} {}", mode.verb(), escape_filename(path.as_str())))
 }
 
 /// Writes `text` to standard output.
