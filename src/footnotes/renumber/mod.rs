@@ -2,7 +2,7 @@
 
 use std::{collections::HashMap, sync::LazyLock};
 
-use regex::{Captures, Match, Regex};
+use regex::{Captures, Regex};
 
 /// Owns the footnote-definition parsing and scanning machinery, delegated
 /// from the parent module so each source file remains readable and within
@@ -35,7 +35,6 @@ use tracing::debug;
 use super::{
     lists::{footnote_block_range, has_existing_footnote_block, trimmed_range},
     parsing::{FOOTNOTE_LINE_RE, is_definition_continuation, parse_definition},
-    strip_blockquote_markers,
 };
 use crate::{
     textproc::{Token, push_original_token, tokenize_markdown},
@@ -45,40 +44,22 @@ use crate::{
 /// Finds numeric GFM references that may need sequential renumbering.
 ///
 /// Definition headers use the same shape, so callers must run the match
-/// through [`is_definition_like`] before treating it as prose.
+/// against [`definition_offset`] before treating it as prose.
 static FOOTNOTE_REF_RE: LazyLock<Regex> = lazy_regex!(
     r"\[\^(?P<num>\d+)\]",
     "footnote reference pattern should compile",
 );
 
-/// Checks that text before a reference contains only definition prefixes.
+/// Find the one reference offset reserved for a definition in this segment.
 ///
-/// Whitespace and blockquote markers are valid before a definition header;
-/// other prose means the matching reference is ordinary document content.
-fn matches_definition_prefix(prefix: &str) -> bool { strip_blockquote_markers(prefix).is_empty() }
-
-/// Determines whether a reference-shaped match is part of a definition header.
-///
-/// This guard prevents renumbering the identifier in `[^n]:` before the
-/// definition rewrite has applied the shared mapping.
-fn is_definition_like(text: &str, mat: &Match) -> bool {
-    if !text
-        .get(..mat.start())
-        .is_some_and(matches_definition_prefix)
-    {
-        return false;
-    }
-    let Some(suffix) = text.get(mat.end()..) else {
-        return false;
-    };
-    let trimmed = suffix.trim_start_matches(char::is_whitespace);
-    if !trimmed.starts_with(':') {
-        return false;
-    }
-    if suffix.len() == trimmed.len() && trimmed.starts_with("::") {
-        return false;
-    }
-    parse_definition(text.trim_end()).is_some()
+/// The anchored parser already handles Unicode whitespace and quote markers.
+/// A double colon directly after the bracket is prose, as in `[^7]::item`.
+/// For `> [^7]: see [^8]` only the match at byte two is reserved.
+fn definition_offset(text: &str) -> Option<usize> {
+    let parts = parse_definition(text.trim_end())?;
+    let offset = parts.prefix.len();
+    let (_, suffix) = text.get(offset..)?.split_once(']')?;
+    (!suffix.starts_with("::")).then_some(offset)
 }
 
 /// Rewrites prose references in one token text segment using `mapping`.
@@ -86,12 +67,13 @@ fn is_definition_like(text: &str, mat: &Match) -> bool {
 /// Definition-shaped matches are retained so headers and their bodies can be
 /// rewritten as a unit by the definition scanner.
 fn rewrite_refs_in_segment(text: &str, mapping: &HashMap<usize, usize>) -> String {
+    let definition = definition_offset(text);
     FOOTNOTE_REF_RE
         .replace_all(text, |caps: &Captures| {
             let Some(mat) = caps.get(0) else {
                 return String::new();
             };
-            if is_definition_like(text, &mat) {
+            if definition == Some(mat.start()) {
                 return mat.as_str().to_owned();
             }
             caps.name("num")
@@ -153,11 +135,12 @@ fn collect_reference_mapping_from_text(
     mapping: &mut HashMap<usize, usize>,
     next: &mut usize,
 ) {
+    let definition = definition_offset(text);
     for caps in FOOTNOTE_REF_RE.captures_iter(text) {
         let Some(mat) = caps.get(0) else {
             continue;
         };
-        if is_definition_like(text, &mat) {
+        if definition == Some(mat.start()) {
             continue;
         }
         let Some(number) = caps
