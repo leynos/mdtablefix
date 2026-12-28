@@ -37,6 +37,9 @@ pub mod production_plan;
 /// bodies. Display width remains an external contract.
 #[path = "../src/table/canonical.rs"]
 pub mod production_table;
+/// Wrapping decisions over the existing whole-string display-width adapter.
+#[path = "../src/wrap/width.rs"]
+pub mod production_width;
 
 use production_classify::LineClass;
 

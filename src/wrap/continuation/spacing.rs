@@ -13,18 +13,22 @@
 //! this module mutates the pending buffer or writes output.
 
 use tracing::trace;
-use unicode_width::UnicodeWidthStr;
 
 use super::super::{
-    paragraph::{ContinuationMode, ParagraphState},
+    paragraph::{ContinuationMode, ParagraphState, PendingPrefix},
     tokenize::{self, parse_open_code_span, position_after_close, scan_continuation_span_state},
+    width,
 };
 
 /// Decide whether wrapping a continuation would exceed its protected width.
 ///
 /// A verbatim flush preserves source text when an open code span cannot be
 /// safely reflowed without changing its displayed content or prefix alignment.
-pub(super) fn should_emit_verbatim_for_width(text: &str, state: &ParagraphState) -> bool {
+pub(super) fn should_emit_verbatim_for_width(
+    text: &str,
+    state: &ParagraphState,
+    mut measure: impl FnMut(&[&str]) -> usize,
+) -> bool {
     if text.is_empty() {
         trace!(
             emit = false,
@@ -44,15 +48,6 @@ pub(super) fn should_emit_verbatim_for_width(text: &str, state: &ParagraphState)
     };
 
     let open_fence_len = pending.open_fence_len.unwrap_or(0);
-    let is_tight_code_span = pending.continuation_mode == ContinuationMode::TightCodeSpan;
-    let leading_run_len = tokenize::opening_fence_run_len(text.as_bytes(), text);
-    let needs_space = !is_tight_code_span
-        && leading_run_needs_space(leading_run_len, open_fence_len, false)
-        && !suppresses_join_space_after_nested_open_paren(&pending.rest, open_fence_len);
-    let projected_width = UnicodeWidthStr::width(pending.rest.as_str())
-        + usize::from(!pending.rest.is_empty() && needs_space)
-        + UnicodeWidthStr::width(text);
-
     let closes_pending_span_at_end = position_after_close(text, 0, open_fence_len)
         .is_some_and(|close_end| text[close_end..].trim().is_empty())
         && matches!(
@@ -60,7 +55,23 @@ pub(super) fn should_emit_verbatim_for_width(text: &str, state: &ParagraphState)
             None | Some(0)
         );
 
-    let emit = closes_pending_span_at_end && projected_width > pending.rest_width;
+    if !closes_pending_span_at_end {
+        trace!(
+            emit = false,
+            closes_pending_span_at_end,
+            open_fence_len,
+            "checked width-triggered verbatim continuation"
+        );
+        return false;
+    }
+
+    let separator = if join_needs_space(pending, text) {
+        " "
+    } else {
+        ""
+    };
+    let projected_width = measure(&[pending.rest.as_str(), separator, text]);
+    let emit = !width::fits(projected_width, pending.rest_width);
     trace!(
         emit,
         ?pending.continuation_mode,
@@ -71,6 +82,17 @@ pub(super) fn should_emit_verbatim_for_width(text: &str, state: &ParagraphState)
         "checked width-triggered verbatim continuation"
     );
     emit
+}
+
+/// Projection and emission must agree on the synthetic separator.
+/// A closing backtick or a tight code span suppresses it.
+pub(super) fn join_needs_space(pending: &PendingPrefix, text: &str) -> bool {
+    if pending.rest.is_empty() || pending.continuation_mode == ContinuationMode::TightCodeSpan {
+        return false;
+    }
+    let open = pending.open_fence_len.unwrap_or(0);
+    let leading = tokenize::opening_fence_run_len(text.as_bytes(), text);
+    leading != Some(open) && !suppresses_join_space_after_nested_open_paren(&pending.rest, open)
 }
 
 /// Join a soft-wrapped continuation onto pending prefixed text.
@@ -97,28 +119,6 @@ pub(super) fn join_pending_continuation(
     true
 }
 
-/// Decide whether a continuation chunk needs a leading space when joined
-/// onto the pending buffer.
-///
-/// A space is required unless the chunk starts with a backtick run whose
-/// length matches the currently open fence (i.e. the chunk begins with the
-/// span's closing fence). `leading_run_len` is the precomputed length of any
-/// such opening backtick run, as returned by `opening_fence_run_len`.
-pub(super) fn leading_run_needs_space(
-    leading_run_len: Option<usize>,
-    open_fence_len: usize,
-    opener_at_eol: bool,
-) -> bool {
-    match leading_run_len {
-        Some(run_len) => run_len != open_fence_len,
-        // CommonMark turns a source line ending into a space inside code
-        // spans. For an opener at EOL, preserving that space creates MD038
-        // failures, so keep the continuation tight instead.
-        None if open_fence_len > 0 && opener_at_eol => false,
-        None => true,
-    }
-}
-
 /// Reports whether a join space must be suppressed because the open code span
 /// ends on a nested, still-unclosed `(`.
 ///
@@ -131,10 +131,7 @@ pub(super) fn leading_run_needs_space(
 /// should still take the space, whereas depth `> 1` signals a nested construct
 /// whose halves must abut. See [`unclosed_parenthesis_depth`] for the depth
 /// count.
-pub(super) fn suppresses_join_space_after_nested_open_paren(
-    existing: &str,
-    open_fence_len: usize,
-) -> bool {
+fn suppresses_join_space_after_nested_open_paren(existing: &str, open_fence_len: usize) -> bool {
     if open_fence_len == 0 || !existing.ends_with('(') {
         return false;
     }

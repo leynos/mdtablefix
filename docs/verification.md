@@ -210,6 +210,14 @@ fails when the blank-tag disjunct is deleted, as
 
 | Claim                                                  | Executable function                             | Input domain                                                                                                                       | Unverified external contracts                                                                                           | Result class                                                                                                                                                |
 | ------------------------------------------------------ | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Wrapping capacity                                      | `remaining`                                     | All machine-word column counts                                                                                                     | None                                                                                                                    | Subtraction floored at zero                                                                                                                                 |
+| Content budget                                         | `available`                                     | All widths and indents                                                                                                             | Prefix measurement                                                                                                      | Remaining width floored at one                                                                                                                              |
+| Boundary link                                          | `near_full`                                     | All widths                                                                                                                         | Selection of the preceding candidate                                                                                    | Exactly full or one column short                                                                                                                            |
+| Line fit                                               | `fits`                                          | All widths                                                                                                                         | Measurement of the candidate                                                                                            | Inclusive comparison                                                                                                                                        |
+| Tail carry                                             | `fits_carry`                                    | All widths                                                                                                                         | Additive fragment seams                                                                                                 | Exact sum comparison without overflow                                                                                                                       |
+| Spaced carry                                           | `fits_spaced`                                   | All widths                                                                                                                         | Additive seams and a one-column space                                                                                   | Sum comparison including one space                                                                                                                          |
+| Fragment cache                                         | `extend`                                        | All widths                                                                                                                         | Additivity only at the retained whitespace seam                                                                         | Saturating accumulation and conditional cache step                                                                                                          |
+| Joined continuation                                    | `joined_width`                                  | Ordered slices of text                                                                                                             | `display_width` and adapter selection of the separator                                                                  | Width of the complete concatenation                                                                                                                         |
 | Canonical table rendering                              | `canonical_render`                              | Well-formed tables with rectangular rows, at least one column, one alignment per column, edge-space-free payloads, and no CR or LF | `display_width` whole-string measurement contract                                                                       | Local functional correctness: executable body refines the render specification; the round-trip theorem composes render and parse                            |
 | Canonical table parsing                                | `canonical_parse`                               | Rendered line sequences with a header, delimiter row, rectangular body, arbitrary payload characters except CR and LF              | None                                                                                                                    | Local functional correctness: executable body refines the parse specification; `parse(render(t)) == Some(t)` for every well-formed table                    |
 | Canonical malformed-input repair                       | `canonical_repair`                              | Arbitrary input lines                                                                                                              | None                                                                                                                    | Well-formedness only. The result satisfies `wf`. The normalization and recovery policy is unproved.                                                         |
@@ -305,6 +313,42 @@ the canonical rendering and restoration of the two extra columns separately.
 This is a local table theorem. It does not establish that layout is the final
 content-changing pass in the formatter. That ordering claim remains tracked by
 [issue #484](https://github.com/leynos/mdtablefix/issues/484).
+
+### Wrapping width
+
+The proof entry point includes `src/wrap/width.rs` directly. Its arithmetic
+covers zero and the machine maximum. The candidate loop concatenates the
+supplied parts in order. `joined_width` then invokes the existing
+`display_width` contract on that exact string. No extra trusted operation is
+needed. The [architecture](architecture.md#unicode-width-handling) lists the
+migrated consumers and explains the two link boundaries.
+
+`lemma_cache_step` relates the saturating cache update to whole-string
+measurement when the previous entry and the new fragment are measured correctly
+and the join is additive. If the total is representable the cache is exact. For
+limits below the machine maximum even saturation preserves the fit decision.
+The adapter relies on `unicode-width` being additive across whitespace within
+one physical line. A split CRLF is outside this premise. Tight seams are
+grouped and measured as a whole. A split emoji is the negative control against
+generalizing the premise.
+
+The external first-fit algorithm must keep the buffer on one line when all
+measured fragments fit and their penalty and extra whitespace widths are zero.
+The test oracle measures each proposed line from scratch and reuses Markdown
+postprocessing. Work counters track fragments submitted for layout and bytes
+presented for measurement. The integration cases also support
+[heap profiling](developers-guide.md#measuring-wrapping-work). The production
+mutation in `make verus-width-mutation` rejects changing the inclusive
+comparison to a strict one.
+
+The arithmetic proof does not establish that the tokenizer supplies every legal
+seam (#571), that a pending prefix retains the intended paragraph
+([#611](https://github.com/leynos/mdtablefix/issues/611) and
+[#488](https://github.com/leynos/mdtablefix/issues/488)), or that all
+downstream options preserve layout (#494). The implementation relies on those
+adapters and the library's width tables. The resumed-code fixture checks the
+actual formatter twice. The arithmetic preserves unbreakable atoms and does not
+guarantee that Markdownlint accepts every overlong line (#311).
 
 ## Executable evidence
 
@@ -403,7 +447,7 @@ They are evidence, not proof, and none should be cited as a theorem.
   normalization satisfies the hypothesis at all. That is what makes the witness
   load-bearing: the gate also fails, as a mutation that verified, if the
   witness is ever removed.
-- The fence, compression, emission, blank-tag, and marker gates share
+- The width, fence, compression, emission, blank-tag, and marker gates share
   `assert_failures_attributed` from `scripts/verus-mutation-mirror.sh`: every
   reported error must be a failed postcondition located in a named module, and
   the summary line must show the verifier ran to completion. An unrelated

@@ -4,9 +4,8 @@
 //! handling. Callers outside `wrap` must use `wrap_text` rather than composing
 //! this internal state directly.
 
-use unicode_width::UnicodeWidthStr;
-
 use super::{ParagraphState, ParagraphWriter, PrefixLine};
+use crate::wrap::width;
 
 /// Buffers a prefixed line whose inline code span continues on later source lines.
 pub(in crate::wrap) struct PendingPrefix {
@@ -80,17 +79,21 @@ pub(in crate::wrap) fn continuation_prefix_for(
         return prefix.to_owned();
     }
 
-    let prefix_width = UnicodeWidthStr::width(prefix);
+    let prefix_width = width::measure(prefix);
     if let Some(outer_prefix) = outer_prefix {
-        let outer_width = UnicodeWidthStr::width(outer_prefix);
+        let outer_width = width::measure(outer_prefix);
         return format!(
             "{outer_prefix}{}",
-            " ".repeat(prefix_width.saturating_sub(outer_width))
+            " ".repeat(width::remaining(prefix_width, outer_width))
         );
     }
     let indent_str = crate::textproc::leading_indent(prefix);
-    let indent_width = UnicodeWidthStr::width(indent_str);
-    format!("{}{}", indent_str, " ".repeat(prefix_width - indent_width))
+    let indent_width = width::measure(indent_str);
+    format!(
+        "{}{}",
+        indent_str,
+        " ".repeat(width::remaining(prefix_width, indent_width))
+    )
 }
 
 impl ParagraphWriter<'_> {
@@ -107,7 +110,7 @@ impl ParagraphWriter<'_> {
         continuation_mode: ContinuationMode,
     ) {
         let prefix = prefix_line.prefix.as_ref().to_owned();
-        let prefix_width = UnicodeWidthStr::width(prefix.as_str());
+        let prefix_width = width::measure(prefix.as_str());
         state.pending_prefix = Some(PendingPrefix {
             prefix,
             rest: prefix_line.rest.to_owned(),
@@ -117,7 +120,7 @@ impl ParagraphWriter<'_> {
                 rest = prefix_line.rest,
             )],
             synthetic_join_spaces: Vec::new(),
-            rest_width: self.width.saturating_sub(prefix_width).max(1),
+            rest_width: width::available(self.width, prefix_width),
             repeat_prefix: prefix_line.repeat_prefix,
             outer_prefix: prefix_line.outer_prefix.as_deref().map(ToOwned::to_owned),
             hard_break: false,

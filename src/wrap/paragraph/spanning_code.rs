@@ -6,11 +6,11 @@
 use std::ops::Range;
 
 use tracing::trace;
-use unicode_width::UnicodeWidthStr;
 
 use super::hard_break::trailing_hard_break_marker_len;
 use crate::wrap::{
     tokenize::{has_odd_backslash_escape_bytes, position_after_close},
+    width,
     wiring::wrap_preserving_code,
 };
 
@@ -92,8 +92,8 @@ pub(super) fn conforming_source_lines_for_overlong_span(
     indent: &str,
     width: usize,
 ) -> Option<Vec<String>> {
-    let indent_width = indent.width();
-    let available = width.saturating_sub(indent_width).max(1);
+    let indent_width = width::measure(indent);
+    let available = width::available(width, indent_width);
     if segments.len() < 2 {
         return None;
     }
@@ -101,7 +101,10 @@ pub(super) fn conforming_source_lines_for_overlong_span(
     let groups = hard_break_groups(segments)
         .map(|group| {
             let (joined, boundaries) = join_with_boundaries(group);
-            let spans = if group.len() < 2 || group.iter().any(|(line, _)| line.width() > available)
+            let spans = if group.len() < 2
+                || group
+                    .iter()
+                    .any(|(line, _)| !width::fits(width::measure(line), available))
             {
                 Vec::new()
             } else {
@@ -238,7 +241,7 @@ fn overlong_span_crossing_boundaries(
     let last_boundary = boundaries.partition_point(|boundary| *boundary < range.end);
     let span_boundaries = boundaries.get(first_boundary..last_boundary)?;
     let span_text = text.get(range.clone())?;
-    if span_boundaries.is_empty() || span_text.width() <= width {
+    if span_boundaries.is_empty() || width::fits(width::measure(span_text), width) {
         return None;
     }
     let pieces = split_span_at_boundaries(text, range.start, range.end, span_boundaries)?;
@@ -289,7 +292,7 @@ fn preserve_span_boundaries(
             width,
             boundary = "span_lookup_miss",
             line_count = lines.len(),
-            span_width = span_text.width(),
+            span_width = width::measure(span_text),
             "skipped authored boundaries because the wrapped span was not found"
         );
         return;
@@ -327,7 +330,7 @@ fn reattach_prose(lines: &mut Vec<String>, prose: &str, width: usize, edge: Pros
 /// Example: "pre" plus "fix" at width `6` returns `Some("prefix")`.
 fn join_if_fits(prefix: &str, suffix: &str, width: usize) -> Option<String> {
     let joined = format!("{prefix}{suffix}");
-    (joined.width() <= width).then_some(joined)
+    width::fits(width::measure(&joined), width).then_some(joined)
 }
 
 /// Restore the two-space Markdown hard-break marker after span reflow.

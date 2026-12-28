@@ -8,12 +8,11 @@
 use std::ops::Range;
 
 use textwrap::wrap_algorithms::wrap_first_fit;
-use unicode_width::UnicodeWidthStr;
 
 use super::{
     fragment::{InlineFragment, width_as_f64},
     normalize::normalize_footnote_ref_spacing,
-    postprocess::{merge_whitespace_only_lines, rebalance_atomic_tails},
+    postprocess::{line_width, merge_whitespace_only_lines, rebalance_atomic_tails},
     predicates::is_whitespace_token,
     span_grouping::determine_token_span_observed,
     touching::join_touching_fragments,
@@ -21,6 +20,7 @@ use super::{
 use crate::wrap::{
     observer::{FragmentKind, ObserverHandle},
     tokenize,
+    width,
 };
 
 /// Returns whether `token` is sentence punctuation to glue onto a code span.
@@ -74,16 +74,6 @@ fn is_single_link_line(line: &[InlineFragment]) -> bool {
     line.len() == 1 && line[0].kind == FragmentKind::Link
 }
 
-/// Returns the total display width of a fragment line.
-fn fragment_line_width(line: &[InlineFragment]) -> usize {
-    line.iter().map(|fragment| fragment.width).sum()
-}
-
-/// Returns whether `line_width` uses all of `width` but for one column.
-fn fills_width(line_width: usize, width: usize) -> bool {
-    line_width == width || line_width + 1 == width
-}
-
 /// Returns whether `fragment` reads as ordinary prose after a boundary link.
 fn is_prose(fragment: &InlineFragment) -> bool { fragment.is_whitespace() || fragment.is_plain() }
 
@@ -100,7 +90,7 @@ fn split_boundary_link_line(
     line: &[InlineFragment],
     width: usize,
 ) -> Option<(Vec<InlineFragment>, Vec<InlineFragment>)> {
-    if !fills_width(fragment_line_width(previous_line), width) || !starts_with_boundary_link(line) {
+    if !width::near_full(line_width(previous_line), width) || !starts_with_boundary_link(line) {
         return None;
     }
 
@@ -114,11 +104,11 @@ fn should_flush_boundary_link(
     next: &InlineFragment,
     width: usize,
 ) -> bool {
-    lines.last().is_some_and(|line| {
-        let rendered_width = UnicodeWidthStr::width(line.as_str());
-        fills_width(rendered_width, width)
-    }) && is_single_link_line(buffer)
+    is_single_link_line(buffer)
         && is_prose(next)
+        && lines
+            .last()
+            .is_some_and(|line| width::near_full(width::measure(line), width))
 }
 
 /// Renders one wrapped fragment line back into Markdown text.
@@ -198,35 +188,52 @@ fn flush_all_but_last(grouped_lines: &mut [Vec<InlineFragment>], lines: &mut Vec
     }
 }
 
-/// Fits one more fragment into `buffer`, flushing completed lines into `lines`.
-fn fit_fragment(
-    fragment: InlineFragment,
+/// Retain a line until a new fragment could force a break.
+///
+/// Fragment widths already include all spaces and there are no break
+/// penalties. While their sum fits, first-fit can only return one line and
+/// neither postprocessor can move text across a line boundary. For example,
+/// three one-column fragments at width three need no layout call.
+fn fit_fragments(
+    fragments: Vec<InlineFragment>,
     width: usize,
-    lines: &mut Vec<String>,
-    buffer: &mut Vec<InlineFragment>,
-) {
-    if should_flush_boundary_link(lines, buffer, &fragment, width) {
-        lines.push(render_line(buffer, false, !lines.is_empty()));
-        buffer.clear();
-        if fragment.is_whitespace() {
-            return;
+    mut layout: impl FnMut(&[InlineFragment], usize) -> Vec<Vec<InlineFragment>>,
+) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut buffer = Vec::new();
+    let mut columns = 0_usize;
+    let limit = width.min(u32::MAX as usize);
+    for fragment in fragments {
+        if should_flush_boundary_link(&lines, &buffer, &fragment, width) {
+            lines.push(render_line(&buffer, false, !lines.is_empty()));
+            buffer.clear();
+            columns = 0;
+            if fragment.is_whitespace() {
+                continue;
+            }
         }
-    }
 
-    buffer.push(fragment);
-    let mut grouped_lines = wrap_buffer(buffer, width);
-    // A wrap of whitespace-only content can fold away entirely, leaving no
-    // line to split around. Treat that, like a single line, as "nothing to
-    // flush yet" rather than indexing past the start of the layout.
-    if grouped_lines.len() <= 1 {
-        return;
-    }
-    if flush_boundary_link(&grouped_lines, width, lines, buffer) {
-        return;
-    }
+        columns = width::extend(columns, fragment.width);
+        buffer.push(fragment);
+        if width::fits(columns, limit) {
+            continue;
+        }
 
-    flush_all_but_last(&mut grouped_lines, lines);
-    *buffer = grouped_lines.pop().unwrap_or_default();
+        let mut grouped = layout(&buffer, width);
+        if grouped.len() <= 1 {
+            continue;
+        }
+        if !flush_boundary_link(&grouped, width, &mut lines, &mut buffer) {
+            flush_all_but_last(&mut grouped, &mut lines);
+            buffer = grouped.pop().unwrap_or_default();
+        }
+        // Rebalancing may have moved an atomic tail into the retained line.
+        columns = line_width(&buffer);
+    }
+    if !buffer.is_empty() {
+        lines.push(render_line(&buffer, true, !lines.is_empty()));
+    }
+    lines
 }
 
 /// Wraps inline Markdown `text` while reporting classification events to
@@ -254,16 +261,62 @@ pub(in crate::wrap) fn wrap_preserving_code_observed(
 
     let tokens = normalize_footnote_ref_spacing(&tokens);
     let fragments = build_fragments(&tokens, observer);
-    let mut lines = Vec::new();
-    let mut buffer: Vec<InlineFragment> = Vec::new();
-
-    for fragment in fragments {
-        fit_fragment(fragment, width, &mut lines, &mut buffer);
-    }
-
-    if !buffer.is_empty() {
-        lines.push(render_line(&buffer, true, !lines.is_empty()));
-    }
-
-    lines
+    fit_fragments(fragments, width, wrap_buffer)
 }
+
+#[cfg(test)]
+mod tests {
+    //! Bound the layout work independently of machine speed.
+
+    use rstest::rstest;
+
+    use super::{InlineFragment, fit_fragments, wrap_buffer};
+
+    #[rstest]
+    #[case(128)]
+    #[case(8192)]
+    fn a_fitting_paragraph_does_not_refit_prefixes(#[case] words: usize) {
+        let input = "界 ".repeat(words);
+        let fragments = input
+            .chars()
+            .map(|ch| InlineFragment::new(ch.to_string()))
+            .collect();
+        let mut visited = 0;
+        let lines = fit_fragments(fragments, words * 3, |buffer, width| {
+            visited += buffer.len();
+            wrap_buffer(buffer, width)
+        });
+        assert_eq!(
+            lines,
+            [input],
+            "the exact-width paragraph should remain intact"
+        );
+        assert_eq!(visited, 0, "a fitting line should require no prefix layout");
+    }
+
+    #[test]
+    fn overflow_reuses_the_retained_line_width() {
+        let fragments = ["界", " ", "界", " ", "界"]
+            .into_iter()
+            .map(|text| InlineFragment::new(text.to_owned()))
+            .collect();
+        let mut visited = 0;
+        let lines = fit_fragments(fragments, 3, |buffer, width| {
+            visited += buffer.len();
+            wrap_buffer(buffer, width)
+        });
+        assert_eq!(
+            lines,
+            ["界", "界", "界"],
+            "a wide glyph must not fit in one column"
+        );
+        assert_eq!(
+            visited, 6,
+            "only the two overflowing prefixes should reach layout"
+        );
+    }
+}
+
+#[cfg(test)]
+#[path = "width_tests.rs"]
+mod width_tests;

@@ -38,8 +38,14 @@ fn should_emit_verbatim_for_width_only_when_join_would_overflow() {
     let overflowing = state_with_pending(pending_prefix(ContinuationMode::Normalize, rest, 40));
     let fitting = state_with_pending(pending_prefix(ContinuationMode::Normalize, rest, 120));
 
-    assert!(should_emit_verbatim_for_width(text, &overflowing));
-    assert!(!should_emit_verbatim_for_width(text, &fitting));
+    assert!(
+        should_emit_verbatim_for_width(text, &overflowing, width::joined_width),
+        "the joined span exceeds 40 columns"
+    );
+    assert!(
+        !should_emit_verbatim_for_width(text, &fitting, width::joined_width),
+        "the joined span fits in 120 columns"
+    );
 }
 
 #[test]
@@ -151,4 +157,90 @@ fn scan_continuation_filter_distinguishes_closed_and_open_spans() {
         parse_open_code_span("text `more").map(|(len, _)| len),
         Some(1)
     );
+}
+
+#[rstest::rstest]
+#[case(1)]
+#[case(1024)]
+fn only_a_closing_chunk_measures_accumulated_text(#[case] chunks: usize) {
+    let mut state = state_with_pending(pending_prefix(ContinuationMode::Normalize, "`界", 5));
+    let mut measured_bytes = 0;
+    for _ in 0..chunks {
+        let emit = should_emit_verbatim_for_width("界", &state, |text| {
+            measured_bytes += text.iter().map(|part| part.len()).sum::<usize>();
+            width::joined_width(text)
+        });
+        assert!(!emit, "an unfinished span must stay pending");
+        if let Some(pending) = state.pending_prefix.as_mut() {
+            pending.rest.push('界');
+        }
+    }
+    assert_eq!(
+        measured_bytes, 0,
+        "unfinished chunks should require no width scans"
+    );
+    let emit = should_emit_verbatim_for_width("`", &state, |text| {
+        measured_bytes += text.iter().map(|part| part.len()).sum::<usize>();
+        width::joined_width(text)
+    });
+    assert!(
+        emit,
+        "two wide characters and both delimiters exceed five columns"
+    );
+    assert_eq!(
+        measured_bytes,
+        2 + (chunks + 1) * '界'.len_utf8(),
+        "measure each byte once at closure"
+    );
+}
+
+#[test]
+fn tight_join_can_be_narrower_than_separately_measured_halves() {
+    use unicode_width::UnicodeWidthStr;
+
+    let rest = "`👩‍";
+    let tail = "💻`";
+    let actual = format!("{rest}{tail}").width();
+    assert!(
+        rest.width() + tail.width() > actual,
+        "negative control needs a non-additive emoji seam"
+    );
+    let state = state_with_pending(pending_prefix(
+        ContinuationMode::TightCodeSpan,
+        rest,
+        actual,
+    ));
+    assert!(
+        !should_emit_verbatim_for_width(tail, &state, width::joined_width),
+        "the single emoji fits exactly and must remain joined"
+    );
+}
+
+proptest::proptest! {
+    #[test]
+    fn closing_width_matches_the_whole_emitted_candidate(
+        body in proptest::collection::vec(
+            proptest::sample::select(vec!["e", "\u{301}", "界", "👩", "\u{200d}", "💻", "[x](u)", "!"]),
+            1..24,
+        ),
+        split in 0usize..24,
+        tight in proptest::bool::ANY,
+    ) {
+        use unicode_width::UnicodeWidthStr;
+        let (left, right) = body.split_at(split.min(body.len()));
+        let rest = format!("`{}", left.concat());
+        let tail = format!("{}`", right.concat());
+        let spacer = if tight || right.is_empty() { "" } else { " " };
+        let expected = format!("{rest}{spacer}{tail}").width();
+        for limit in [expected - 1, expected, expected + 1] {
+            let mode = if tight {
+                ContinuationMode::TightCodeSpan
+            } else {
+                ContinuationMode::Normalize
+            };
+            let state = state_with_pending(pending_prefix(mode, &rest, limit));
+            let verbatim = should_emit_verbatim_for_width(&tail, &state, width::joined_width);
+            proptest::prop_assert_eq!(verbatim, expected > limit, "joined width at limit {}", limit);
+        }
+    }
 }

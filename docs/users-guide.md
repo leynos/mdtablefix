@@ -638,10 +638,11 @@ together during wrapping.
 
 When an inline code span is split across two or more soft-wrapped source lines,
 `--wrap` first joins the continuation lines into a single span before applying
-the line-length limit. When the joined span fits, the remainder of the
-paragraph is greedily reflowed during the same pass, including later
-continuation lines in a list item. Running `--wrap` again therefore produces no
-further changes.
+the line-length limit. Width is measured on the joined text, so an emoji
+sequence split across a tight code-span join counts as one displayed emoji.
+When the joined span fits, the remainder of the paragraph is greedily reflowed
+during the same pass, including later continuation lines in a list item. Running
+`--wrap` again therefore produces no further changes.
 
 Thematic breaks act as block boundaries. A line of three or more `-`, `*`, or
 `_` characters is passed through on its own line and never absorbed into the

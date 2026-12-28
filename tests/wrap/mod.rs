@@ -31,5 +31,6 @@ mod lists;
 mod paragraphs;
 mod spanning_code_spans;
 mod tokenize_markdown;
+mod width;
 #[path = "../support/wrap_assertions.rs"]
 mod wrap_assertions;

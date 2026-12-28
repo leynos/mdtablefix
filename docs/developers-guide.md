@@ -133,8 +133,9 @@ production-used kernels. `make verus-selftest` runs `verus/smoke.rs`, whose
 deliberately false assertion must be rejected; it also fails when the runner
 does not reach Verus, so a skipped verifier cannot pass the check.
 
-Six mutation gates are the negative controls for the proofs, and each is run by
-its own Makefile target. `make verus-mutation` runs
+Each proof mutation has a Makefile target. `make verus-width-mutation` runs
+`scripts/check-width-mutation.sh` and requires a strict comparison to fail the
+exact-fit contract in the production width module. `make verus-mutation` runs
 `scripts/check-classifier-mutation.sh`, which removes the mandatory separator
 from the production ATX assembly kernel and confirms Verus rejects the complete
 output-classification postcondition. `make verus-fence-mutation` runs
@@ -203,7 +204,7 @@ refused to count it. Adding a production module to `verus/lib.rs` now needs no
 change to any gate.
 
 The pull-request workflow runs `make verus`, `make verus-selftest`,
-`make verus-mutation`, `make verus-fence-mutation`,
+`make verus-mutation`, `make verus-width-mutation`, `make verus-fence-mutation`,
 `make verus-compression-mutation`, `make verus-emission-mutation`,
 `make verus-blank-tag-mutation`, and `make verus-marker-mutation` on Ubuntu. It
 installs Verus and Z3 through the shared `install-prover-tools` action, which
@@ -1143,11 +1144,24 @@ rebalances a trailing atomic or plain fragment only when the destination line
 still fits within the configured width.
 
 Merging can fold a whitespace-only wrap away entirely, so the layout handed
-back to `fit_fragment` may hold no lines at all. Both the flush decision in
-`fit_fragment` and the penultimate-line lookup in `flush_boundary_link` treat
+back to `fit_fragments` may hold no lines at all. Both the flush decision in
+`fit_fragments` and the penultimate-line lookup in `flush_boundary_link` treat
 "fewer than two lines" as nothing to flush; neither indexes the layout without
 first proving the index exists. Callers must not assume a wrap of non-empty
 input produces at least one line.
+
+### Measuring wrapping work
+
+The [width contract](architecture.md#unicode-width-handling) distinguishes
+fragment widths from provisional token sums. The width tests compare
+incremental fitting against full recomputation. To profile allocations after
+`make test`, use the resulting `wrap` integration test executable's `--list`
+output to find the four `growing_paragraph` cases. Run each case separately
+under `valgrind --tool=memcheck --leak-check=no` with `--exact` and its full
+test name. Compare total heap allocations and bytes for 128 and 2048 words,
+then for the same counts of continuation chunks. Record the executable revision
+and profile with the results. The counts include fixture construction and the
+test harness.
 
 ### Key types and functions
 

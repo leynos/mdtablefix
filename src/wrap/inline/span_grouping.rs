@@ -11,8 +11,6 @@
 
 use std::ops::Range;
 
-use unicode_width::UnicodeWidthStr;
-
 use super::{
     coupling_report::{emit_footnote_reference_coupling, emit_whitespace_footnote_coupling},
     predicates::{
@@ -37,7 +35,10 @@ use super::{
         try_couple_inline_link_after_opener,
     },
 };
-use crate::wrap::observer::{Event, ObserverHandle};
+use crate::wrap::{
+    observer::{Event, ObserverHandle},
+    width,
+};
 
 /// Returns whether `token` begins with a matched inline code fence, optionally
 /// followed by a non-whitespace suffix such as an inflectional affix.
@@ -95,7 +96,7 @@ fn couple_opening_punctuation(
     }
     let next = tokens.get(start + 1)?;
     let kind = opening_coupling_kind(&tokens[start], next)?;
-    *width += UnicodeWidthStr::width(next.as_str());
+    *width = width::extend(*width, width::measure(next.as_str()));
     Some((extend_punctuation(tokens, start + 2, width), kind))
 }
 
@@ -119,7 +120,7 @@ fn couple_unspaced_before_code(
     if is_whitespace_token(&tokens[start]) || !is_code_token(next) {
         return None;
     }
-    *width += UnicodeWidthStr::width(next.as_str());
+    *width = width::extend(*width, width::measure(next.as_str()));
     Some(extend_punctuation(tokens, end + 1, width))
 }
 
@@ -168,7 +169,7 @@ fn initial_token_span(
     start: usize,
     observer: &mut ObserverHandle<'_>,
 ) -> (usize, usize, SpanKind) {
-    let mut width = UnicodeWidthStr::width(tokens[start].as_str());
+    let mut width = width::measure(tokens[start].as_str());
     let mut end = start + 1;
     let mut kind = SpanKind::General;
 
@@ -224,7 +225,10 @@ fn couple_whitespace(cursor: &mut SpanCursor<'_>, observer: &mut ObserverHandle<
     if !should_couple {
         return false;
     }
-    cursor.width += UnicodeWidthStr::width(cursor.tokens[cursor.end].as_str());
+    cursor.width = width::extend(
+        cursor.width,
+        width::measure(cursor.tokens[cursor.end].as_str()),
+    );
     cursor.end += 1;
     true
 }
@@ -239,7 +243,10 @@ fn absorb_trailing_punctuation(cursor: &mut SpanCursor<'_>) -> bool {
     ) {
         return false;
     }
-    cursor.width += UnicodeWidthStr::width(cursor.tokens[cursor.end].as_str());
+    cursor.width = width::extend(
+        cursor.width,
+        width::measure(cursor.tokens[cursor.end].as_str()),
+    );
     cursor.end += 1;
     true
 }
