@@ -18,6 +18,8 @@ mod continuation;
 
 mod fence;
 
+mod html_block;
+
 mod inline;
 
 mod link_reference;
@@ -310,12 +312,20 @@ fn wrap_lines(lines: &[String], width: usize) -> Vec<String> {
     let mut fence_tracker = FenceTracker::default();
     let link_matcher = link_reference::LinkReferenceMatcher::production();
     let mut link_title_window = link_reference::LinkTitleWindow::default();
+    let mut html = html_block::HtmlBlock::default();
     let setext_lines = crate::headings::setext_heading_lines(lines);
 
     for (index, line) in lines.iter().enumerate() {
         let blockquote = BlockquotePrefix::parse(line);
         let current_depth = blockquote.map_or(0, |prefix| prefix.depth());
         let inner_content = blockquote.map_or(line.as_str(), |prefix| prefix.inner());
+
+        // Literal HTML may itself contain a fence marker. Only the opening
+        // line of a new block should be offered to the Markdown tracker.
+        if html.continues(inner_content, current_depth) {
+            writer.push_verbatim(&mut state, line);
+            continue;
+        }
 
         if handle_line_preamble(
             PreambleLine {
@@ -330,6 +340,12 @@ fn wrap_lines(lines: &[String], width: usize) -> Vec<String> {
             link_matcher,
             &mut link_title_window,
         ) {
+            continue;
+        }
+
+        if html.opens(inner_content, current_depth, state.allows_html_tag_block()) {
+            link_title_window.observe_fence_context();
+            writer.push_verbatim(&mut state, line);
             continue;
         }
 

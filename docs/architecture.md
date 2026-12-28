@@ -627,6 +627,23 @@ block would change its row count, the reorder is skipped with a warning.
 ordered list renumbering. It resets on headings and thematic breaks, and it
 uses paragraph boundaries to decide when numbering should restart.
 
+### HTML blocks during wrapping
+
+The wrapper shares the interrupting HTML starts (types 1 to 6) with
+`list_interrupt`. Only the wrapper admits complete standalone tags (type 7)
+outside a paragraph. Its private `HtmlBlock` tracks the opening quote depth and
+the terminating condition. Raw text, comments, processing instructions,
+declarations and CDATA include their closing line. Other tags stop before a
+blank line. Leaving the quote ends protection. A fence takes precedence over a
+new HTML opener, and active HTML takes precedence over a new fence.
+
+The preservation invariant is that each protected input line reaches the
+verbatim writer once, in order. The decision depends on regular expressions,
+quote parsing and the paragraph writer outside the verified kernel. An isolated
+proof of the end condition would leave that boundary untested.
+`tests/wrap_html_blocks.rs` checks the composition through generated raw
+blocks, all seven opening forms and command-line examples.
+
 ### Tokenizer flow
 
 The inline tokenizer still iterates over the source string lazily, so no
