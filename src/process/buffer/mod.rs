@@ -56,19 +56,8 @@ fn is_indented_content_line(line: &str) -> bool {
 // empty vector solely for empty input. An empty result from a buffered run is
 // therefore unreachable, so no `warn!` is needed.
 
-/// Distinguishes an empty stream buffer from a pending table candidate.
-///
-/// `Buffering` is entered with the first table-shaped line and owns every
-/// subsequent candidate line until `flush` returns the buffer to `Streaming`.
-/// Keeping the payload in the active variant prevents a pending table run from
-/// being represented independently from its mode.
-#[derive(Debug, Eq, PartialEq)]
-enum TableRun {
-    /// No candidate table lines are pending.
-    Streaming,
-    /// Candidate table lines awaiting validation and possible reflow.
-    Buffering(Vec<String>),
-}
+mod chunks;
+use chunks::TableRun;
 
 impl TableRun {
     /// Reports whether a table candidate is active.
@@ -79,22 +68,6 @@ impl TableRun {
         match self {
             Self::Streaming => 0,
             Self::Buffering(lines) => lines.len(),
-        }
-    }
-
-    /// Appends a candidate line, entering the buffering state when needed.
-    fn push(&mut self, line: String) {
-        match self {
-            Self::Streaming => *self = Self::Buffering(vec![line]),
-            Self::Buffering(lines) => lines.push(line),
-        }
-    }
-
-    /// Takes the candidate lines and returns to streaming state.
-    fn take_lines(&mut self) -> Option<Vec<String>> {
-        match std::mem::replace(self, Self::Streaming) {
-            Self::Streaming => None,
-            Self::Buffering(lines) => Some(lines),
         }
     }
 }
@@ -146,8 +119,20 @@ impl ProcessBuffer {
     ///
     /// This drains pending buffered lines internally, so callers do not need a
     /// separate [`flush`](Self::flush) call before finishing.
+    ///
+    /// The private buffer is represented here by its consuming signature.
+    /// Dropping the owner before the final call is a use after move.
+    ///
+    /// ```compile_fail,E0382
+    /// fn discard_then_finish<B>(buffer: B, finish: fn(B) -> (Vec<String>, Vec<bool>)) {
+    ///     drop(buffer);
+    ///     finish(buffer);
+    /// }
+    /// ```
     pub(super) fn finish(mut self) -> (Vec<String>, Vec<bool>) {
-        self.flush();
+        self.trace_flush();
+        let last = chunks::finish(&mut self.table);
+        self.emit(last);
         (self.out, self.table_lines)
     }
 
@@ -165,12 +150,23 @@ impl ProcessBuffer {
     /// Invalid table candidates are emitted verbatim and marked as ordinary
     /// rows, so later stages never mistake a failed candidate for a table.
     pub(super) fn flush(&mut self) {
+        self.trace_flush();
+        let released = chunks::flush(&mut self.table);
+        self.emit(released);
+    }
+
+    /// Records pending counts before either release takes ownership of the run.
+    fn trace_flush(&self) {
         debug!(
             in_table = self.table.is_buffering(),
             lines = self.table.buffered_line_count(),
             "ProcessBuffer::flush"
         );
-        let Some(buffered) = self.table.take_lines() else {
+    }
+
+    /// Renders one released candidate, preserving invalid runs verbatim.
+    fn emit(&mut self, released: Option<Vec<String>>) {
+        let Some(buffered) = released else {
             return;
         };
         if !crate::table::is_valid_table(&buffered) {
@@ -262,7 +258,7 @@ impl ProcessBuffer {
                 buffered_lines = self.table.buffered_line_count(),
                 "ProcessBuffer: table-mode on"
             );
-            self.table.push(line);
+            chunks::push_line(&mut self.table, line);
             return None;
         }
         // No earlier line opened a table, so there is no run to extend or
@@ -302,7 +298,7 @@ impl ProcessBuffer {
             return Some(line);
         }
         if line.contains('|') || is_structural_table_line {
-            self.table.push(line);
+            chunks::push_line(&mut self.table, line);
             return None;
         }
         self.flush();

@@ -123,6 +123,11 @@ default `PROVER_TOOLS` command uses `uvx` to fetch the pinned runner, while
 overridden when diagnosing a local tooling issue or using a prepared
 environment.
 
+Run `make verus-buffer-mutation` after changing the buffer transitions. It uses
+the same pinned runner and solver as `make verus`, replacing the final flush
+with `None` in a temporary copy. Both the empty-state and release
+postconditions must fail.
+
 Run `make verus-install` once to resolve the pinned runner, install the
 matching Verus release, Rust toolchain and Z3 solver, and populate the
 repository's `.verus` directory. The proof targets install no prover themselves
@@ -213,10 +218,12 @@ records each claim and its trusted boundary;
 [ADR 0011](adrs/0011-verified-normalization-core.md) documents why the proof
 scope remains a narrow production-used core.
 
-The `verified_kernel_function!` and `verified_loop_function!` macros live in
-`src/verified_kernel_macros.rs`, included by `src/classify_kernel.rs` and by
-the fence kernel. They emit one shared executable body for Cargo and Verus,
-adding contracts and loop invariants only in the proof build. Their accepted
+The buffer kernel includes `src/verified_function_macros.rs` for
+`verified_kernel_function!` alone. Its unit-returning form emits a mutating
+command without a `must_use` attribute. Kernels that also need
+`verified_loop_function!` include `src/verified_kernel_macros.rs` for both
+macros. They emit one shared executable body for Cargo and Verus, adding
+contracts and loop invariants only in the proof build. Their accepted
 attributes are limited to documentation, `must_use`, and the verifier's
 external-body marker, so macro callers cannot forward a lint-suppressing
 attribute. The classifier kernel, its predicate module, and

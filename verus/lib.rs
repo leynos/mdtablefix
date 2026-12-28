@@ -11,6 +11,12 @@ verus! {
 #[path = "../src/classify_kernel.rs"]
 pub mod production_classify;
 
+#[path = "../src/process/buffer/chunks.rs"]
+pub mod production_buffer;
+
+#[path = "buffer_spec.rs"]
+pub mod buffer_spec;
+
 /// The production fence transition kernel, included so the specification in
 /// `verus/fence_spec.rs` constrains the body the formatter actually runs.
 ///

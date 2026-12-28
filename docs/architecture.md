@@ -263,6 +263,13 @@ the run is flushed, so pending table data cannot exist independently of the
 state that owns it. A candidate that fails table validation is still emitted
 verbatim and marked as ordinary output.
 
+Only the buffer drives the candidate transitions in
+`src/process/buffer/chunks.rs`. Both intermediate and final releases hand the
+run to the same `emit` method. The kernel owns ordering and draining.
+Validation, substitutions, reflow, and output markers remain the renderer's
+responsibility. The [verification ledger](verification.md) describes the proof
+boundary.
+
 The rationale for these choices is captured in
 [Architecture Decision Record (ADR) 0001](adrs/0001-table-reflow-pipeline.md).
 
