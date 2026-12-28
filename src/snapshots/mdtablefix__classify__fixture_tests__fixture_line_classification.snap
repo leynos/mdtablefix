@@ -254,6 +254,9 @@ fences_footnotes_input.txt	6	a870f5eb6c177fa4	ParagraphText
 fences_footnotes_input.txt	7	cbf29ce484222325	Blank
 fences_footnotes_input.txt	8	87f4b36eca5b8ac1	ListItem
 fences_footnotes_input.txt	9	cbf29ce484222325	Blank
+footnotes_definition_first_input.txt	1	07bfd4eee3fe6d7d	ParagraphText
+footnotes_definition_first_input.txt	2	cbf29ce484222325	Blank
+footnotes_definition_first_input.txt	3	7e40ebb3cd4cdbe2	ParagraphText
 footnotes_expected.txt	1	9aab613dd6ff5cc9	ParagraphText
 footnotes_expected.txt	2	28564b92b0aceece	ParagraphText
 footnotes_expected.txt	3	dec4617d2515e00b	ParagraphText
