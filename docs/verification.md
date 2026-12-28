@@ -473,10 +473,13 @@ list. Copying a rejected candidate retains its original decision. The
 production recogniser and classifier consumer share these contracts with the
 proof.
 
-The input domain of `starts_at_one` follows the current positive, unpadded
-marker grammar. Accepting padded markers under issue #610 requires treating
-leading zeroes consistently in candidate extraction and in the test for one.
-The interruption rule itself depends only on the numeric predicate.
+`marker_end` requires a nonzero digit anywhere before the dot. The
+`starts_at_one` proof characterizes numeric one as any run of zeroes followed
+immediately by `1.`. Neither operation needs to parse the source value as a
+machine integer. The padded-marker witness runs both kernels on `001.`, `010.`
+and the all-zero rejection case. The tests in `src/lists_zero_padding_tests.rs`
+exercise mixed widths, paragraph interruption and the separate nine-digit
+structural classifier boundary.
 
 ### Canonical numbering
 

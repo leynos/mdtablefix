@@ -2704,7 +2704,8 @@ unchanged while prose outside those blocks remains eligible for renumbering.
 depth, the next number and the content column of its current item.
 
 - `marker_end` scans a positive decimal marker on the unindented byte slice.
-  A nonzero result points just past the dot. `parse_numbered` additionally
+  Padding is accepted only when the digit run contains a nonzero digit. A
+  nonzero result points just past the dot. `parse_numbered` additionally
   requires a whitespace separator. `render_marker` replaces only the digits and
   dot, independently of the source marker width.
 - `next_number(indent, sep, rest)` prunes deeper levels, then resumes the

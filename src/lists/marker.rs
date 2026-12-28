@@ -7,18 +7,30 @@ include!("../verified_kernel_macros.rs");
 
 verified_loop_function! {
 /// Scan a positive decimal marker, returning the offset after its dot.
-/// For example, `12. text` returns three. Zero means no complete marker.
+/// For example, `08. text` returns three. All-zero markers return zero.
 pub(super) fn marker_end(body: &[u8]) -> usize;
 ensures(result =>
     result <= body.len(),
     forall|k: int| crate::marker_spec::marker(body@, k) <==> (k == result && result != 0),
 );
-before { let mut i = 0usize; }
+before {
+    let mut i = 0usize;
+    let mut positive = false;
+}
 while (i < body.len() && (48..58).contains(&body[i])) invariant(
     i <= body@.len(),
+    positive == crate::marker_spec::positive(body@, i as int),
     forall|j: int| 0 <= j < i ==> 48 <= #[trigger] body@[j] <= 57,
 ) decreases(body.len() - i) {
+    positive = positive || body[i] != 48;
     i += 1;
+}
+proof_loop {
+    if body@[i - 1] != 48 {
+        assert(crate::marker_spec::positive(body@, i as int)) by {
+            assert(0 <= i - 1 < i && body@[i - 1] != 48);
+        }
+    }
 }
 proof_after {
     crate::marker_spec::lemma_scan(body@, i as int);
@@ -26,7 +38,7 @@ proof_after {
 after {
     if i == 0 || i == body.len() {
         0
-    } else if body[i] == 46 && body[0] != 48 {
+    } else if body[i] == 46 && positive {
         i + 1
     } else {
         0
