@@ -25,6 +25,7 @@ mod common;
 #[case::empty_table_row(include_lines!("data/issue_582_empty_table_row_input.txt"))]
 #[case::pipes_between_rows(lines_vec!["| a | b |", "|  |  |", "| c | d |"])]
 fn table_issue_582_pipe_only_line_is_kept(#[case] input: Vec<String>) {
+    assert_eq!(reflow_table(&input), input, "reject the entire candidate");
     let once = process_stream(&input);
     assert_eq!(once, input);
     assert_eq!(process_stream(&once), once, "a second pass changes nothing");
@@ -36,7 +37,16 @@ fn table_issue_582_pipe_only_line_is_kept(#[case] input: Vec<String>) {
 fn table_issue_582_block_without_pipe_only_lines_still_reflows() {
     let input = lines_vec!["| a | bb |", "| --- | --- |", "| ccc | d |"];
     let expected = lines_vec!["| a   | bb  |", "| --- | --- |", "| ccc | d   |"];
-    assert_eq!(reflow_table(&input), expected);
+    assert_eq!(
+        reflow_table(&input),
+        expected,
+        "align the neighbouring rows"
+    );
+    assert_eq!(
+        reflow_table(&expected),
+        expected,
+        "preserve the aligned layout"
+    );
 }
 
 /// Regression case for issue #582 through the CLI: with no flags, the

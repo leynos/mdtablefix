@@ -10,11 +10,39 @@ use super::*;
 
 mod split_cells;
 
-#[test]
-fn sep_index_within_bounds() {
-    assert_eq!(sep_index_within(Some(1), 3), Some(1));
-    assert_eq!(sep_index_within(Some(3), 3), None);
-    assert_eq!(sep_index_within(None, 3), None);
+#[rstest]
+#[case(Some(1), vec!["a", "c"])]
+#[case(Some(3), vec!["a", "b", "c"])]
+#[case(None, vec!["a", "b", "c"])]
+fn separator_projection_preserves_payloads(
+    #[case] separator: Option<usize>,
+    #[case] kept: Vec<&str>,
+) {
+    let rows = ["a", "b", "c"].map(|value| vec![value.to_owned(), String::new()]);
+    let expected = kept
+        .into_iter()
+        .map(|value| vec![value.to_owned(), String::new()])
+        .collect::<Vec<_>>();
+    assert_eq!(
+        projection::data_rows(rows.into(), separator),
+        expected,
+        "only an in-range delimiter may be removed"
+    );
+}
+
+#[rstest]
+#[case(" |", true)]
+#[case("|  |  |", true)]
+#[case("|\u{b} |", true)]
+#[case("|\u{a0} |", true)]
+#[case("  ", false)]
+#[case("| a |", false)]
+fn pipe_only_guard_respects_whitespace(#[case] line: &str, #[case] rejected: bool) {
+    assert_eq!(
+        is_pipe_only(line),
+        rejected,
+        "unexpected rejection decision for {line:?}"
+    );
 }
 
 #[test]

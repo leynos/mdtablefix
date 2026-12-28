@@ -38,6 +38,10 @@ pub mod production_plan;
 #[path = "../src/table/canonical.rs"]
 pub mod production_table;
 
+/// Logical-row projection and pipe-only admission guard.
+#[path = "../src/table/projection.rs"]
+pub mod production_projection;
+
 use production_classify::LineClass;
 
 /// State relevant to a structural decision after source scanning.
