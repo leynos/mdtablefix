@@ -38,6 +38,14 @@ fn handle_line(buffer: &mut ProcessBuffer, line: &str) -> Option<String> {
     buffer.handle_table_line(line.to_string())
 }
 
+/// A static Markdown line whose block behavior is exercised at a table boundary.
+#[derive(Clone, Copy, Debug)]
+struct TableBoundaryLine(&'static str);
+
+impl TableBoundaryLine {
+    fn as_str(self) -> &'static str { self.0 }
+}
+
 fn assert_table_state(buffer: &ProcessBuffer, lines: Option<&[&str]>, reason: &str) {
     let expected = lines.map_or(TableRun::Streaming, |lines| {
         TableRun::Buffering(owned(lines))
@@ -99,34 +107,34 @@ fn pipe_leading_delimiter_starts_table_mode() {
 }
 
 #[rstest]
-#[case::plain_quote("> | quoted | row |")]
-#[case::indented_quote("  > | quoted | row |")]
+#[case::plain_quote(TableBoundaryLine("> | quoted | row |"))]
+#[case::indented_quote(TableBoundaryLine("  > | quoted | row |"))]
 fn quoted_table_row_does_not_enter_table_mode(
-    #[case] line: &str,
+    #[case] line: TableBoundaryLine,
     #[from(new_buffer)] mut buffer: ProcessBuffer,
 ) {
     assert_eq!(
-        handle_line(&mut buffer, line),
-        Some(line.to_string()),
+        handle_line(&mut buffer, line.as_str()),
+        Some(line.as_str().to_string()),
         "quoted rows should remain with the caller",
     );
     assert_table_state(&buffer, None, "quoted rows must not start a table run");
 }
 
 #[rstest]
-#[case::four_spaces("    | not | a | table |")]
-#[case::leading_tab("\t| not | a | table |")]
+#[case::four_spaces(TableBoundaryLine("    | not | a | table |"))]
+#[case::leading_tab(TableBoundaryLine("\t| not | a | table |"))]
 fn indented_code_block_line_does_not_enter_table_mode(
-    #[case] line: &str,
+    #[case] line: TableBoundaryLine,
     #[from(new_buffer)] mut buffer: ProcessBuffer,
 ) {
     // Four or more columns of indentation marks an indented code block; it must
     // stay verbatim rather than entering table mode and being reflowed.
-    let passthrough = handle_line(&mut buffer, line);
+    let passthrough = handle_line(&mut buffer, line.as_str());
 
     assert_eq!(
         passthrough,
-        Some(line.to_string()),
+        Some(line.as_str().to_string()),
         "indented code should remain with the caller",
     );
     assert_table_state(&buffer, None, "indented code must not start a table run");
@@ -157,12 +165,12 @@ fn empty_line_flushes_active_table() {
 }
 
 #[rstest]
-#[case::bullet("- item | value")]
-#[case::link_reference("[ref]: url|alt")]
-#[case::blockquote("> quote | with pipe")]
-#[case::footnote("[^id]: note | with pipe")]
+#[case::bullet(TableBoundaryLine("- item | value"))]
+#[case::link_reference(TableBoundaryLine("[ref]: url|alt"))]
+#[case::blockquote(TableBoundaryLine("> quote | with pipe"))]
+#[case::footnote(TableBoundaryLine("[^id]: note | with pipe"))]
 fn block_prefixed_pipe_line_flushes_table(
-    #[case] block_line: &str,
+    #[case] block_line: TableBoundaryLine,
     #[from(new_buffer)] mut buffer: ProcessBuffer,
 ) {
     // Regression for the logic-order bug: a block marker that carries its own
@@ -170,11 +178,11 @@ fn block_prefixed_pipe_line_flushes_table(
     // not be absorbed into it by the `line.contains('|')` continuation check.
     handle_line(&mut buffer, "| a | b |");
 
-    let passthrough = handle_line(&mut buffer, block_line);
+    let passthrough = handle_line(&mut buffer, block_line.as_str());
 
     assert_eq!(
         passthrough,
-        Some(block_line.to_string()),
+        Some(block_line.as_str().to_string()),
         "block boundary should remain with the caller",
     );
     assert_table_state(
@@ -192,11 +200,11 @@ fn block_prefixed_pipe_line_flushes_table(
 }
 
 #[rstest]
-#[case::asterisks("***")]
-#[case::hyphens("---")]
-#[case::underscores("___")]
+#[case::asterisks(TableBoundaryLine("***"))]
+#[case::hyphens(TableBoundaryLine("---"))]
+#[case::underscores(TableBoundaryLine("___"))]
 fn thematic_break_after_table_flushes_table(
-    #[case] break_line: &str,
+    #[case] break_line: TableBoundaryLine,
     #[from(new_buffer)] mut buffer: ProcessBuffer,
 ) {
     // A thematic break can look like a table row to the pipe heuristic, but it
@@ -206,11 +214,11 @@ fn thematic_break_after_table_flushes_table(
     handle_line(&mut buffer, "| --- | --- |");
     handle_line(&mut buffer, "| 1 | 2 |");
 
-    let passthrough = handle_line(&mut buffer, break_line);
+    let passthrough = handle_line(&mut buffer, break_line.as_str());
 
     assert_eq!(
         passthrough,
-        Some(break_line.to_string()),
+        Some(break_line.as_str().to_string()),
         "thematic break should remain with the caller",
     );
     assert_table_state(
