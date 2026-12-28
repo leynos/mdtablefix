@@ -627,6 +627,17 @@ block would change its row count, the reorder is skipped with a warning.
 ordered list renumbering. It resets on headings and thematic breaks, and it
 uses paragraph boundaries to decide when numbering should restart.
 
+### Inline fragment boundaries
+
+The private `wrap::inline::seams` kernel serves grouping and rendering.
+Grouping supplies a pair of solid-edge flags per fragment and consumes
+successive half-open runs. This keeps whitespace attached to a reference
+breakable even when the fragment kind is atomic. Rendering supplies a byte
+slice and the final-line flag. The kernel returns a truncation offset without
+allocating or decoding the payload. The
+[verification ledger](verification.md#inline-whitespace-boundaries) records the
+adapter contracts and scope of these guarantees.
+
 ### Tokenizer flow
 
 The inline tokenizer still iterates over the source string lazily, so no

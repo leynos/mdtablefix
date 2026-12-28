@@ -38,6 +38,10 @@ pub mod production_plan;
 #[path = "../src/table/canonical.rs"]
 pub mod production_table;
 
+/// Run boundaries and emitted byte range of inline lines.
+#[path = "../src/wrap/inline/seams.rs"]
+pub mod production_seams;
+
 use production_classify::LineClass;
 
 /// State relevant to a structural decision after source scanning.
