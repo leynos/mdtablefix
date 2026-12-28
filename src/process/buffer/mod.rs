@@ -67,7 +67,29 @@ enum TableRun {
     /// No candidate table lines are pending.
     Streaming,
     /// Candidate table lines awaiting validation and possible reflow.
-    Buffering(Vec<String>),
+    Buffering(NonEmptyTableLines),
+}
+
+/// Candidate table lines with the first line required at construction.
+///
+/// This type is private to [`TableRun`]. Its only non-consuming mutation is
+/// append, so an active run cannot represent an empty candidate buffer.
+#[derive(Debug, Eq, PartialEq)]
+struct NonEmptyTableLines(Vec<String>);
+
+impl NonEmptyTableLines {
+    /// Starts a candidate with its first line, establishing the non-empty
+    /// invariant before [`TableRun::Buffering`] can be entered.
+    fn new(first: String) -> Self { Self(vec![first]) }
+
+    /// Returns the number of candidate lines held by this state.
+    fn len(&self) -> usize { self.0.len() }
+
+    /// Appends a candidate while preserving the first line.
+    fn push(&mut self, line: String) { self.0.push(line); }
+
+    /// Consumes the non-empty wrapper when leaving the buffering state.
+    fn into_vec(self) -> Vec<String> { self.0 }
 }
 
 impl TableRun {
@@ -85,7 +107,7 @@ impl TableRun {
     /// Appends a candidate line, entering the buffering state when needed.
     fn push(&mut self, line: String) {
         match self {
-            Self::Streaming => *self = Self::Buffering(vec![line]),
+            Self::Streaming => *self = Self::Buffering(NonEmptyTableLines::new(line)),
             Self::Buffering(lines) => lines.push(line),
         }
     }
@@ -94,7 +116,7 @@ impl TableRun {
     fn take_lines(&mut self) -> Option<Vec<String>> {
         match std::mem::replace(self, Self::Streaming) {
             Self::Streaming => None,
-            Self::Buffering(lines) => Some(lines),
+            Self::Buffering(lines) => Some(lines.into_vec()),
         }
     }
 }

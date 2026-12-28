@@ -257,11 +257,13 @@ list-item, link-reference, and footnote-definition lines that themselves
 contain pipe characters. Those block-opening lines are then handled by the
 ordinary block pipeline rather than being absorbed as continuation rows.
 
-Its private `TableRun` state is either `Streaming` or `Buffering(Vec<String>)`.
-The latter variant owns candidate lines from the first table-shaped line until
-the run is flushed, so pending table data cannot exist independently of the
-state that owns it. A candidate that fails table validation is still emitted
-verbatim and marked as ordinary output.
+Its private `TableRun` state is either `Streaming` or `Buffering` with a
+`NonEmptyTableLines` payload. That payload requires the first line at
+construction and only supports appending until the state is consumed. It is
+owned only by `TableRun::Buffering`, so an active run cannot hold an empty
+candidate buffer or exist independently of the state that owns it. A candidate
+that fails table validation is still emitted verbatim and marked as ordinary
+output.
 
 The rationale for these choices is captured in
 [Architecture Decision Record (ADR) 0001](adrs/0001-table-reflow-pipeline.md).

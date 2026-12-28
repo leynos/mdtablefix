@@ -48,7 +48,15 @@ impl TableBoundaryLine {
 
 fn assert_table_state(buffer: &ProcessBuffer, lines: Option<&[&str]>, reason: &str) {
     let expected = lines.map_or(TableRun::Streaming, |lines| {
-        TableRun::Buffering(owned(lines))
+        assert!(
+            !lines.is_empty(),
+            "an active table run must have a first candidate line",
+        );
+        let mut candidate = NonEmptyTableLines::new(lines[0].to_string());
+        for line in &lines[1..] {
+            candidate.push((*line).to_string());
+        }
+        TableRun::Buffering(candidate)
     });
     assert_eq!(buffer.table, expected, "{reason}");
 }
