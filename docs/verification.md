@@ -516,11 +516,11 @@ unexamined assumption.
 
   These recognizers serve different contracts, so deriving one from the other
   would change what it means to classify a scalar line or to track a Markdown
-  block. The verified classifier works on `&[char]` after the caller has
-  selected the body start; its fence predicate recognizes a marker run there.
-  The tracker consumes whole source lines, strips blockquote prefixes and
-  indentation, and carries quote depth and open-fence state across lines. Its
-  marker boundary can therefore differ from the classifier's scalar body
+  block. In the verified classifier, `classify_seq` calls `line_parts` to find
+  the body start in `&[char]`. Its fence predicate recognizes a marker run
+  there. The tracker consumes whole source lines, strips blockquote prefixes
+  and indentation, and carries quote depth and open-fence state across lines.
+  Its marker boundary can therefore differ from the classifier's scalar body
   boundary. In particular, a non-ASCII whitespace character between a quote
   prefix and marker can be accepted by the tracker's Unicode whitespace rule,
   while the scalar classifier leaves it in the body. `OpenFence` also has no
