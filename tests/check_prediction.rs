@@ -132,6 +132,58 @@ fn selected_flags(mask: u8) -> Vec<&'static str> {
         .collect()
 }
 
+/// Checks the report against the printer's output, returning whether it drifted.
+fn assert_check_reports_printed_output(
+    name: &str,
+    input: &str,
+    flags: &[&str],
+    runs: (&Run, &Run),
+) -> Result<bool, TestCaseError> {
+    let (printed, checked) = runs;
+    // What *should* happen is the formatter's own output, not the change
+    // decision the two modes share.
+    let changed = printed.stdout.as_bytes() != input.as_bytes();
+    prop_assert_eq!(
+        checked.status,
+        i32::from(changed),
+        "{}: --check must exit 1 exactly when the formatter changes the bytes, under {:?}",
+        name,
+        flags
+    );
+
+    if changed {
+        let (insertions, deletions) = line_delta(input, &printed.stdout);
+        prop_assert_eq!(
+            checked.stdout.lines().count(),
+            1,
+            "{}: a drifting document prints one report line under {:?}, printed {:?}",
+            name,
+            flags,
+            checked.stdout
+        );
+        // The fixture uses plain components, but Windows contributes literal
+        // backslashes. Check their encoding independently of the renderer.
+        let report_path = checked.path.replace('\\', "\\\\");
+        prop_assert_eq!(
+            checked.stdout.trim_end_matches('\n'),
+            format!("{report_path} +{insertions} -{deletions}"),
+            "{}: the report line must carry the rewrite's own delta under {:?}",
+            name,
+            flags
+        );
+    } else {
+        prop_assert!(
+            checked.stdout.is_empty(),
+            "{}: a clean document must print nothing under {:?}, printed {:?}",
+            name,
+            flags,
+            checked.stdout
+        );
+    }
+
+    Ok(changed)
+}
+
 /// The prediction check, returning whether the formatter changes the document.
 ///
 /// Three runs, because two are not enough. Both the report and the decision to
@@ -188,48 +240,7 @@ fn predict(name: &str, input: &str, flags: &[&str]) -> Result<bool, TestCaseErro
         rewritten.stderr
     );
 
-    // What *should* happen is the formatter's own output, not the change
-    // decision the two modes share.
-    let changed = printed.stdout.as_bytes() != input.as_bytes();
-    prop_assert_eq!(
-        checked.status,
-        i32::from(changed),
-        "{}: --check must exit 1 exactly when the formatter changes the bytes, under {:?}",
-        name,
-        flags
-    );
-
-    if changed {
-        let (insertions, deletions) = line_delta(input, &printed.stdout);
-        prop_assert_eq!(
-            checked.stdout.lines().count(),
-            1,
-            "{}: a drifting document prints one report line under {:?}, printed {:?}",
-            name,
-            flags,
-            checked.stdout
-        );
-        // The fixture uses plain components, but Windows contributes literal
-        // backslashes. Check their encoding independently of the renderer.
-        let report_path = checked.path.replace('\\', "\\\\");
-        prop_assert_eq!(
-            checked.stdout.trim_end_matches('\n'),
-            format!("{report_path} +{insertions} -{deletions}"),
-            "{}: the report line must carry the rewrite's own delta under {:?}",
-            name,
-            flags
-        );
-    } else {
-        prop_assert!(
-            checked.stdout.is_empty(),
-            "{}: a clean document must print nothing under {:?}, printed {:?}",
-            name,
-            flags,
-            checked.stdout
-        );
-    }
-
-    Ok(changed)
+    assert_check_reports_printed_output(name, input, flags, (&printed, &checked))
 }
 
 /// The corpus test's view of [`predict`]: a failure is a panic naming the case.
