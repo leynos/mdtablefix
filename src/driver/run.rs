@@ -20,6 +20,7 @@ use mdtablefix::{io::SourceDocument, report::render_summary};
 use rayon::prelude::*;
 
 use super::{
+    AnalysisRequest,
     ExitStatus,
     FileInput,
     Formatter,
@@ -109,7 +110,15 @@ fn analyse_one(
     };
     opened
         .and_then(|((directory, storage_key), binding)| {
-            analyse_bound(mode, guard, &directory, path, &storage_key, format, binding)
+            analyse_bound(AnalysisRequest {
+                mode,
+                guard,
+                directory: &directory,
+                display_path: path,
+                storage_key: &storage_key,
+                format,
+                binding,
+            })
         })
         .with_context(|| format!("{} {}", mode.verb(), path))
 }

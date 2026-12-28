@@ -864,6 +864,13 @@ changed-or-unchanged decision is a byte comparison, `Assessment::is_changed`,
 and this one shared assessment is what stops a reporting mode disagreeing with
 `--in-place` about what the formatter would write.
 
+The binary-private `AnalysisRequest` groups the mode, conflict guard, opened
+directory capability, display and storage paths, formatter, and optional Git
+binding for one `analyse_bound` call. The test adapter and `run::analyse_one`
+construct it at the driver boundary. It borrows those values for that call
+only. Keep the request private to the driver so selection and reporting remain
+independent of its call shape.
+
 The read-only guarantee is by type, not convention: `ReadOnlyDir` is a newtype
 over the directory capability that exposes only `read`, so a reporting mode
 cannot write even if the match arm that selected it is wrong.

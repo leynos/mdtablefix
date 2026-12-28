@@ -52,6 +52,29 @@ use crate::select::{
 /// mode disagreeing with `--in-place` about what the formatter would write.
 pub type Formatter = dyn Fn(&SourceDocument<'_>) -> String + Sync;
 
+/// Everything `analyse_bound` needs to act on one selected file.
+///
+/// The test adapter and `run::analyse_one` construct this at the driver
+/// boundary. Its references remain caller-owned and the request is consumed by
+/// one analysis call, so selection and reporting modules do not depend on it.
+#[derive(Clone, Copy)]
+struct AnalysisRequest<'a> {
+    /// Selected operation for this input.
+    mode: Mode,
+    /// Repository conflict policy for in-place writes.
+    guard: &'a ConflictGuard,
+    /// Capability used for file access.
+    directory: &'a Dir,
+    /// User-facing path for diagnostics and reports.
+    display_path: &'a Utf8Path,
+    /// File name relative to the directory capability.
+    storage_key: &'a Utf8Path,
+    /// Configured transformation for the input text.
+    format: &'a Formatter,
+    /// Identity retained during Git selection, if applicable.
+    binding: Option<&'a GitBinding>,
+}
+
 /// Analyses one file under `mode`, returning its report and stdout payload.
 ///
 /// This, not [`assess`], is where the line-ending decision is reported: the
@@ -79,27 +102,28 @@ pub fn analyse(
     storage_key: &Utf8Path,
     format: &Formatter,
 ) -> anyhow::Result<(FileReport, String)> {
-    analyse_bound(
+    analyse_bound(AnalysisRequest {
         mode,
         guard,
         directory,
         display_path,
         storage_key,
         format,
-        None,
-    )
+        binding: None,
+    })
 }
 
 /// Dispatch with the Git identity checks, or without them for named inputs.
-fn analyse_bound(
-    mode: Mode,
-    guard: &ConflictGuard,
-    directory: &Dir,
-    display_path: &Utf8Path,
-    storage_key: &Utf8Path,
-    format: &Formatter,
-    binding: Option<&GitBinding>,
-) -> anyhow::Result<(FileReport, String)> {
+fn analyse_bound(request: AnalysisRequest<'_>) -> anyhow::Result<(FileReport, String)> {
+    let AnalysisRequest {
+        mode,
+        guard,
+        directory,
+        display_path,
+        storage_key,
+        format,
+        binding,
+    } = request;
     // Listing comes first, and reads nothing. The path *is* the report, so
     // there is nothing an assessment could add, and opening the file would
     // make the mode fail on a document it was never asked to look inside —
