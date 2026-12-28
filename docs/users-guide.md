@@ -716,7 +716,8 @@ not indented into. One indented to an item's content column, which is three
 spaces under `1.`, belongs to that item, and the list keeps counting past it.
 One at column 0, or indented less than the content column, ends the list, and
 the next list restarts at one. The content column is measured on the renumbered
-marker, so a second pass reaches the same result.
+marker, so a second pass reaches the same result. When a block ends an outer
+list, its nested lists end too, even if a nested marker has less padding.
 
 Renumbering restarts at one wherever the list ends. The rule for a heading or
 thematic break above applies to those two blocks. Any other block ends the

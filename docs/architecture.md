@@ -208,14 +208,18 @@ code-emphasis pass handles non-table content only. The same ordering rule
 governs prose: footnote conversion runs before table buffering, while list
 renumbering and `replace_ellipsis` run before `--wrap` measures paragraph text.
 
-`renumber_lists` keeps its state in `ListState`: a stack of active marker
-columns, the next number for each, and each level's content column. The content
-column is measured on the emitted marker with `classify::list_content_indent`,
-so a second pass sees the same item boundaries. A heading or thematic break
-ends exactly the innermost lists whose current item it is not indented into
-(`ListState::end_lists_at`), and it is recognised relative to the item that
-contains it, so a heading four columns deep inside an item is not mistaken for
-indented code.
+`renumber_lists` stores active marker depths, next numbers and content columns
+together in a stack of `Level` entries. The private `lists::containment` kernel
+owns prefix selection and truncation for all list block events. A child can
+start to the left of its parent's content, so the first level that cannot
+contain the block ends the entire suffix. Both relative classification and
+state updates use that prefix. An unquoted heading or thematic break carries
+the original absolute column into the transition.
+
+The kernel measures the emitted number and dot, then advances spaces and tabs
+under the same rule as `classify::list_content_indent`. The latter remains the
+fallback for other whitespace accepted by the numbered-item regex. Measuring
+the emitted marker keeps the next pass on the same item boundary.
 
 Every other block goes through `ListState::apply_block`, which uses the same
 content-column rule (`end_lists_at`) under two invariants. After a blank line
