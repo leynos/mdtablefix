@@ -21,6 +21,7 @@ mod tail_reflow;
 pub(super) use pending::{
     ContinuationMode,
     PendingPrefix,
+    PrefixContinuation,
     TailReflow,
     continuation_prefix_for,
     pending_prefix_for_next_segment,
@@ -62,10 +63,8 @@ pub(super) struct PrefixLine<'a> {
     pub(super) prefix: Cow<'a, str>,
     /// Stores the text that follows the prefix and should be wrapped.
     pub(super) rest: &'a str,
-    /// Marks whether continuation lines should repeat the full prefix.
-    pub(super) repeat_prefix: bool,
-    /// Stores the blockquote portion repeated before an indented inner prefix.
-    pub(super) outer_prefix: Option<Cow<'a, str>>,
+    /// Describes how continuation lines retain their Markdown prefix.
+    pub(super) continuation: PrefixContinuation<'a>,
 }
 
 /// Tracks buffered paragraph content and its shared indentation.
@@ -192,9 +191,9 @@ impl<'a> ParagraphWriter<'a> {
 
     /// Wraps one parsed prefixed line using the correct continuation prefix.
     ///
-    /// `line` supplies the first-line prefix, the text to wrap, and whether
-    /// the full prefix should repeat on continuations. This method returns no
-    /// value and keeps continuation alignment in the same visual column.
+    /// `line` supplies the first-line prefix, the text to wrap, and its
+    /// continuation policy. This method returns no value and keeps
+    /// continuation alignment in the same visual column.
     fn append_wrapped_with_prefix(&mut self, line: &PrefixLine<'_>) {
         let prefix = line.prefix.as_ref();
         let prefix_width = UnicodeWidthStr::width(prefix);
@@ -212,8 +211,7 @@ impl<'a> ParagraphWriter<'a> {
         available: usize,
     ) {
         let prefix = line.prefix.as_ref();
-        let continuation_prefix =
-            continuation_prefix_for(prefix, line.repeat_prefix, line.outer_prefix.as_deref());
+        let continuation_prefix = continuation_prefix_for(prefix, &line.continuation);
 
         let lines = wrap_preserving_code(line.rest, available);
         if lines.is_empty() {

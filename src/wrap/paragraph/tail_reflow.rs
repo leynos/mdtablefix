@@ -23,7 +23,7 @@ impl ParagraphWriter<'_> {
     /// rest, and available width. Do not replace this with the single-pass
     /// approach used by `append_wrapped_with_prefix_width`.
     pub(super) fn append_stable_pending_prefix(&mut self, line: &PrefixLine<'_>, available: usize) {
-        if line.repeat_prefix {
+        if line.continuation.repeats_whole_prefix() {
             self.append_wrapped_with_prefix_width(line, available);
             return;
         }
@@ -35,8 +35,7 @@ impl ParagraphWriter<'_> {
         };
         self.out.push(format!("{}{first_line}", line.prefix));
 
-        let continuation_prefix =
-            continuation_prefix_for(line.prefix.as_ref(), false, line.outer_prefix.as_deref());
+        let continuation_prefix = continuation_prefix_for(line.prefix.as_ref(), &line.continuation);
         let mut tail_segment = String::new();
         for wrapped_line in lines {
             let marker_len = trailing_hard_break_marker_len(&wrapped_line);
@@ -123,11 +122,7 @@ impl ParagraphWriter<'_> {
     /// too. Deferring the line lets the buffered continuation lines be reflowed
     /// with it, emitting what the next pass would.
     pub(super) fn prefix_line_needs_tail_deferral(&self, line: &PrefixLine<'_>) -> bool {
-        let continuation_prefix = continuation_prefix_for(
-            line.prefix.as_ref(),
-            line.repeat_prefix,
-            line.outer_prefix.as_deref(),
-        );
+        let continuation_prefix = continuation_prefix_for(line.prefix.as_ref(), &line.continuation);
         if !continuation_folds_tail(continuation_prefix.as_str()) {
             return false;
         }

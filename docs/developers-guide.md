@@ -923,17 +923,20 @@ depth-aware tracking.
    **Pending prefix deferral.** When `handle_prefix_line` processes a line
    whose text contains an unclosed inline code span (checked by
    `has_unclosed_code_span`), it clears the current paragraph buffer and saves
-   the prefix, rest text, available width, `repeat_prefix`, and `hard_break`
-   flag into `ParagraphState::pending_prefix` as a `PendingPrefix` value rather
-   than wrapping immediately. `PendingPrefix` also records original source
-   lines for ambiguity-preserving passthrough, and `synthetic_join_spaces`
-   stores byte offsets for spaces inserted by continuation joining so only
-   formatter-created code-span edge spaces are trimmed later. Subsequent source
-   lines are routed via `handle_pending_continuation` (in
-   `src/wrap/pending.rs`) instead of the normal wrapping path.
-   `handle_pending_continuation` classifies the line and delegates each
-   soft-wrapped continuation chunk to `apply_continuation_chunk` in
-   `src/wrap/continuation.rs`, the module that owns the join/update/dispatch
+   the prefix, rest text, available width, a `PrefixContinuation` policy, and
+   the `hard_break` flag into `ParagraphState::pending_prefix` as a
+   `PendingPrefix` value rather than wrapping immediately. `Indent`,
+   `RepeatOuter`, and `RepeatWhole` name the supported continuation behaviours.
+   The pending value retains the full prefix or outer quote context needed by
+   blockquote matching and emission. `PendingPrefix` also records original
+   source lines for ambiguity-preserving passthrough, and
+   `synthetic_join_spaces` stores byte offsets for spaces inserted by
+   continuation joining so only formatter-created code-span edge spaces are
+   trimmed later. Subsequent source lines are routed via
+   `handle_pending_continuation` (in `src/wrap/pending.rs`) instead of the
+   normal wrapping path. `handle_pending_continuation` classifies the line and
+   delegates each soft-wrapped continuation chunk to `apply_continuation_chunk`
+   in `src/wrap/continuation.rs`, the module that owns the join/update/dispatch
    state machine. Each continuation is joined onto `pending_prefix.rest` via
    `join_pending_continuation`, which inserts a space unless the continuation
    begins with the exact matching closing fence (detected by
@@ -948,17 +951,18 @@ depth-aware tracking.
    emission. `PendingPrefix::used_prefix` tracks whether the original prefix
    has already been emitted, and `pending_prefix_for_next_segment` uses it to
    give the first split segment the original prefix and later split segments
-   the continuation indent. `TailReflow` records whether prose after a resolved
-   span may remain buffered for greedy reflow or must flush after an ambiguous
-   close-and-reopen transition. If the opener is at or near the end of its
-   source line, `PendingPrefix` marks subsequent continuations as verbatim, so
-   joining does not create leading or trailing spaces inside the code span.
-   When the projected join would exceed the available content width, the
-   pending line and continuation retain conforming authored boundaries inside
-   that span rather than forming a Markdownlint-invalid overlong line.
-   Otherwise, `flush_paragraph` passes resolved content through the ordinary
-   wrapper so prose after the span is reflowed in the same pass. The exception
-   is `ContinuationMode::VerbatimFlush`: when the scanner sees a closing fence
+   the prefix selected by its continuation policy. `TailReflow` records whether
+   prose after a resolved span may remain buffered for greedy reflow or must
+   flush after an ambiguous close-and-reopen transition. If the opener is at or
+   near the end of its source line, `PendingPrefix` marks subsequent
+   continuations as verbatim, so joining does not create leading or trailing
+   spaces inside the code span. When the projected join would exceed the
+   available content width, the pending line and continuation retain conforming
+   authored boundaries inside that span rather than forming a
+   Markdownlint-invalid overlong line. Otherwise, `flush_paragraph` passes
+   resolved content through the ordinary wrapper so prose after the span is
+   reflowed in the same pass. The exception is
+   `ContinuationMode::VerbatimFlush`: when the scanner sees a closing fence
    immediately followed by a word character, `flush_paragraph` emits
    `pending.original_lines` verbatim instead of rewrapping the buffer. When
    `hard_break` is set, two trailing spaces are appended to the last emitted
@@ -1173,12 +1177,12 @@ Table: Key types and functions.
 | `rebalance_atomic_tails`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `src/wrap/inline/postprocess.rs`      |
 | `ParagraphWriter`, `wrap_with_prefix`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `src/wrap/paragraph/mod.rs`           |
 | `ParagraphState`, `PrefixLine`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `src/wrap/paragraph/mod.rs`           |
-| `PendingPrefix`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `src/wrap/paragraph/pending.rs`       |
+| `PendingPrefix`, `PrefixContinuation`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `src/wrap/paragraph/pending.rs`       |
 | `ContinuationMode`, `TailReflow`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `src/wrap/paragraph/pending.rs`       |
 | `conforming_source_lines_for_overlong_span` — Retains conforming authored boundaries only inside a cross-line code span that would be overlong when joined.                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `src/wrap/paragraph/spanning_code.rs` |
 | `emit_pending_with_verbatim_continuation` — Emits a pending prefix plus raw continuation for ambiguous inline-code source.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `src/wrap/paragraph/mod.rs`           |
 | `drain_pending_prefix` — Takes the deferred prefixed segment and clears plain paragraph buffers before final emission.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `src/wrap/paragraph/mod.rs`           |
-| `pending_prefix_for_next_segment` — Selects the original pending prefix for the first deferred segment, then the continuation indent for later segments.                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `src/wrap/paragraph/pending.rs`       |
+| `pending_prefix_for_next_segment` — Selects the original pending prefix for the first deferred segment, then the policy-defined prefix for later segments.                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `src/wrap/paragraph/pending.rs`       |
 | `apply_continuation_chunk` — Centralized join/update/dispatch entry point that reconciles a single continuation chunk with the active `PendingPrefix` buffer.                                                                                                                                                                                                                                                                                                                                                                                                                                                | `src/wrap/continuation.rs`            |
 | `join_pending_continuation`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `src/wrap/continuation.rs`            |
 | `starts_inline_citation`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `src/wrap/tokenize/mod.rs`            |

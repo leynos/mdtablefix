@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 
 use super::*;
+use crate::wrap::paragraph::PrefixContinuation;
 
 fn pending_prefix(
     continuation_mode: ContinuationMode,
@@ -15,8 +16,7 @@ fn pending_prefix(
         original_lines: vec![format!("- {rest}")],
         synthetic_join_spaces: Vec::new(),
         rest_width,
-        repeat_prefix: false,
-        outer_prefix: None,
+        continuation: PrefixContinuation::Indent,
         hard_break: false,
         open_fence_len: Some(1),
         continuation_mode,
@@ -89,8 +89,7 @@ fn handle_prefix_line_selects_tight_mode_for_opener_at_eol() {
     let line = PrefixLine {
         prefix: Cow::Borrowed("- "),
         rest: "run `",
-        repeat_prefix: false,
-        outer_prefix: None,
+        continuation: PrefixContinuation::Indent,
     };
 
     writer.handle_prefix_line(&mut state, &line);
@@ -111,8 +110,7 @@ fn handle_prefix_line_selects_normal_mode_for_nonempty_tail() {
     let line = PrefixLine {
         prefix: Cow::Borrowed("- "),
         rest: "run `code",
-        repeat_prefix: false,
-        outer_prefix: None,
+        continuation: PrefixContinuation::Indent,
     };
 
     writer.handle_prefix_line(&mut state, &line);
