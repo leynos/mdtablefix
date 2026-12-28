@@ -62,13 +62,25 @@ fn matches_definition_prefix(prefix: &str) -> bool { strip_blockquote_markers(pr
 /// This guard prevents renumbering the identifier in `[^n]:` before the
 /// definition rewrite has applied the shared mapping.
 fn is_definition_like(text: &str, mat: &Match) -> bool {
-    if !text
-        .get(..mat.start())
-        .is_some_and(matches_definition_prefix)
-    {
+    let Some(prefix) = text.get(..mat.start()) else {
+        debug!(
+            operation = "is_definition_like",
+            match_start = mat.start(),
+            text_bytes = text.len(),
+            "definition prefix range unavailable",
+        );
+        return false;
+    };
+    if !matches_definition_prefix(prefix) {
         return false;
     }
     let Some(suffix) = text.get(mat.end()..) else {
+        debug!(
+            operation = "is_definition_like",
+            match_end = mat.end(),
+            text_bytes = text.len(),
+            "definition suffix range unavailable",
+        );
         return false;
     };
     let trimmed = suffix.trim_start_matches(char::is_whitespace);
@@ -89,13 +101,28 @@ fn rewrite_refs_in_segment(text: &str, mapping: &HashMap<usize, usize>) -> Strin
     FOOTNOTE_REF_RE
         .replace_all(text, |caps: &Captures| {
             let Some(mat) = caps.get(0) else {
+                debug!(
+                    operation = "rewrite_refs_in_segment",
+                    capture = "0",
+                    "whole footnote reference match missing",
+                );
                 return String::new();
             };
             if is_definition_like(text, &mat) {
                 return mat.as_str().to_owned();
             }
-            caps.name("num")
-                .and_then(|capture| capture.as_str().parse::<usize>().ok())
+            let Some(number_capture) = caps.name("num") else {
+                debug!(
+                    operation = "rewrite_refs_in_segment",
+                    capture = "num",
+                    "required footnote reference capture missing",
+                );
+                return mat.as_str().to_owned();
+            };
+            number_capture
+                .as_str()
+                .parse::<usize>()
+                .ok()
                 .and_then(|number| mapping.get(&number).copied())
                 .map_or_else(
                     || mat.as_str().to_owned(),
@@ -155,15 +182,25 @@ fn collect_reference_mapping_from_text(
 ) {
     for caps in FOOTNOTE_REF_RE.captures_iter(text) {
         let Some(mat) = caps.get(0) else {
+            debug!(
+                operation = "collect_reference_mapping_from_text",
+                capture = "0",
+                "whole footnote reference match missing",
+            );
             continue;
         };
         if is_definition_like(text, &mat) {
             continue;
         }
-        let Some(number) = caps
-            .name("num")
-            .and_then(|capture| capture.as_str().parse::<usize>().ok())
-        else {
+        let Some(number_capture) = caps.name("num") else {
+            debug!(
+                operation = "collect_reference_mapping_from_text",
+                capture = "num",
+                "required footnote reference capture missing",
+            );
+            continue;
+        };
+        let Ok(number) = number_capture.as_str().parse::<usize>() else {
             continue;
         };
         if mapping.contains_key(&number) {
@@ -184,7 +221,16 @@ fn footnote_definition_block_range(lines: &[String]) -> Option<(usize, usize)> {
             || parse_definition(line).is_some()
             || is_definition_continuation(line)
     });
-    let block = lines.get(start..end)?;
+    let Some(block) = lines.get(start..end) else {
+        debug!(
+            operation = "footnote_definition_block_range",
+            start,
+            end,
+            lines = lines.len(),
+            "derived definition block range unavailable",
+        );
+        return None;
+    };
     let leading = block
         .iter()
         .take_while(|line| is_non_definition_prefix_line(line))
@@ -223,6 +269,14 @@ fn apply_mapping_to_lines(
     mapping: &HashMap<usize, usize>,
     is_definition_line: &[bool],
 ) {
+    if is_definition_line.len() != lines.len() {
+        debug!(
+            operation = "apply_mapping_to_lines",
+            lines = lines.len(),
+            definition_flags = is_definition_line.len(),
+            "definition bitmap length mismatch",
+        );
+    }
     let mut fences = FenceTracker::default();
     for (idx, line) in lines.iter_mut().enumerate() {
         let fence = fences.observe_source_line(line);

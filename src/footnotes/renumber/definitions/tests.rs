@@ -3,15 +3,16 @@
 
 use std::collections::HashMap;
 
+use proptest::prelude::*;
 use rstest::rstest;
 
 use super::{
     DefinitionLine,
-    assign_new_number,
     collect_definition_updates,
     definition_segment_end,
+    numeric_candidate_from_line,
     rewrite_definition_headers,
-    should_convert_numeric_line,
+    scan::{assign_new_number, should_convert_numeric_line},
 };
 
 fn strings(lines: &[&str]) -> Vec<String> { lines.iter().map(|line| (*line).to_owned()).collect() }
@@ -124,4 +125,67 @@ fn rewrite_definition_headers_updates_only_known_definition_lines() {
     rewrite_definition_headers(&mut lines, &definitions);
 
     assert_eq!(lines, strings(&["[^1]: New", "text"]));
+}
+
+#[rstest]
+#[case::unicode_whitespace("7.\u{2003}Footnote", "\u{2003}", "Footnote")]
+#[case::ascii_whitespace("12:  Footnote", "  ", "Footnote")]
+fn numeric_candidate_retains_valid_separator_boundaries(
+    #[case] line: &str,
+    #[case] expected_whitespace: &str,
+    #[case] expected_rest: &str,
+) {
+    let candidate = numeric_candidate_from_line(line, 4);
+
+    assert_eq!(
+        candidate.as_ref().map(|candidate| candidate.index),
+        Some(4),
+        "a matched numeric footnote should retain its source row"
+    );
+    assert_eq!(
+        candidate
+            .as_ref()
+            .map(|candidate| candidate.whitespace.as_str()),
+        Some(expected_whitespace),
+        "the separator whitespace should be sliced at character boundaries"
+    );
+    assert_eq!(
+        candidate.as_ref().map(|candidate| candidate.rest.as_str()),
+        Some(expected_rest),
+        "the text after the separator should be retained"
+    );
+}
+
+#[rstest]
+#[case(2)]
+#[case(usize::MAX)]
+fn rewrite_definition_headers_ignores_out_of_range_indices(#[case] index: usize) {
+    let mut lines = strings(&["[^7]: Old", "text"]);
+    let definitions = vec![DefinitionLine {
+        index,
+        new_number: 1,
+        line: "[^1]: New".to_owned(),
+    }];
+
+    rewrite_definition_headers(&mut lines, &definitions);
+
+    assert_eq!(
+        lines,
+        strings(&["[^7]: Old", "text"]),
+        "an unavailable definition row must leave all lines unchanged"
+    );
+}
+
+proptest! {
+    #[test]
+    fn numeric_candidate_handles_arbitrary_unicode_without_panicking(
+        line in any::<String>(),
+        index in any::<usize>(),
+    ) {
+        let candidate = numeric_candidate_from_line(&line, index);
+        prop_assert!(
+            candidate.is_none_or(|candidate| candidate.index == index),
+            "a parsed candidate must retain the supplied row index"
+        );
+    }
 }

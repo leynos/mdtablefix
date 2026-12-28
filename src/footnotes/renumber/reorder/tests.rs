@@ -2,6 +2,7 @@
 //! [`super`](super).
 
 use proptest::prelude::*;
+use rstest::rstest;
 
 use super::{DefinitionLine, reorder_definition_block};
 
@@ -45,6 +46,33 @@ fn reorder_definition_block_sorts_segments_by_new_number() {
     );
 }
 
+#[rstest]
+#[case::reversed(3, 1)]
+#[case::past_input_end(0, usize::MAX)]
+fn reorder_definition_block_ignores_invalid_ranges(#[case] start: usize, #[case] end: usize) {
+    let mut lines = strings(&["## Footnotes", "[^7]: Second", "[^3]: First"]);
+    let original = lines.clone();
+    let definitions = vec![
+        DefinitionLine {
+            index: 1,
+            new_number: 2,
+            line: "[^2]: Second".to_owned(),
+        },
+        DefinitionLine {
+            index: 2,
+            new_number: 1,
+            line: "[^1]: First".to_owned(),
+        },
+    ];
+
+    reorder_definition_block(&mut lines, start, end, &definitions);
+
+    assert_eq!(
+        lines, original,
+        "an invalid definition range must leave the block unchanged"
+    );
+}
+
 proptest! {
     #[test]
     fn reorder_definition_block_orders_generated_definition_mappings(
@@ -79,5 +107,34 @@ proptest! {
             "reorder_definition_block must preserve line count"
         );
         prop_assert_eq!(emitted_numbers, sorted);
+    }
+
+    #[test]
+    fn reorder_definition_block_preserves_line_count_for_arbitrary_ranges(
+        start in any::<usize>(),
+        end in any::<usize>(),
+        definitions in proptest::collection::vec(
+            (any::<usize>(), 1usize..=30, any::<String>()),
+            0..=8,
+        ),
+    ) {
+        let mut lines = strings(&["## Footnotes", "[^7]: Second", "[^3]: First"]);
+        let original_len = lines.len();
+        let definitions = definitions
+            .into_iter()
+            .map(|(index, new_number, line)| DefinitionLine {
+                index,
+                new_number,
+                line,
+            })
+            .collect::<Vec<_>>();
+
+        reorder_definition_block(&mut lines, start, end, &definitions);
+
+        prop_assert_eq!(
+            lines.len(),
+            original_len,
+            "arbitrary ranges and mappings must not change the line count"
+        );
     }
 }

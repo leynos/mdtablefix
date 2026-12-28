@@ -30,9 +30,16 @@ type DefinitionSegment = (usize, usize, Vec<String>);
 fn collect_header_positions(lines: &[String], start: usize, end: usize) -> Vec<usize> {
     (start..end)
         .filter(|&idx| {
-            lines
-                .get(idx)
-                .is_some_and(|line| parse_definition(line).is_some())
+            let Some(line) = lines.get(idx) else {
+                debug!(
+                    operation = "collect_header_positions",
+                    index = idx,
+                    lines = lines.len(),
+                    "definition header row unavailable",
+                );
+                return false;
+            };
+            parse_definition(line).is_some()
         })
         .collect()
 }
@@ -59,11 +66,19 @@ fn build_def_lookup(
 /// definition even when they contain whitespace.
 fn leading_segment_start(lines: &[String], consumed: usize, position: usize) -> usize {
     let mut leading_start = position;
-    while leading_start > consumed
-        && lines
-            .get(leading_start - 1)
-            .is_some_and(|line| is_travelling_blank_row(line))
-    {
+    while leading_start > consumed {
+        let Some(line) = lines.get(leading_start - 1) else {
+            debug!(
+                operation = "leading_segment_start",
+                index = leading_start - 1,
+                lines = lines.len(),
+                "leading definition row unavailable",
+            );
+            break;
+        };
+        if !is_travelling_blank_row(line) {
+            break;
+        }
         leading_start -= 1;
     }
     leading_start
@@ -92,6 +107,14 @@ fn build_definition_segment(
     let mut segment = Vec::with_capacity(next_bound.saturating_sub(leading_start).max(1));
     if let Some(leading) = lines.get(leading_start..position) {
         segment.extend(leading.iter().cloned());
+    } else {
+        debug!(
+            operation = "build_definition_segment",
+            start = leading_start,
+            end = position,
+            lines = lines.len(),
+            "leading definition segment range unavailable",
+        );
     }
     segment.push(definition.line.clone());
     let tail_start = position.saturating_add(1);
@@ -99,6 +122,14 @@ fn build_definition_segment(
         && let Some(tail) = lines.get(tail_start..next_bound)
     {
         segment.extend(tail.iter().cloned());
+    } else if tail_start < next_bound {
+        debug!(
+            operation = "build_definition_segment",
+            start = tail_start,
+            end = next_bound,
+            lines = lines.len(),
+            "definition continuation range unavailable",
+        );
     }
     (definition.new_number, definition.index, segment)
 }
@@ -171,6 +202,14 @@ fn compose_reordered_block(
         && let Some(prefix) = lines.get(start..start + prefix_len)
     {
         reordered.extend(prefix.iter().cloned());
+    } else if prefix_len > 0 {
+        debug!(
+            operation = "compose_reordered_block",
+            start,
+            prefix_len,
+            lines = lines.len(),
+            "definition block prefix range unavailable",
+        );
     }
 
     for (idx, (_, _, segment)) in segments.into_iter().enumerate() {
@@ -181,6 +220,31 @@ fn compose_reordered_block(
     }
 
     reordered
+}
+
+/// Applies a reordered block only when its assembled row count is unchanged.
+fn apply_reordered_block(lines: &mut [String], start: usize, end: usize, reordered: Vec<String>) {
+    if reordered.len() != end - start {
+        warn!(
+            expected = end - start,
+            actual = reordered.len(),
+            "reorder_definition_block: segment count mismatch; skipping reorder",
+        );
+        return;
+    }
+    let Some(block) = lines.get_mut(start..end) else {
+        debug!(
+            operation = "reorder_definition_block",
+            start,
+            end,
+            lines = lines.len(),
+            "definition block range unavailable for mutation",
+        );
+        return;
+    };
+    for (target, source) in block.iter_mut().zip(reordered) {
+        *target = source;
+    }
 }
 
 /// Reorders the definition block in `lines[start..end]` so its definitions
@@ -199,6 +263,16 @@ pub(super) fn reorder_definition_block(
     end: usize,
     definitions: &[DefinitionLine],
 ) {
+    if start > end || end > lines.len() {
+        debug!(
+            operation = "reorder_definition_block",
+            start,
+            end,
+            lines = lines.len(),
+            "definition block range unavailable",
+        );
+        return;
+    }
     let header_positions = collect_header_positions(lines, start, end);
     if header_positions.len() <= 1 {
         debug!(
@@ -236,20 +310,7 @@ pub(super) fn reorder_definition_block(
     segments.sort_by(|left, right| left.0.cmp(&right.0).then(left.1.cmp(&right.1)));
     let first_leading = migrate_first_leading(&mut segments);
     let reordered = compose_reordered_block(lines, start, prefix_len, segments, first_leading);
-
-    if reordered.len() == end - start {
-        if let Some(block) = lines.get_mut(start..end) {
-            for (target, source) in block.iter_mut().zip(reordered) {
-                *target = source;
-            }
-        }
-    } else {
-        warn!(
-            expected = end - start,
-            actual = reordered.len(),
-            "reorder_definition_block: segment count mismatch; skipping reorder",
-        );
-    }
+    apply_reordered_block(lines, start, end, reordered);
 }
 
 #[cfg(test)]

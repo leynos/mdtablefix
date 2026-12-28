@@ -5,7 +5,8 @@
 
 use std::sync::LazyLock;
 
-use regex::{Captures, Regex};
+use regex::{Captures, Match, Regex};
+use tracing::debug;
 
 /// Matches punctuation followed by a bare numeric reference in prose.
 ///
@@ -65,12 +66,33 @@ struct InlineFootnote<'a> {
 #[inline]
 fn capture_parts<'a>(caps: &'a Captures<'a>) -> InlineFootnote<'a> {
     InlineFootnote {
-        pre: caps.name("pre").map_or("", |m| m.as_str()),
-        punc: caps.name("punc").map_or("", |m| m.as_str()),
-        style: caps.name("style").map_or("", |m| m.as_str()),
-        num: caps.name("num").map_or("", |m| m.as_str()),
-        boundary: caps.name("boundary").map_or("", |m| m.as_str()),
+        pre: capture_or_empty(caps, "pre"),
+        punc: capture_or_empty(caps, "punc"),
+        style: capture_or_empty(caps, "style"),
+        num: capture_or_empty(caps, "num"),
+        boundary: capture_or_empty(caps, "boundary"),
     }
+}
+
+/// Reads a required regex group, reporting a broken pattern contract.
+fn capture_or_empty<'h>(caps: &Captures<'h>, name: &'static str) -> &'h str {
+    required_capture(caps, name, "capture_parts").map_or("", |matched| matched.as_str())
+}
+
+/// Reads a named capture and logs when a pattern contract is broken.
+fn required_capture<'h>(
+    caps: &Captures<'h>,
+    name: &'static str,
+    operation: &'static str,
+) -> Option<Match<'h>> {
+    caps.name(name).or_else(|| {
+        debug!(
+            operation,
+            capture = name,
+            "required inline footnote capture missing",
+        );
+        None
+    })
 }
 
 /// Renders captured source pieces as a GFM footnote reference.
@@ -85,26 +107,45 @@ fn build_footnote(parts: InlineFootnote<'_>) -> String {
     )
 }
 
-/// Rewrites one `number:` match as a definition header plus its trailing text.
-///
-/// `matched` is the whole match, supplied by the caller so this helper never
-/// re-fetches it. Returns `None` when the match lacks a capture the pattern
-/// makes mandatory; every capture read here is a non-optional group of
-/// `COLON_FN_RE`, so that cannot arise from a successful match and the caller
-/// leaves the matched text unchanged rather than inventing a replacement.
-fn rewrite_colon_footnote(
-    caps: &Captures<'_>,
-    matched: &str,
+/// Captured portions needed to rebuild one colon-form footnote.
+struct ColonFootnoteParts<'a> {
+    /// Text captured before the gap.
+    pre: &'a str,
+    /// Spacing retained after applying the alphanumeric prefix rule.
+    gap: &'a str,
+    /// Formatting marker retained around the reference.
+    style: &'a str,
+    /// Decimal digits identifying the footnote.
+    number: &'a str,
+    /// Colon sequence captured after the number.
+    colons: &'a str,
+    /// Trailing match boundary preserved in the rewritten text.
+    boundary: &'a str,
+}
+
+/// Reads the required captures and preserved gap from a colon-form match.
+fn colon_footnote_parts<'h>(
+    caps: &Captures<'h>,
+    matched: &'h str,
     match_start: usize,
-) -> Option<String> {
-    let num_match = caps.name("num")?;
-    let style_match = caps.name("style")?;
-    let style_start = style_match.start() - match_start;
-    let pre = caps.name("pre")?.as_str();
-    let style = style_match.as_str();
-    let colons = caps.name("colons")?.as_str();
-    let boundary = caps.name("boundary")?.as_str();
-    let captured_gap = matched.get(pre.len()..style_start)?;
+) -> Option<ColonFootnoteParts<'h>> {
+    let number = required_capture(caps, "num", "rewrite_colon_footnote")?;
+    let style = required_capture(caps, "style", "rewrite_colon_footnote")?;
+    let style_start = style.start() - match_start;
+    let pre = required_capture(caps, "pre", "rewrite_colon_footnote")?;
+    let colons = required_capture(caps, "colons", "rewrite_colon_footnote")?;
+    let boundary = required_capture(caps, "boundary", "rewrite_colon_footnote")?;
+    let pre = pre.as_str();
+    let Some(captured_gap) = matched.get(pre.len()..style_start) else {
+        debug!(
+            operation = "rewrite_colon_footnote",
+            start = pre.len(),
+            end = style_start,
+            matched_bytes = matched.len(),
+            "inline footnote capture range unavailable",
+        );
+        return None;
+    };
     let gap = if pre.is_empty() {
         captured_gap
     } else if pre.chars().last().is_some_and(char::is_alphanumeric) {
@@ -112,9 +153,30 @@ fn rewrite_colon_footnote(
     } else {
         captured_gap
     };
+    Some(ColonFootnoteParts {
+        pre,
+        gap,
+        style: style.as_str(),
+        number: number.as_str(),
+        colons: colons.as_str(),
+        boundary: boundary.as_str(),
+    })
+}
+
+/// Rewrites one `number:` match as a definition header plus its trailing text.
+///
+/// `matched` is the whole match, supplied by the caller so this helper never
+/// re-fetches it. Missing required captures or an unavailable capture range
+/// leave the matched text unchanged at the replacement boundary.
+fn rewrite_colon_footnote<'h>(
+    caps: &Captures<'h>,
+    matched: &'h str,
+    match_start: usize,
+) -> Option<String> {
+    let parts = colon_footnote_parts(caps, matched, match_start)?;
     Some(format!(
-        "{pre}{gap}{style}[^{num}]:{colons}{boundary}",
-        num = num_match.as_str()
+        "{}{}{}[^{}]:{}{}",
+        parts.pre, parts.gap, parts.style, parts.number, parts.colons, parts.boundary
     ))
 }
 
@@ -123,9 +185,16 @@ pub(super) fn convert_inline(text: &str) -> String {
     let out = INLINE_FN_RE.replace_all(text, |caps: &Captures| build_footnote(capture_parts(caps)));
     COLON_FN_RE
         .replace_all(&out, |caps: &Captures| {
-            let whole = caps.get(0);
-            let matched = whole.map_or("", |mat| mat.as_str());
-            let match_start = whole.map_or(0, |mat| mat.start());
+            let Some(whole) = caps.get(0) else {
+                debug!(
+                    operation = "convert_inline",
+                    capture = "0",
+                    "whole inline footnote match missing",
+                );
+                return String::new();
+            };
+            let matched = whole.as_str();
+            let match_start = whole.start();
             rewrite_colon_footnote(caps, matched, match_start)
                 .unwrap_or_else(|| matched.to_string())
         })
@@ -134,3 +203,7 @@ pub(super) fn convert_inline(text: &str) -> String {
 
 /// Determine whether a string is the prefix of an ATX heading.
 pub(super) fn is_atx_heading_prefix(s: &str) -> bool { ATX_HEADING_RE.is_match(s) }
+
+#[cfg(test)]
+#[path = "inline_tests.rs"]
+mod tests;

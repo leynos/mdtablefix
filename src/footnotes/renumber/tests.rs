@@ -4,9 +4,19 @@
 //! helpers directly so the behaviour stays covered without bloating the main
 //! module file.
 
-use rstest::rstest;
+use std::collections::HashMap;
 
-use super::{numeric_candidate_from_line, renumber_labels, reorder_footnotes};
+use rstest::rstest;
+use test_macros::traced_test;
+
+use super::{
+    apply_mapping_to_lines,
+    footnote_definition_block_range,
+    numeric_candidate_from_line,
+    renumber_labels,
+    reorder_footnotes,
+    rewrite_refs_in_segment,
+};
 
 fn strings(lines: &[&str]) -> Vec<String> { lines.iter().map(|line| (*line).to_owned()).collect() }
 
@@ -119,6 +129,111 @@ fn renumber_footnotes_rewrites_prose_after_blockquote_fence_depth_exit() {
     renumber_and_reorder(&mut input);
 
     assert_eq!(input, expected);
+}
+
+#[test]
+fn footnote_definition_block_range_skips_leading_continuation_text() {
+    let lines = strings(&[
+        "Ordinary prose",
+        "    orphan continuation",
+        "[^1]: First definition",
+        "    continued definition",
+        "[^2]: Second definition",
+    ]);
+
+    assert_eq!(
+        footnote_definition_block_range(&lines),
+        Some((2, 5)),
+        "the range should begin at the first definition after prefix text"
+    );
+}
+
+#[test]
+fn footnote_definition_block_range_rejects_a_continuation_without_definitions() {
+    let lines = strings(&["Ordinary prose", "    orphan continuation"]);
+
+    assert_eq!(
+        footnote_definition_block_range(&lines),
+        None,
+        "a trailing continuation without a definition is not a definition block"
+    );
+}
+
+#[traced_test]
+#[test]
+fn missing_definition_flags_do_not_skip_reference_rewriting() {
+    let mut lines = strings(&["private note text.[^7]"]);
+    let mapping = HashMap::from([(7, 1)]);
+
+    apply_mapping_to_lines(&mut lines, &mapping, &[]);
+
+    assert_eq!(
+        lines,
+        strings(&["private note text.[^1]"]),
+        "a missing definition flag must leave the line eligible for rewriting"
+    );
+    assert!(
+        logs_contain("definition bitmap length mismatch"),
+        "a short definition bitmap must emit a debug event"
+    );
+    assert!(
+        logs_contain("lines=1"),
+        "the event must report the input line count"
+    );
+    assert!(
+        logs_contain("definition_flags=0"),
+        "the event must report the bitmap length"
+    );
+    assert!(
+        !logs_contain("private note text"),
+        "the event must not expose source content"
+    );
+}
+
+mod guarded_access_properties {
+    //! Broad input coverage for guarded footnote renumbering helpers.
+
+    use std::collections::HashMap;
+
+    use proptest::prelude::*;
+
+    use super::{
+        super::parse_definition,
+        footnote_definition_block_range,
+        rewrite_refs_in_segment,
+    };
+
+    proptest! {
+        #[test]
+        fn reference_rewriting_preserves_arbitrary_text_without_targets(
+            text in any::<String>(),
+        ) {
+            let actual = rewrite_refs_in_segment(&text, &HashMap::new());
+            prop_assert_eq!(
+                actual,
+                text,
+                "unmapped references and all other Unicode text must remain unchanged"
+            );
+        }
+
+        #[test]
+        fn definition_ranges_start_at_a_definition_and_stay_in_bounds(
+            lines in proptest::collection::vec(any::<String>(), 0..=24),
+        ) {
+            if let Some((start, end)) = footnote_definition_block_range(&lines) {
+                prop_assert!(start < end, "a returned block must be non-empty");
+                prop_assert!(end <= lines.len(), "the block end must stay in the input");
+                prop_assert!(
+                    parse_definition(&lines[start]).is_some(),
+                    "the first returned line must be a definition header"
+                );
+                prop_assert!(
+                    lines[start..end].iter().any(|line| parse_definition(line).is_some()),
+                    "a returned block must contain a definition"
+                );
+            }
+        }
+    }
 }
 
 mod proptest_tests {
