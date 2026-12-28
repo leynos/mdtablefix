@@ -221,18 +221,20 @@ under the same rule as `classify::list_content_indent`. The latter remains the
 fallback for other whitespace accepted by the numbered-item regex. Measuring
 the emitted marker keeps the next pass on the same item boundary.
 
-Every other block goes through `ListState::apply_block`, which uses the same
-content-column rule (`end_lists_at`) under two invariants. After a blank line
-any block ends the lists whose item it is not indented into. Without one, only
-a block that can interrupt a paragraph does so: a fence, a block quote, a
-bullet item with text after its marker, or an HTML block of start conditions 1
-to 6 (`list_interrupt::interrupts_paragraph`). Anything else is a lazy
-continuation, and only deeper lists end. A numbered line directly below
-paragraph text that is not a `1.` and does not continue an active list at its
-column is itself a lazy continuation (`continues_paragraph`), so renumbering
-never turns paragraph text into a list item. `renumber_lists` therefore only
-rewrites the number of a line it reads as an item and settles in one pass,
-which the property test in `src/lists_tests.rs` checks over generated documents.
+Every non-item boundary goes through `ListState::apply_block`. The private
+`lists::containment` kernel pairs the absolute column with a block kind and
+applies a single rule. After a blank line every kind checks content columns.
+Without a blank, fences, headings, thematic breaks, block quotes, non-empty
+bullet items and HTML block starts of types 1 to 6 check content columns. The
+list-local `list_interrupt::interruption` supplies the quote, bullet and HTML
+facts that structural classification alone cannot determine. A table row or
+paragraph without a blank prunes only deeper marker columns. A numbered line
+directly below paragraph text that is not a `1.` and does not continue an
+active list at its column is itself a lazy continuation
+(`continues_paragraph`), so renumbering never turns paragraph text into a list
+item. `renumber_lists` therefore only rewrites the number of a line it reads as
+an item and settles in one pass, which the property test in
+`src/lists_tests.rs` checks over generated documents.
 
 Outside table buffering, `replace_ellipsis` maintains fence and indented-code
 state while it walks the original lines. Its private indented-code tracker is

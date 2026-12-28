@@ -6,6 +6,8 @@
 //! its first six start conditions. Everything else that starts a line after
 //! item text is a lazy paragraph continuation and leaves the list open.
 
+use super::containment::Interrupt;
+
 /// HTML block names whose opening or closing tag starts a type 6 block.
 const BLOCK_TAGS: [&str; 62] = [
     "address",
@@ -75,13 +77,19 @@ const BLOCK_TAGS: [&str; 62] = [
 /// Names that start a type 1 HTML block, which runs to its closing tag.
 const RAW_TAGS: [&str; 4] = ["script", "pre", "style", "textarea"];
 
-/// Reports whether a line starts a block that can interrupt a paragraph.
+/// Identify the interrupting start, for example `> text` starts a quote.
 ///
 /// The line is judged without its indentation, because the caller compares
 /// the indentation with the item's content column itself.
-pub(crate) fn interrupts_paragraph(line: &str) -> bool {
+pub(super) fn interruption(line: &str) -> Option<Interrupt> {
     let text = line.trim_start();
-    is_bullet_with_content(text) || text.starts_with('>') || starts_html_block(text)
+    if is_bullet_with_content(text) {
+        Some(Interrupt::Bullet)
+    } else if text.starts_with('>') {
+        Some(Interrupt::Quote)
+    } else {
+        starts_html_block(text).then_some(Interrupt::Html)
+    }
 }
 
 /// Reports whether text opens a bullet item that has content after its marker.
@@ -145,7 +153,7 @@ mod tests {
 
     use rstest::rstest;
 
-    use super::interrupts_paragraph;
+    use super::interruption;
 
     #[rstest]
     #[case::bullet("- item")]
@@ -162,7 +170,10 @@ mod tests {
     #[case::closing_block_tag("</table>")]
     #[case::self_closing_block_tag("<hr/>")]
     fn a_block_start_interrupts_a_paragraph(#[case] line: &str) {
-        assert!(interrupts_paragraph(line));
+        assert!(
+            interruption(line).is_some(),
+            "expected {line:?} to interrupt"
+        );
     }
 
     #[rstest]
@@ -177,6 +188,9 @@ mod tests {
     #[case::declaration_without_letter("<!1")]
     #[case::bare_angle("<")]
     fn a_lazy_continuation_does_not_interrupt(#[case] line: &str) {
-        assert!(!interrupts_paragraph(line));
+        assert!(
+            interruption(line).is_none(),
+            "expected lazy text for {line:?}"
+        );
     }
 }

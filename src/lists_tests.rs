@@ -3,7 +3,7 @@
 //! These tests cover the parent module's parsing helpers, state
 //! transitions, and public renumbering behaviour.
 
-use super::*;
+use super::{containment::Interrupt, *};
 
 #[test]
 fn parse_numbered_parts() {
@@ -57,6 +57,22 @@ fn leading_width_counts_scalars_and_full_tabs() {
     );
 }
 
+#[rstest::rstest]
+#[case("> # heading", Kind::Interrupt(Interrupt::Quote))]
+#[case("- item", Kind::Interrupt(Interrupt::Bullet))]
+#[case("<div>", Kind::Interrupt(Interrupt::Html))]
+#[case("| abc |", Kind::Table)]
+#[case("text", Kind::Paragraph)]
+#[case("# heading", Kind::Heading)]
+#[case("---", Kind::Break)]
+fn classifies_relative_block_at_source_column(#[case] text: &str, #[case] kind: Kind) {
+    let line = format!("\t{text}");
+    let mut state = ListState::default();
+    let _ = state.next_number(0, "  ", "outer");
+    let block = state.recognise_block(&line);
+    assert_eq!(block, Block { column: 4, kind }, "wrong event for {line:?}");
+}
+
 /// Returns owned lines for a renumbering case.
 fn owned(lines: &[&str]) -> Vec<String> { lines.iter().map(|line| (*line).to_owned()).collect() }
 
@@ -82,7 +98,13 @@ fn list_state_end_lists_at_zero_clears_indent_stack_and_counters() {
         state.levels
     );
 
-    state.end_lists_at(0);
+    state.apply_block(
+        Block {
+            column: 0,
+            kind: Kind::Heading,
+        },
+        false,
+    );
 
     assert!(state.levels.is_empty(), "unexpected: {:?}", state.levels);
 }
@@ -109,7 +131,7 @@ mod proptest_tests {
 
     use proptest::prelude::*;
 
-    use super::{ListState, parse_numbered, renumber_lists};
+    use super::{Block, Kind, ListState, parse_numbered, renumber_lists};
 
     /// One step of a generated list history: an item at a marker column with
     /// its content offset, or a block at a column.
@@ -266,7 +288,7 @@ mod proptest_tests {
                     }
                     Step::Block(column) => {
                         let before = state.levels.clone();
-                        state.end_lists_at(column);
+                        state.apply_block(Block { column, kind: Kind::Paragraph }, true);
                         let expected = before.iter().take_while(|level| level.content <= column)
                             .copied().collect::<Vec<_>>();
                         prop_assert_eq!(&state.levels, &expected);

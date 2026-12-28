@@ -214,6 +214,7 @@ fails when the blank-tag disjunct is deleted, as
 | Canonical table parsing                                | `canonical_parse`                               | Rendered line sequences with a header, delimiter row, rectangular body, arbitrary payload characters except CR and LF              | None                                                                                                                    | Local functional correctness: executable body refines the parse specification; `parse(render(t)) == Some(t)` for every well-formed table                    |
 | Canonical malformed-input repair                       | `canonical_repair`                              | Arbitrary input lines                                                                                                              | None                                                                                                                    | Well-formedness only. The result satisfies `wf`. The normalization and recovery policy is unproved.                                                         |
 | Canonical emitted display width                        | `display_width`                                 | Every UTF-8 string, measured as a whole                                                                                            | `unicode-width` implementation and Unicode width data                                                                   | Unverified external contract: implementation agrees with abstract whole-string width and gives empty text width zero                                        |
+| Ordered-list restart                                   | `apply_block`                                   | Active levels, classified block and preceding blank flag                                                                           | Source interruption facts, fence observations and classifier contracts below                                            | Exact active prefix, lazy continuation and restart at one (local correctness)                                                                               |
 | Ordered-list block containment                         | `end_lists_at`                                  | Ordered levels, absolute columns, whitespace prefixes and emitted markers with space or tab separators                             | Classifier contracts below when classifying lines                                                                       | Longest containing prefix, unchanged counters and emitted content column (local correctness)                                                                |
 | Structural classification and bounded body offset      | `classify_seq`                                  | All `&[char]` lines and `ClassifyCtxKernel` values                                                                                 | `is_table_delimiter`, `table_cells_are_delimiters`, `is_table_delimiter_cell`, `is_thematic_break`, `ordered_list_item` | Exact `LineClass` and scalar offset (local correctness)                                                                                                     |
 | Setext pair acceptance                                 | `is_setext_pair_seq`                            | Candidate and underline with their classifier contexts                                                                             | Same five trusted matcher contracts                                                                                     | Acceptance implies `ParagraphText` candidate and `SetextUnderline` underline (local correctness)                                                            |
@@ -443,7 +444,22 @@ advance to the next tab stop after the emitted marker.
 The proof takes the relative classifier input, original prefix and emitted
 number as inputs. Extraction of those slices, quote detection, the numbered
 item regex, non-Markdown separators and whole-stream numbering remain outside
-the claim. Issues #489 and #579 cover the wider event stream.
+the claim. Issue #489 covers the wider event stream.
+
+### Block restarts
+
+`verus/block_spec.rs` relates the production block transition to content
+columns for interrupting or separated blocks and marker depths for lazy
+continuations. Strictly increasing marker depths ensure that a dropped depth
+starts again at one. Witnesses execute the production numbering and block
+kernels for margin and nested fences, a bullet, a paragraph and a table.
+
+The event proof composes relative classification and the original whitespace
+prefix with supplied quote, non-empty bullet and HTML observations. The adapter
+owns those observations, initial line slicing, the preceding blank flag and the
+decision that a fence marker occurred. The restart claim starts at an item
+event. A numbered line that actually continues paragraph text does not supply
+such an event.
 
 ## Remaining external contracts
 

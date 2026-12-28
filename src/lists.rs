@@ -1,14 +1,16 @@
 //! Ordered list renumbering utilities.
 
 mod containment;
+#[path = "list_interrupt.rs"]
+mod list_interrupt;
 
-use containment::{Level, classified_block, prefix_width, retained};
+use containment::{Block, Kind, Level, block_event, prefix_width, retained};
+use list_interrupt::interruption;
 use regex::Regex;
 use tracing::debug;
 
 use crate::{
     classify::{ClassifyCtx, LineClass, classify_line_with_body, list_content_indent},
-    list_interrupt::interrupts_paragraph,
     wrap::{FenceObservation, FenceTracker},
 };
 
@@ -94,13 +96,6 @@ struct ListState {
 }
 
 impl ListState {
-    /// Remove levels deeper than the returning marker.
-    fn prune_deeper(&mut self, indent: usize) {
-        while self.levels.last().is_some_and(|level| level.depth > indent) {
-            self.levels.pop();
-        }
-    }
-
     /// Check for a marker at this exact depth.
     fn has_list_at(&self, indent: usize) -> bool {
         self.levels.iter().any(|level| level.depth == indent)
@@ -108,7 +103,7 @@ impl ListState {
 
     /// Resume the surviving level or start a fresh sequence at one.
     fn next_number(&mut self, indent: usize, sep: &str, rest: &str) -> usize {
-        self.prune_deeper(indent);
+        let _ = containment::prune_deeper(&mut self.levels, indent);
         let current = containment::number_item(&mut self.levels, indent, sep.as_bytes());
         // Preserve the legacy classifier's handling of Unicode whitespace
         // accepted by the regex outside the Markdown separator alphabet.
@@ -136,33 +131,28 @@ impl ListState {
         }
     }
 
-    /// Discard the first level that cannot contain the block and its descendants.
-    fn end_lists_at(&mut self, column: usize) {
-        debug!(
-            column,
-            indent_depths = self.levels.len(),
-            "ending ordered lists whose items cannot contain the block"
-        );
-        let _ = containment::end_lists_at(&mut self.levels, column);
+    /// Classify relative to the containing item, preserving absolute columns.
+    /// For example, a tab before a nested heading still yields column four.
+    fn recognise_block(&self, line: &str) -> Block {
+        let indent = leading_indent(line);
+        let relative = relative_to(line, indent, self.containing_content_column(indent));
+        let classified = classify_line_with_body(&relative, &ClassifyCtx::default());
+        let prefix = &relative[..relative.len() - classified.body.len()];
+        block_event(
+            classified.class,
+            prefix.contains('>'),
+            interruption(line),
+            indent,
+        )
     }
 
-    /// Applies a non-item block at `indent` to the active lists.
-    ///
-    /// After a blank line, any block left of an item's content column ends
-    /// that item's list: a paragraph, a table, a block quote, an HTML block or
-    /// a bullet list alike. A block that can interrupt a paragraph does so
-    /// without the blank line. Otherwise the line continues the enclosing item
-    /// lazily, and only deeper lists end.
-    fn apply_block(&mut self, indent: usize, line: &str, prev_blank: bool) {
-        if prev_blank || interrupts_paragraph(line) {
-            self.end_lists_at(indent);
-        } else {
-            self.prune_deeper(indent);
-        }
+    /// Apply one classified boundary and report how many counters survived.
+    fn apply_block(&mut self, block: Block, prev_blank: bool) {
+        let retained = containment::apply_block(&mut self.levels, block, prev_blank);
+        debug!(?block, retained, "applied ordered-list block boundary");
     }
 }
 
-/// Renumber ordered Markdown list items across the given lines.
 /// Renumber ordered Markdown list items across the given lines.
 /// - Preserve code fences; do not renumber inside them. A fence line left of a list's content
 ///   column ends that list.
@@ -187,7 +177,13 @@ pub fn renumber_lists(lines: &[String]) -> Vec<String> {
             // A fence line left of a list's content column is a sibling block,
             // not item content, so it ends that list as a paragraph would. A
             // closing fence left of its opener is outside the item too.
-            state.end_lists_at(leading_indent(line));
+            state.apply_block(
+                Block {
+                    kind: Kind::Fence,
+                    column: leading_indent(line),
+                },
+                prev_blank,
+            );
         }
         if let Some(is_blank) = passes_through(fence, line) {
             out.push(line.clone());
@@ -210,21 +206,12 @@ pub fn renumber_lists(lines: &[String]) -> Vec<String> {
             prev_text = true;
             continue;
         }
-        let indent = leading_indent(line);
-        let relative = relative_to(line, indent, state.containing_content_column(indent));
-        let classified = classify_line_with_body(&relative, &ClassifyCtx::default());
-        let prefix = &relative[..relative.len() - classified.body.len()];
-        if let Some(column) = classified_block(classified.class, prefix.contains('>'), indent) {
-            state.end_lists_at(column);
-            out.push(line.clone());
-            prev_blank = false;
-            prev_text = false;
-            continue;
-        }
-        state.apply_block(indent, line, prev_blank);
+        let block = state.recognise_block(line);
+        state.apply_block(block, prev_blank);
         out.push(line.clone());
         prev_blank = false;
-        prev_text = holds_paragraph_text(line);
+        prev_text =
+            !matches!(block.kind, Kind::Heading | Kind::Break) && holds_paragraph_text(line);
     }
     out
 }

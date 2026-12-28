@@ -41,6 +41,7 @@ pub mod production_table;
 #[path = "../src/lists/containment.rs"]
 pub mod containment;
 pub mod list_spec;
+pub mod block_spec;
 
 use production_classify::LineClass;
 

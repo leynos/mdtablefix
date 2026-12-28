@@ -39,9 +39,9 @@ after { count }
 }
 
 #[cfg(not(verus_keep_ghost))]
-use crate::classify_kernel::LineClass;
+use crate::classify_kernel::{LineClass, consumers::is_table_class};
 #[cfg(verus_keep_ghost)]
-use crate::production_classify::LineClass;
+use crate::production_classify::{LineClass, consumers::is_table_class};
 
 verified_kernel_function! {
 /// A heading or break outside a quote carries its original absolute column.
@@ -183,5 +183,114 @@ ensures(result =>
         next: current.saturating_add(1),
     });
     current
+}
+}
+
+/// Extra paragraph-interruption facts supplied by the source recogniser.
+#[derive(Clone, Copy)]
+#[cfg_attr(not(verus_keep_ghost), derive(Debug, Eq, PartialEq))]
+pub enum Interrupt {
+    /// Non-empty bullet item.
+    Bullet,
+    /// Block quote.
+    Quote,
+    /// Interrupting HTML block, types one through six.
+    Html,
+}
+
+/// Structural reason for visiting a non-item line.
+#[derive(Clone, Copy)]
+#[cfg_attr(not(verus_keep_ghost), derive(Debug, Eq, PartialEq))]
+pub enum Kind {
+    /// Opening or closing fence marker.
+    Fence,
+    /// Pipe-leading table row.
+    Table,
+    /// Paragraph-interrupting block.
+    Interrupt(Interrupt),
+    /// Lazy text or other non-interrupting material.
+    Paragraph,
+    /// Unquoted ATX heading.
+    Heading,
+    /// Unquoted thematic break.
+    Break,
+}
+
+/// Absolute coordinates survive classification relative to an enclosing item.
+#[derive(Clone, Copy)]
+#[cfg_attr(not(verus_keep_ghost), derive(Debug, Eq, PartialEq))]
+pub struct Block {
+    /// The original leading width, before any container is stripped.
+    pub column: usize,
+    /// The boundary rule to use.
+    pub kind: Kind,
+}
+
+verified_kernel_function! {
+/// Retain the source column when interpreting a relative classification.
+/// For example, a quoted heading interrupts as a quote.
+pub(super) fn block_event(class: LineClass, quoted: bool, interruption: Option<Interrupt>, column: usize) -> Block;
+ensures(result =>
+    result.column == column,
+    result.kind == crate::block_spec::kind(class, quoted, interruption),
+);
+{
+    let kind = if classified_block(class, quoted, column).is_some() {
+        match class {
+            LineClass::AtxHeading => Kind::Heading,
+            _ => Kind::Break,
+        }
+    } else if let Some(reason) = interruption {
+        Kind::Interrupt(reason)
+    } else if is_table_class(class) {
+        Kind::Table
+    } else {
+        Kind::Paragraph
+    };
+    Block { column, kind }
+}
+}
+
+verified_loop_function! {
+/// A lazy continuation prunes only deeper markers. For example, column zero
+/// keeps a margin item even when its content starts at column three.
+pub(super) fn prune_deeper(levels: &mut Vec<Level>, column: usize) -> usize;
+ensures(result =>
+    crate::block_spec::lazy_cut(old(levels)@, column, result as int),
+    final(levels)@ == old(levels)@.take(result as int),
+    crate::list_spec::inv(old(levels)@) ==> crate::list_spec::inv(final(levels)@),
+);
+before { let mut keep = levels.len(); }
+while (keep > 0 && levels[keep - 1].depth > column) invariant(
+    levels@ == old(levels)@,
+    keep <= levels@.len(),
+    forall|i: int| keep <= i < levels@.len() ==> levels@[i].depth > column,
+) decreases(keep) {
+    keep -= 1;
+}
+proof_after {
+    crate::block_spec::lemma_lazy_paragraph_continues(levels@, column, keep as int);
+}
+after {
+    levels.truncate(keep);
+    keep
+}
+}
+
+verified_kernel_function! {
+/// Apply a non-item event. After a blank, even a paragraph at the margin
+/// ends all lists. Without one it can continue a margin item.
+pub(super) fn apply_block(levels: &mut Vec<Level>, block: Block, blank: bool) -> usize;
+ensures(result =>
+    crate::block_spec::spec_apply(old(levels)@, block, blank, result as int),
+    final(levels)@ == old(levels)@.take(result as int),
+    crate::list_spec::inv(old(levels)@) ==> crate::list_spec::inv(final(levels)@),
+);
+{
+    if blank || !matches!(block.kind, Kind::Paragraph | Kind::Table) {
+        end_lists_at(levels, block.column)
+    } else {
+        prune_deeper(levels, block.column)
+    }
 }
 }
