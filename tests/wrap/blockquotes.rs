@@ -52,15 +52,18 @@ fn test_wrap_blockquote_mixed_indentation() {
     assert_eq!(joined, input[0].trim_start_matches("> \t> \t"));
 }
 
-#[test]
-fn test_wrap_blockquote_with_blank_lines() {
+#[rstest]
+#[case::bare(">")]
+#[case::matching_prose_prefix("> ")]
+#[case::additional_spaces(">   ")]
+fn test_wrap_blockquote_with_blank_lines(#[case] separator: &str) {
     let input = lines_vec![
         concat!(
             "> The first paragraph in this quote is deliberately long enough to wrap ",
             "across multiple lines so"
         ),
         "> demonstrate the behaviour.",
-        ">",
+        separator,
         concat!(
             "> The second paragraph is also extended to trigger wrapping in order to ",
             "ensure blank lines"
@@ -68,9 +71,22 @@ fn test_wrap_blockquote_with_blank_lines() {
         "> are preserved correctly.",
     ];
     let output = process_stream(&input);
-    assert_eq!(output[3], ">");
-    assert_wrapped_blockquote(&output[..3], "> ", 3);
-    assert_wrapped_blockquote(&output[4..], "> ", 3);
+    assert_eq!(
+        output,
+        [
+            "> The first paragraph in this quote is deliberately long enough to wrap across",
+            "> multiple lines so demonstrate the behaviour.",
+            separator,
+            "> The second paragraph is also extended to trigger wrapping in order to ensure",
+            "> blank lines are preserved correctly.",
+        ],
+        "each paragraph must refill independently around the authored separator"
+    );
+    assert!(
+        output.iter().all(|line| line.len() <= 80),
+        "quoted lines must fit the width: {output:?}"
+    );
+    assert_eq!(process_stream(&output), output, "refill must be stable");
 }
 
 #[test]
@@ -175,5 +191,78 @@ fn wraps_an_ordered_list_inside_a_nested_blockquote() {
             "> > 1. This ordered item contains enough prose to wrap while preserving both",
             "> >    quote levels on every continuation.",
         ]
+    );
+}
+
+#[rstest]
+#[case::quote("> ", "> ")]
+#[case::list("- ", "  ")]
+fn refill_overlong_paragraph(#[case] first: &str, #[case] tail: &str) {
+    let start = "one two three four five six seven eight nine ten eleven twelve thirteen";
+    let input = [
+        format!("{first}{start} fourteen fifteen sixteen"),
+        format!("{tail}short"),
+        format!("{tail}tail words here."),
+    ];
+    let output = process_stream(&input);
+    assert_eq!(
+        output,
+        [
+            format!("{first}{start}"),
+            format!("{tail}fourteen fifteen sixteen short tail words here."),
+        ],
+        "continuations should refill the last wrapped line",
+    );
+    assert_eq!(process_stream(&output), output, "refill must be stable");
+}
+
+#[rstest]
+#[case::short("> one\n> two\n> three", "> one two three")]
+#[case::blank("> one\n>\n> two", "> one\n>\n> two")]
+#[case::spaces("> one\n> two  \n> three", "> one two  \n> three")]
+#[case::slash("> one\n> two\\\n> three", "> one two\\\n> three")]
+#[case::depth("> one\n> > two\n> > three\n> four", "> one\n> > two three\n> four")]
+#[case::list("> one\n> - two\n> three", "> one\n> - two\n> three")]
+#[case::heading("> one\n> # two\n> three", "> one\n> # two\n> three")]
+#[case::fence(
+    "> one\n> ~~~\n> two\n> ~~~\n> three",
+    "> one\n> ~~~\n> two\n> ~~~\n> three"
+)]
+fn refill_only_quoted_prose(#[case] source: &str, #[case] expected: &str) {
+    let input = source.lines().map(str::to_owned).collect::<Vec<_>>();
+    let output = process_stream(&input);
+    assert_eq!(output.join("\n"), expected, "quote boundaries changed");
+    assert_eq!(
+        process_stream(&output),
+        output,
+        "quote refill must be stable"
+    );
+}
+
+#[test]
+fn refill_quoted_prose_around_an_overlong_link() {
+    let link = format!("> [migration guide](docs/{}.md)", "a".repeat(90));
+    let input = lines_vec!["> see", "> the", link, "> for", "> details"];
+    assert_eq!(
+        process_stream(&input),
+        lines_vec!["> see the", link, "> for details"],
+        "the link must remain atomic while the surrounding text refills",
+    );
+}
+
+#[test]
+fn plain_continuations_still_refill_as_one_paragraph() {
+    let source = lines_vec![
+        concat!(
+            "one two three four five six seven eight nine ten eleven twelve thirteen ",
+            "fourteen fifteen sixteen",
+        ),
+        "short",
+        "tail words here.",
+    ];
+    assert_eq!(
+        process_stream(&source),
+        process_stream(&[source.join(" ")]),
+        "plain soft breaks must not affect the fit",
     );
 }
