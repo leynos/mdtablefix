@@ -1003,13 +1003,20 @@ failing file is reported this way, and the run then exits with a non-zero
 status. Scripts that match exact standard-error text should expect the chain
 and its multi-line form; matching the file name or the cause is more robust.
 
-The original file mode is preserved. A freshly created temporary file does not
-inherit the target's permissions, so `mdtablefix` copies them to the temporary
-file before the rename: a file with mode `0640` still has mode `0640`
-afterwards. Because the replacement is a rename, it needs write permission on
-the containing directory rather than on the file itself, so a read-only file in
-a writable directory is replaced successfully, and the replacement takes over
-the read-only state rather than losing it.
+The original file mode is preserved. On Unix, the temporary file is requested
+with mode `0600` at creation, before any document bytes are written. The
+process's umask may remove permissions from that mode, but cannot grant group
+or other access. After the contents are written and synced, the original mode
+is applied through the still-open file handle before rename, so a file with mode
+`0640` still has mode `0640` afterwards. Because the replacement is a rename,
+it needs write permission on the containing directory rather than on the file
+itself, so a read-only file in a writable directory is replaced successfully,
+and the replacement takes over the read-only state rather than losing it.
+
+On Windows, temporary-file creation uses the security descriptor inherited from
+the containing directory. The replacement does not install an owner-only access
+control list. The target's read-only attribute is applied to the temporary file
+before the rename.
 
 Windows needs one step more than that. There, read-only is a file attribute,
 `FILE_ATTRIBUTE_READONLY`, and the rename cannot replace a destination that
@@ -1096,12 +1103,14 @@ pipeline or its output.
 `rewrite(path)` and `rewrite_no_wrap(path)` give library callers the same
 guarantee as `--in-place`: the replacement is written to a temporary file
 beside the target, flushed, and renamed over it, with the original file mode
-preserved. The temporary file receives the target's permissions before the
-rename, so a read-only target is replaced by a read-only file rather than by a
-writable one. On Windows, where the destination's `FILE_ATTRIBUTE_READONLY`
-blocks the rename outright, that attribute is cleared immediately before the
-rename and put back if the swap does not complete. Symbolic links are declined,
-as described in [In-place editing](#in-place-editing).
+preserved. On Unix, the temporary file is requested with owner-only mode
+`0600`, and the target's mode is applied through its open handle after the
+contents are synced and before the rename. On Windows, temporary-file access
+follows the containing directory's inherited security descriptor. The
+destination's `FILE_ATTRIBUTE_READONLY` blocks the rename outright. That
+attribute is cleared immediately before the rename and put back if the swap
+does not complete. Symbolic links are declined, as described in
+[In-place editing](#in-place-editing).
 
 Callers that already hold a `cap_std::fs_utf8::Dir` capability can use
 `mdtablefix::io::replace_file(directory, path, contents)` instead. It performs

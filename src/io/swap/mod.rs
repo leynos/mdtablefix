@@ -1,13 +1,14 @@
 //! The atomic swap: everything between a decided replacement and the rename
 //! that puts it in place.
 //!
-//! [`write_and_swap`] writes the temporary file and hands it to
-//! [`swap_into_place`], which applies the target's permissions, checks that the
-//! target still holds the text it was replaced on the strength of, prepares the
-//! destination on the platforms that need it, checks the target again, and
-//! renames. The second check is the last comparison before the rename, so the
-//! window a writer can be overwritten in is the rename alone. A failure after
-//! the temporary file exists is cleaned up by [`remove_temporary_file`].
+//! [`write_and_swap`] writes the temporary file privately on Unix, syncs its
+//! contents, applies the target's permissions through the open file handle, and
+//! hands it to [`swap_into_place`]. The swap checks that the target still holds
+//! the text it was replaced on the strength of, prepares the destination on
+//! the platforms that need it, checks the target again, and renames. The second
+//! check is the last comparison before the rename, so the window a writer can
+//! be overwritten in is the rename alone. A failure after the temporary file
+//! exists is cleaned up by [`remove_temporary_file`].
 //!
 //! Every function here takes the directory capability the caller already holds;
 //! nothing in this module opens an ambient path.
@@ -15,6 +16,8 @@
 use std::io::{self, Write};
 
 use camino::{Utf8Path, Utf8PathBuf};
+#[cfg(unix)]
+use cap_std::fs_utf8::OpenOptionsExt;
 use cap_std::fs_utf8::{Dir, File, OpenOptions, Permissions};
 use metrics::counter;
 use tracing::{debug, trace};
@@ -23,8 +26,9 @@ use tracing::{debug, trace};
 /// file from an earlier killed run is in the way.
 pub(super) const TEMP_FILE_ATTEMPTS: u32 = 16;
 
-/// Writes `contents` to `temp_path`, applies `permissions`, and renames the
-/// result over `path` once `path` still holds `expected`.
+/// Writes and syncs `contents`, applies `permissions` through the open file
+/// handle, then renames the result over `path` once `path` still holds
+/// `expected`.
 ///
 /// `expected` is the text the target was read as before this replacement was
 /// decided, or `None` when the caller has nothing to compare against. The
@@ -45,22 +49,22 @@ pub(super) fn write_and_swap(
     debug!(bytes = contents.len(), "temporary file written");
     file.sync_all()?;
     debug!("temporary file synced");
+    file.set_permissions(permissions.clone())
+        .inspect(|()| debug!("target mode applied"))?;
     // Close the handle before renaming: Windows refuses to replace a
     // destination that another handle holds open without delete sharing.
     drop(file);
     swap_into_place(directory, temp_path, path, expected, permissions)
 }
 
-/// Applies `permissions` and renames `temp_path` over `path`.
+/// Checks and prepares the destination before renaming `temp_path` over `path`.
 ///
-/// The permissions go on the temporary file first, so the file never exists
-/// under its final name with permissions the target never had, and a successful
-/// rename leaves the new file with the target's permissions — read-only
-/// included — without a second step that could fail after the swap. Only then
-/// is the destination prepared, so the window in which it is writable is as
-/// short as the platform allows; [`prepare_destination`] holds what only
-/// Windows needs before the rename can be attempted at all, and
-/// [`restore_destination`] undoes it when the swap does not complete.
+/// `write_and_swap` applies the target's permissions to the temporary file
+/// through its open handle before calling this function. That leaves this
+/// function responsible for checking the target, preparing the destination
+/// where required, checking the target again, and renaming. On Windows,
+/// [`prepare_destination`] clears the read-only attribute before the rename and
+/// [`restore_destination`] puts it back if the swap does not complete.
 ///
 /// `expected` is compared twice, and the two comparisons are not the same one.
 /// The first is made here, after the temporary file is written and before the
@@ -81,9 +85,6 @@ fn swap_into_place(
     expected: Option<&str>,
     permissions: &Permissions,
 ) -> io::Result<bool> {
-    directory
-        .set_permissions(temp_path, permissions.clone())
-        .inspect(|()| debug!("target mode applied"))?;
     if !holds_expected(directory, path, expected)? {
         debug!("target changed since it was read; leaving it alone");
         return Ok(false);
@@ -261,6 +262,8 @@ pub(super) fn create_temporary_file(
 ) -> io::Result<(Utf8PathBuf, File)> {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
+    #[cfg(unix)]
+    options.mode(0o600);
     for attempt in 0..TEMP_FILE_ATTEMPTS {
         let temp_path = temporary_path(path, attempt);
         match directory.open_with(&temp_path, &options) {

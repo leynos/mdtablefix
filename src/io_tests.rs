@@ -205,6 +205,33 @@ fn create_temporary_file_retries_past_an_occupied_candidate() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn create_temporary_file_starts_with_owner_only_permissions() {
+    let dir = tempdir().expect("create temporary directory");
+    let root = Utf8Path::from_path(dir.path()).expect("convert the temporary directory to UTF-8");
+    let directory =
+        Dir::open_ambient_dir(root, ambient_authority()).expect("open the directory capability");
+    let (temp, file) = create_temporary_file(&directory, Utf8Path::new("sample.md"))
+        .expect("create an initially private temporary file");
+    let metadata = directory
+        .metadata(&temp)
+        .expect("inspect the temporary file before writing");
+    let mode = cap_std::fs_utf8::PermissionsExt::mode(&metadata.permissions()) & 0o777;
+
+    assert_eq!(metadata.len(), 0, "the temporary file is still empty");
+    assert_eq!(
+        mode & !0o600,
+        0,
+        "the initial temporary mode must allow access only to the owner"
+    );
+
+    drop(file);
+    directory
+        .remove_file(&temp)
+        .expect("remove the inspected temporary file");
+}
+
 #[test]
 fn create_temporary_file_reports_an_exhausted_name_space() {
     let dir = tempdir().expect("create temporary directory");

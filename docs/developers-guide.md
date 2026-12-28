@@ -484,14 +484,17 @@ filesystem access themselves.
 `src/io/replace.rs`:
 
 - `replace_file(directory, path, contents) -> std::io::Result<()>` performs the
-  shared atomic replacement. It declines a symlinked target, creates a
-  `create_new` temporary file in the same directory, writes, flushes and syncs
-  the contents, then calls `swap_into_place` in `src/io/swap/mod.rs`, which
-  applies the target's permissions to the temporary file before the rename and
-  clears a Windows destination's read-only attribute first, because that
-  attribute blocks the rename. It attempts to remove the temporary file when a
-  later step fails. Both entry points call the one implementation, and the CLI
-  and `rewrite`/`rewrite_no_wrap` reach it through `replace_file_if_unchanged`.
+  shared atomic replacement. It declines a symlinked target and creates a
+  `create_new` temporary file in the same directory. On Unix, creation requests
+  mode `0600`, so the caller's umask cannot grant group or other access. It
+  writes, flushes and syncs the contents, then applies the target's permissions
+  through the open file handle before calling `swap_into_place` in
+  `src/io/swap/mod.rs`. On Windows, creation uses the containing directory's
+  inherited security descriptor, and the swap clears a destination's read-only
+  attribute first because that attribute blocks the rename. It attempts to
+  remove the temporary file when a later step fails. Both entry points call the
+  one implementation, and the CLI and `rewrite`/`rewrite_no_wrap` reach it
+  through `replace_file_if_unchanged`.
 - `replace_file_if_unchanged(directory, path, expected, contents) -> std::io::Result<bool>`
   writes exactly as `replace_file` does, except that it reads the target back
   and compares it against `expected` twice: once after the temporary file is
@@ -1430,11 +1433,11 @@ path's metrics use only fixed label values, so target paths cannot create
 unbounded metric cardinality; the crate installs no recorder. Inside it,
 `target metadata read` (trace), `temporary file created` (debug, with
 `attempt`), `temporary file written` (debug, with `bytes`),
-`temporary file synced` (debug), `destination read-only attribute cleared`
-(debug, on a read-only Windows destination, immediately before the rename),
-`target mode applied` (debug, on the temporary file and before the rename on
-every platform), and `target replaced` (debug) mark the success path;
-`temporary name rejected` (trace, with `attempt` and
+`temporary file synced` (debug), `target mode applied` (debug, through the
+temporary file handle after sync and before the rename),
+`destination read-only attribute cleared` (debug, on a read-only Windows
+destination, immediately before the rename), and `target replaced` (debug) mark
+the success path; `temporary name rejected` (trace, with `attempt` and
 `reason = "already_exists"`) marks the retry path;
 `temporary file removed after failure` (trace), `temporary file cleanup failed`
 (debug, with `error_category` from `io::ErrorKind`), and
