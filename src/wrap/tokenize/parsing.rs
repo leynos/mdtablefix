@@ -3,6 +3,66 @@
 use super::scanning::collect_range;
 use crate::wrap::observer::{Event, ObserverHandle};
 
+/// Per-line search state for the forward-only inline tokenizer.
+///
+/// Reference lookahead can run ahead of the next primary opener on fallback.
+/// Each sequence of offsets is non-decreasing independently.
+#[derive(Default)]
+pub(super) struct LabelSearches {
+    /// First label of a link, image or footnote.
+    primary: LabelCursor,
+    /// Optional second label of a reference-style link.
+    reference: LabelCursor,
+}
+
+/// Cache one exclusive boundary or exhaustion for increasing opener offsets.
+struct LabelCursor {
+    /// Exclusive close, zero before the first search or `None` after exhaustion.
+    end: Option<usize>,
+    /// Total byte coverage of fresh searches, excluding cache hits.
+    #[cfg(test)]
+    scanned_bytes: usize,
+}
+
+impl Default for LabelCursor {
+    fn default() -> Self {
+        // Zero cannot close a label and forces a scan at the first opener.
+        Self {
+            end: Some(0),
+            #[cfg(test)]
+            scanned_bytes: 0,
+        }
+    }
+}
+
+impl LabelCursor {
+    /// An intervening `[` clears escape parity, so all openers before the
+    /// cached close share it. After exhaustion no later opener can close.
+    fn find(&mut self, text: &str, opener: usize) -> Option<usize> {
+        if text.as_bytes().get(opener) != Some(&b'[') {
+            return None;
+        }
+        if opener >= self.end? {
+            self.end = parse_link_text(text, opener);
+            #[cfg(test)]
+            {
+                self.scanned_bytes += self.end.unwrap_or(text.len()) - opener;
+            }
+        }
+        self.end
+    }
+}
+
+/// Single-candidate entry point for parser and observer tests.
+#[cfg(test)]
+fn parse_link_or_image(
+    text: &str,
+    idx: usize,
+    observer: &mut ObserverHandle<'_>,
+) -> (String, usize) {
+    parse_link_or_image_cached(text, idx, observer, &mut LabelSearches::default())
+}
+
 /// Parse a Markdown link or image starting at `i`.
 ///
 /// Recognizes GFM footnote references of the form `[^label]` when they are not
@@ -15,18 +75,19 @@ use crate::wrap::observer::{Event, ObserverHandle};
 ///
 /// ```rust,ignore
 /// let text = "![alt](a(b)c)";
-/// let (tok, idx) = parse_link_or_image(text, 0);
+/// let (tok, idx) = parse_link_or_image_cached(text, 0, &mut None, &mut LabelSearches::default());
 /// assert_eq!(tok, "![alt](a(b)c)");
 /// assert_eq!(idx, text.len());
 /// ```
-pub(super) fn parse_link_or_image(
+pub(super) fn parse_link_or_image_cached(
     text: &str,
     mut idx: usize,
     observer: &mut ObserverHandle<'_>,
+    labels: &mut LabelSearches,
 ) -> (String, usize) {
     let start = idx;
 
-    if let Some(text_end) = find_footnote_end(text, idx, observer)
+    if let Some(text_end) = find_footnote_end(text, idx, observer, &mut labels.primary)
         && is_standalone_footnote_label(text, text_end)
     {
         if let (Some(observer), Some(token)) = (observer.as_deref_mut(), text.get(start..text_end))
@@ -40,7 +101,7 @@ pub(super) fn parse_link_or_image(
         idx += '!'.len_utf8();
     }
 
-    let Some(text_end) = parse_link_text(text, idx) else {
+    let Some(text_end) = labels.primary.find(text, idx) else {
         return fallback_single_char(text, start);
     };
 
@@ -62,7 +123,7 @@ pub(super) fn parse_link_or_image(
         return (collect_range(text, start, text.len()), text.len());
     }
 
-    if let Some(reference_end) = parse_reference_label_tail(text, text_end) {
+    if let Some(reference_end) = labels.reference.find(text, text_end) {
         return (collect_range(text, start, reference_end), reference_end);
     }
 
@@ -78,32 +139,22 @@ fn is_standalone_footnote_label(text: &str, end: usize) -> bool {
     !text.get(end..).is_some_and(|rest| rest.starts_with('('))
 }
 
-/// Parses a reference label that follows a completed link text at `text_end`.
-///
-/// A reference-style link carries a second label where an inline link would
-/// carry its destination, so this only matches when a `[` begins there and the
-/// label closes.
-fn parse_reference_label_tail(text: &str, text_end: usize) -> Option<usize> {
-    if !text
-        .get(text_end..)
-        .is_some_and(|rest| rest.starts_with('['))
-    {
-        return None;
-    }
-    parse_link_text(text, text_end)
-}
-
 /// Find the closing bracket of a GFM footnote reference from `idx`.
 ///
 /// Escaped characters do not terminate the label, and an unterminated label
 /// returns `None` so the tokenizer can fall back to ordinary character input.
-fn find_footnote_end(text: &str, idx: usize, observer: &mut ObserverHandle<'_>) -> Option<usize> {
+fn find_footnote_end(
+    text: &str,
+    idx: usize,
+    observer: &mut ObserverHandle<'_>,
+    primary: &mut LabelCursor,
+) -> Option<usize> {
     if !starts_footnote_reference(text, idx) {
         report_footnote_end_not_found(observer, idx, "prefix_mismatch");
         return None;
     }
 
-    let Some(end) = scan_footnote_label_end(text, idx + "[^".len()) else {
+    let Some(end) = primary.find(text, idx) else {
         report_footnote_end_not_found(observer, idx, "unterminated_bracket");
         return None;
     };
@@ -123,32 +174,6 @@ fn find_footnote_end(text: &str, idx: usize, observer: &mut ObserverHandle<'_>) 
 /// link, image, or plain-text paths.
 fn starts_footnote_reference(text: &str, idx: usize) -> bool {
     text.get(idx..).is_some_and(|rest| rest.starts_with("[^"))
-}
-
-/// Scans from `cursor` to the first unescaped `]` and returns its exclusive end.
-///
-/// A backslash consumes the following character so an escaped bracket stays
-/// payload. Running out of input returns `None`, which the caller reports as an
-/// unterminated label.
-fn scan_footnote_label_end(text: &str, mut cursor: usize) -> Option<usize> {
-    while cursor < text.len() {
-        let ch = text.get(cursor..)?.chars().next()?;
-        cursor += ch.len_utf8();
-        match ch {
-            '\\' => cursor += escaped_char_len(text, cursor)?,
-            ']' => return Some(cursor),
-            _ => {}
-        }
-    }
-    None
-}
-
-/// Returns the byte length of the character a backslash at `cursor - 1` escapes.
-///
-/// A backslash at the end of the input escapes nothing and yields zero; an offset
-/// outside the text yields `None`.
-fn escaped_char_len(text: &str, cursor: usize) -> Option<usize> {
-    Some(text.get(cursor..)?.chars().next().map_or(0, char::len_utf8))
 }
 
 /// Reports that no footnote label was found, naming the reason it failed.
@@ -285,3 +310,7 @@ mod tests;
 #[cfg(test)]
 #[path = "parsing_tracing_snapshots.rs"]
 mod parsing_tracing_snapshots;
+
+#[cfg(test)]
+#[path = "label_search_tests.rs"]
+mod label_search_tests;

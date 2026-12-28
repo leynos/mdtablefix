@@ -294,7 +294,12 @@ mod tracing_tests {
     #[test]
     fn find_footnote_end_logs_prefix_mismatch() {
         let mut observer = TracingObserver;
-        let _ = find_footnote_end("no-caret", 0, &mut Some(&mut observer));
+        let _ = find_footnote_end(
+            "no-caret",
+            0,
+            &mut Some(&mut observer),
+            &mut LabelCursor::default(),
+        );
         assert!(logs_contain("footnote end not found"));
         assert!(logs_contain("reason="));
         assert!(logs_contain("prefix_mismatch"));
@@ -321,7 +326,12 @@ mod tracing_tests {
     #[test]
     fn find_footnote_end_logs_label_span_recognized() {
         let mut observer = TracingObserver;
-        let _ = find_footnote_end("[^4] tail", 0, &mut Some(&mut observer));
+        let _ = find_footnote_end(
+            "[^4] tail",
+            0,
+            &mut Some(&mut observer),
+            &mut LabelCursor::default(),
+        );
         assert_log(
             logs_contain,
             &[
@@ -338,7 +348,12 @@ mod tracing_tests {
     #[test]
     fn find_footnote_end_logs_unterminated_bracket() {
         let mut observer = TracingObserver;
-        let _ = find_footnote_end("[^unterminated", 0, &mut Some(&mut observer));
+        let _ = find_footnote_end(
+            "[^unterminated",
+            0,
+            &mut Some(&mut observer),
+            &mut LabelCursor::default(),
+        );
         assert!(logs_contain("footnote end not found"));
         assert!(logs_contain("reason="));
         assert!(logs_contain("unterminated_bracket"));
