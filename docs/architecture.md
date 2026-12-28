@@ -194,6 +194,16 @@ or further manipulation.
    occupy at least three positions, including any alignment colons. A centred
    column of width three therefore uses `:-:`.
 
+The repair path shares `parse_candidate` between structural validation and
+reflow. Validation checks the separator shape without generating dashes. Before
+padding, the private `table::budget` module charges each row its indentation,
+borders, a separator and the full display width per column. It also charges
+twice the cell payload bytes because every literal pipe can gain one escape
+byte. This deliberately conservative bound includes the delimiter row and uses
+checked arithmetic. The HTML adapter checks the combined size again before
+duplicating blank rows. The canonical renderer and its separate round-trip
+contract are unchanged.
+
 The parse stage converts `Cell` values to strings only after structural row
 recovery. Formatting then uses `emitted_cell_width`, which measures the escaped
 text it emits. No U+001D or U+001F sentinel is stored in payload text.

@@ -34,6 +34,13 @@ pub(crate) fn reflow_generated_rows(lines: &[String]) -> Vec<String> {
     else {
         return reflow_table(lines);
     };
+    // Empty rows were absent from the first budget calculation.
+    let filled_bytes = out
+        .iter()
+        .try_fold(0usize, |sum, line| sum.checked_add(line.len()));
+    if !super::budget::fits(filled_bytes, blank.len(), empty.len()) {
+        return lines.to_vec();
+    }
     for (index, _) in empty {
         out.insert(index.min(out.len()), blank.clone());
     }
