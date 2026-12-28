@@ -158,6 +158,34 @@ fn rewrite_preserves_the_majority_line_ending(
 }
 
 proptest! {
+    /// Compare the byte scanner with the native string operations at its boundary.
+    #[test]
+    fn boundary_decisions_agree_with_native_text(
+        input in "[a-z界\\r\\n\\u{feff}]{0,96}",
+    ) {
+        let parsed = SourceDocument::parse(&input);
+        let body = input.strip_prefix('\u{feff}').unwrap_or(&input);
+        let pairs = body.matches("\r\n").count();
+        let singles = body.matches('\n').count() - pairs;
+        prop_assert_eq!(parsed.body(), body);
+        prop_assert_eq!(parsed.counts().crlf_count, pairs);
+        prop_assert_eq!(parsed.counts().lone_lf_count, singles);
+        prop_assert_eq!(parsed.ending() == LineEnding::Crlf, pairs > singles);
+    }
+
+    /// Check the adapter on the proof domain, excluding terminal CR under LF.
+    #[test]
+    fn native_lines_recover_serialized_payloads(
+        rows in prop::collection::vec("[a-z界\\r]{0,16}", 0..12),
+        crlf in any::<bool>(),
+    ) {
+        prop_assume!(crlf || rows.iter().all(|row| !row.ends_with('\r')));
+        let ending = if crlf { LineEnding::Crlf } else { LineEnding::Lf };
+        let text = serialize_lines(&rows, ending);
+        prop_assert_eq!(detect_line_ending(&text) == LineEnding::Crlf, crlf && !rows.is_empty());
+        prop_assert_eq!(text.lines().collect::<Vec<_>>(), rows);
+    }
+
     /// Any mixture of endings is rewritten to the majority style alone.
     #[test]
     fn rewrite_emits_only_the_majority_ending(

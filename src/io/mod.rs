@@ -26,6 +26,7 @@
 //! The rationale, the rejected alternatives and the known limitations are
 //! recorded in `docs/adrs/0007-line-ending-detection.md`.
 
+mod boundary;
 pub mod document;
 mod line_endings;
 mod replace;

@@ -9,13 +9,13 @@ connects it to the production function.
 ## Current status
 
 The proofs run under Verus `0.2026.09.06.8dea4a2`, the release pinned in
-`tools/verus/VERSION`. With the canonical table kernel, `make verus` reports
-355 verified items and zero errors. The previous total was 234. Three of those
-were `#722`'s split of the open-text classifier into the independently
-contracted `is_setext_follow_up`, `continues_quote_prefix`, and
-`within_indent_run`, and two are the region-sequence witnesses
-`lemma_witness_four_backtick_block_region_sequence` and
-`lemma_witness_short_closer_keeps_the_tail_literal`, so the count was five
+`tools/verus/VERSION`. With the document boundary, `make verus` reports 369
+verified items and zero errors. The canonical table kernel brought the previous
+total from 234 to 355. Three of the original 234 were `#722`'s split of the
+open-text classifier into the independently contracted `is_setext_follow_up`,
+`continues_quote_prefix`, and `within_indent_run`, and two are the
+region-sequence witnesses `lemma_witness_four_backtick_block_region_sequence`
+and `lemma_witness_short_closer_keeps_the_tail_literal`, so the count was five
 higher than the 229 recorded when the branch's earlier proofs were written.
 Most of the increase over the base revision's 176 is the fence-normalization
 document theorem, its composition lemmas, and its witnesses. Under the previous
@@ -206,10 +206,34 @@ weakened to `true` silently loses. Both are load-bearing: the second is what
 fails when the blank-tag disjunct is deleted, as
 `make verus-blank-tag-mutation` demonstrates.
 
+### Document boundary
+
+The `boundary_spec` module models payloads as bytes. The production scanner
+`votes` refines the model's count by retaining the first unprocessed line
+offset as ghost state. The proof relates the cursor to the next LF in that
+suffix. Only the immediately preceding CR can belong to a pair.
+
+`lemma_split_join` proves that parsing a serialization recovers each logical
+line in order. Payloads exclude LF. Under LF termination they cannot end in CR,
+since that byte and the added LF would parse as CRLF. Interior CR and trailing
+CR under CRLF are data. `lemma_style_readback` recovers the selected terminator
+for non-empty line sequences. Empty output casts no votes and selects LF.
+`lemma_mixed_endings` checks both a tie and a strict CRLF majority.
+
+`lemma_restore_mark` proves that restoring the recorded prefix recovers the
+original bytes. Repeated stripping leaves a body unchanged only when it has no
+further leading mark. The native string slices, `str::lines` and
+`serialize_lines` are adapter boundaries exercised by tests. The model proves a
+byte-level round trip on the stated domain, without a claim about arbitrary
+Markdown transformations or the implementation of standard-library strings.
+
 ## Claim ledger
 
 | Claim                                                  | Executable function                             | Input domain                                                                                                                       | Unverified external contracts                                                                                           | Result class                                                                                                                                                |
 | ------------------------------------------------------ | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Document majority                                      | `prefers_crlf`                                  | All pairs of unsigned counts                                                                                                       | None                                                                                                                    | Strict comparison, including ties (local correctness)                                                                                                       |
+| Document ending counts                                 | `votes`                                         | All byte slices                                                                                                                    | None                                                                                                                    | Exact CRLF and lone LF counts against the byte model (local correctness)                                                                                    |
+| Byte-order mark                                        | `mark_len`                                      | All byte slices                                                                                                                    | None                                                                                                                    | Consume exactly one initial UTF-8 mark when present (local correctness)                                                                                     |
 | Canonical table rendering                              | `canonical_render`                              | Well-formed tables with rectangular rows, at least one column, one alignment per column, edge-space-free payloads, and no CR or LF | `display_width` whole-string measurement contract                                                                       | Local functional correctness: executable body refines the render specification; the round-trip theorem composes render and parse                            |
 | Canonical table parsing                                | `canonical_parse`                               | Rendered line sequences with a header, delimiter row, rectangular body, arbitrary payload characters except CR and LF              | None                                                                                                                    | Local functional correctness: executable body refines the parse specification; `parse(render(t)) == Some(t)` for every well-formed table                    |
 | Canonical malformed-input repair                       | `canonical_repair`                              | Arbitrary input lines                                                                                                              | None                                                                                                                    | Well-formedness only. The result satisfies `wf`. The normalization and recovery policy is unproved.                                                         |

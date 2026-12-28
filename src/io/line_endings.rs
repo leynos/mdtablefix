@@ -111,9 +111,8 @@ pub struct LineEndingCounts {
 /// ```
 #[must_use]
 pub fn count_line_endings(text: &str) -> LineEndingCounts {
-    let crlf_count = text.matches("\r\n").count();
-    let lone_lf_count = text.matches('\n').count() - crlf_count;
-    let ending = if crlf_count > lone_lf_count {
+    let (crlf_count, lone_lf_count) = super::boundary::votes(text.as_bytes());
+    let ending = if super::boundary::prefers_crlf(crlf_count, lone_lf_count) {
         LineEnding::Crlf
     } else {
         LineEnding::Lf

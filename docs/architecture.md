@@ -1254,6 +1254,12 @@ the following letters.
 
 ## Verification strategy
 
+The private `io::boundary` kernel is shared by the document parser and
+line-ending counter. It recognises one UTF-8 mark and counts terminators
+without decoding payload bytes. The strict majority decision stays separate
+from the scan so the tie policy can be checked independently. Only the document
+boundary and the Verus harness consume these decisions.
+
 The [verification ledger](verification.md) records each claimed Verus result,
 the production function it verifies, and every contract it trusts at an
 external boundary. [ADR 0011](adrs/0011-verified-normalization-core.md)

@@ -66,10 +66,10 @@ impl<'a> SourceDocument<'a> {
     /// ```
     #[must_use]
     pub fn parse(content: &'a str) -> Self {
-        let (has_byte_order_mark, body) = match content.strip_prefix(BYTE_ORDER_MARK) {
-            Some(body) => (true, body),
-            None => (false, content),
-        };
+        let offset = super::boundary::mark_len(content.as_bytes());
+        // The only non-zero offset follows a complete UTF-8 mark.
+        let body = &content[offset..];
+        let has_byte_order_mark = offset != 0;
         Self {
             has_byte_order_mark,
             body,
@@ -162,8 +162,14 @@ mod tests {
     #[case::no_mark("alpha\n", "alpha\n")]
     #[case::mark_only("\u{FEFF}", "")]
     #[case::mark_and_body("\u{FEFF}alpha\n", "alpha\n")]
+    #[case::two_marks("\u{feff}\u{feff}字", "\u{feff}字")]
+    #[case::different_scalar("\u{feef}字", "\u{feef}字")]
     fn parse_removes_only_the_leading_mark(#[case] content: &str, #[case] expected: &str) {
-        assert_eq!(SourceDocument::parse(content).body(), expected);
+        assert_eq!(
+            SourceDocument::parse(content).body(),
+            expected,
+            "only one complete leading mark belongs to the document boundary"
+        );
     }
 
     #[test]
@@ -212,6 +218,8 @@ mod tests {
     #[case::line_feeds("alpha\nbeta\n")]
     #[case::empty("")]
     #[case::lone_carriage_return("alpha\rbeta\n")]
+    #[case::two_marks("\u{feff}\u{feff}字\n")]
+    #[case::payload_cr_before_crlf("a\r\r\n")]
     fn parse_then_render_round_trips(#[case] content: &str) {
         let document = SourceDocument::parse(content);
 
@@ -227,9 +235,15 @@ mod tests {
     // deliberately not a round trip: `alpha\r\nbeta\n` is normalized.
     #[case::tie_prefers_line_feeds("alpha\r\nbeta\n", "alpha\nbeta\n")]
     #[case::missing_trailing_newline("alpha\nbeta", "alpha\nbeta\n")]
+    #[case::strict_majority("a\r\nb\r\nc\n", "a\r\nb\r\nc\r\n")]
+    #[case::trailing_carriage_return("a\r", "a\r\n")]
     fn parse_then_render_normalizes(#[case] content: &str, #[case] expected: &str) {
         let document = SourceDocument::parse(content);
 
-        assert_eq!(document.render(&lines(document.body())), expected);
+        assert_eq!(
+            document.render(&lines(document.body())),
+            expected,
+            "render the parsed lines with the majority terminator"
+        );
     }
 }
