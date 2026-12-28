@@ -849,6 +849,13 @@ replaces each file atomically and both modes report errors on stderr._
 
 ## Check and diff reporting
 
+`report::escape_filename` owns the reversible spelling of UTF-8 filenames in
+report metadata and diagnostics. The `report::escape_path` adapter preserves
+invalid native units when a path cannot be converted to UTF-8. Each error layer
+encodes only the filename it introduces, leaving nested messages untouched to
+avoid doubling their escape markers. Selection and filesystem operations
+continue to use original paths.
+
 The CLI's mode flags select four behaviours besides the default printing.
 `--check` reports one line per drifting file, `--diff` reports a unified diff
 per drifting file, `--in-place` rewrites drifting files, and `--list-files`

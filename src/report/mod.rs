@@ -13,6 +13,7 @@ pub use crate::report::{
     render::{
         DiffOptions,
         escape_filename,
+        escape_path,
         render_report_line,
         render_summary,
         write_unified_diff,

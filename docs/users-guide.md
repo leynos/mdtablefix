@@ -86,12 +86,18 @@ captured on its own.
 Filenames in check reports, diff headers, file listings and path-bearing
 diagnostics use a reversible one-line encoding. Backslash, line feed, carriage
 return and tab become `\\`, `\n`, `\r` and `\t`. Other Unicode control
-characters, line and paragraph separators, and directional embedding, override
-and isolate controls use `\u{hex}` with lowercase hexadecimal digits. Decode
-from left to right. For example, `a\\nb.md` contains a literal backslash
-followed by `n`, while `a\nb.md` contains a line feed. Diff headers continue to
-normalize Windows directory separators to `/` before encoding. On Unix a
-backslash is part of the name and is always doubled.
+characters, line and paragraph separators, and bidirectional controls use
+`\u{hex}` with lowercase hexadecimal digits. Decode from left to right. For
+example, `a\\nb.md` contains a literal backslash followed by `n`, while
+`a\nb.md` contains a line feed. Diff headers continue to normalize Windows
+directory separators to `/` before encoding. On Unix a backslash is part of the
+name and is always doubled.
+
+Diagnostics for rejected native paths encode each invalid Unix byte as `\xhh`
+and each unpaired Windows UTF-16 surrogate as `\whhhh`, using exactly two and
+four lowercase hexadecimal digits respectively. Valid text around these units
+follows the same escaping rules. For example, `bad\xff.md` contains byte FF on
+Unix, while `bad\\xff.md` names a literal backslash followed by `xff.md`.
 
 ### Selecting files from Git
 

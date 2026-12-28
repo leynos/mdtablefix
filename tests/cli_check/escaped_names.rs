@@ -91,3 +91,27 @@ fn missing_path_diagnostic_uses_the_same_filename_encoding() {
         "the diagnostic must not contain the raw line separator: {stderr:?}"
     );
 }
+
+#[test]
+#[cfg(unix)]
+fn nested_symlink_refusal_escapes_the_name() {
+    let dir = tempfile::tempdir().expect("create temporary directory");
+    std::fs::write(dir.path().join("real.md"), RAGGED).expect("write a drifting target");
+    let name = unusual_name();
+    std::os::unix::fs::symlink("real.md", dir.path().join(&name)).expect("link the target");
+
+    let output = run_in(dir.path(), &["--in-place", &name]);
+    let stderr = stderr_of(&output);
+    assert_eq!(status_of(&output), 2, "expected refusal: {stderr:?}");
+    assert!(
+        stderr.contains(&format!(
+            "refusing to replace the symlink {}",
+            escaped_name()
+        )),
+        "the nested refusal must encode the symlink name: {stderr:?}"
+    );
+    assert!(
+        !stderr.contains(&name),
+        "raw symlink name leaked: {stderr:?}"
+    );
+}

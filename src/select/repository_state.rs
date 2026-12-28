@@ -111,7 +111,10 @@ pub(super) fn opened_directory(
         git_dir: git_dir.to_owned(),
         source: io::Error::new(
             io::ErrorKind::NotADirectory,
-            format!("`{git_dir}` is not a directory"),
+            format!(
+                "`{}` is not a directory",
+                mdtablefix::report::escape_filename(git_dir.as_str())
+            ),
         ),
     })
 }
@@ -127,7 +130,7 @@ pub(super) fn marker_present(test: io::Result<()>) -> Result<bool, io::Error> {
 
 /// The state of a Git directory could not be read.
 #[derive(Debug, thiserror::Error)]
-#[error("reading the state of the Git directory `{git_dir}`")]
+#[error("reading the state of the Git directory `{}`", mdtablefix::report::escape_filename(git_dir.as_str()))]
 pub struct RepositoryStateError {
     /// The Git directory whose markers were being tested for.
     pub git_dir: Utf8PathBuf,

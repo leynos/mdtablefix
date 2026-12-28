@@ -160,9 +160,9 @@ pub enum ConfigError {
     /// TOML would print one of its lines to standard error. See
     /// [`extends`].
     #[error(
-        "configuration file '{}' uses 'extends', which this tool does not support: \
-         state the settings directly in one file",
-        path.display()
+        "configuration file '{}' uses 'extends', which this tool does not support: state the \
+         settings directly in one file",
+        mdtablefix::report::escape_path(path)
     )]
     UnsupportedExtends {
         /// The file that declared the key.
@@ -181,10 +181,9 @@ pub enum ConfigError {
     /// target. This guard covers a committed or accidental link, not a
     /// concurrent writer that can modify the path the loader later reads.
     #[error(
-        "configuration file '{}' is a symbolic link whose target leaves its directory, \
-         which this tool does not follow: name the target directly, or link within the \
-         same directory",
-        path.display()
+        "configuration file '{}' is a symbolic link whose target leaves its directory, which this \
+         tool does not follow: name the target directly, or link within the same directory",
+        mdtablefix::report::escape_path(path)
     )]
     UnsafeSymlink {
         /// The candidate path, never its target.

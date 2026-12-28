@@ -314,15 +314,21 @@ fn a_git_directory_that_is_not_a_directory_is_reported(
     let (_temporary, root, directory) =
         git_dir_fixture.expect("create a UTF-8 Git directory fixture");
     directory
-        .write("not-a-directory", "")
+        .write("not-\u{200f}a-directory", "")
         .expect("create a file where a Git directory was expected");
-    let git_dir = root.join("not-a-directory");
+    let git_dir = root.join("not-\u{200f}a-directory");
     let metadata = directory
-        .metadata("not-a-directory")
+        .metadata("not-\u{200f}a-directory")
         .expect("read the fixture's metadata");
 
     let error = opened_directory(&git_dir, &metadata).expect_err("a file is not a directory");
 
+    for message in [error.to_string(), error.source.to_string()] {
+        assert!(
+            message.contains(r"not-\u{200f}a-directory"),
+            "both error layers must escape the direction mark: {message:?}"
+        );
+    }
     assert_eq!(
         error.git_dir, git_dir,
         "the failure names the directory it was asked about"

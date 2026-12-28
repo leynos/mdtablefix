@@ -282,7 +282,10 @@ pub(super) fn create_temporary_file(
     counter!("mdtablefix_io_temporary_name_exhausted_total").increment(1);
     Err(io::Error::new(
         io::ErrorKind::AlreadyExists,
-        format!("no free temporary file name beside {path} after {TEMP_FILE_ATTEMPTS} attempts"),
+        format!(
+            "no free temporary file name beside {} after {TEMP_FILE_ATTEMPTS} attempts",
+            crate::report::escape_filename(path.as_str())
+        ),
     ))
 }
 

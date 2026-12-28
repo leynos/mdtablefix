@@ -11,7 +11,7 @@ use super::delta::LineDelta;
 ///
 /// Backslashes, line feeds, carriage returns and tabs become `\\`, `\n`,
 /// `\r` and `\t`. Other Unicode controls, line and paragraph separators,
-/// and directional embedding, override and isolate controls use `\u{hex}`.
+/// and bidirectional controls use `\u{hex}`.
 /// Doubling each literal backslash distinguishes the two characters `\n`
 /// from an actual line feed. Ordinary filenames are unchanged.
 ///
@@ -44,12 +44,70 @@ pub fn escape_filename(filename: &str) -> String {
     escaped
 }
 
+/// Renders a native path without silently replacing invalid Unicode.
+///
+/// Valid text uses [`escape_filename`]. Invalid Unix bytes use `\xhh`,
+/// and unpaired Windows surrogates use `\whhhh`.
+///
+/// # Examples
+///
+/// ```
+/// use std::path::Path;
+///
+/// use mdtablefix::report::escape_path;
+///
+/// assert_eq!(
+///     escape_path(Path::new("a\nb")),
+///     "a\\nb",
+///     "escape a line feed"
+/// );
+/// ```
+#[must_use]
+pub fn escape_path(path: &std::path::Path) -> String {
+    if let Some(text) = path.to_str() {
+        return escape_filename(text);
+    }
+    escape_native(path.as_os_str())
+}
+
+/// Preserve invalid bytes alongside valid text, e.g. byte FF becomes `\xff`.
+#[cfg(not(windows))]
+fn escape_native(name: &std::ffi::OsStr) -> String {
+    let mut result = String::new();
+    for chunk in name.as_encoded_bytes().utf8_chunks() {
+        result.push_str(&escape_filename(chunk.valid()));
+        for byte in chunk.invalid() {
+            let escaped = format!("\\x{byte:02x}");
+            result.push_str(&escaped);
+        }
+    }
+    result
+}
+
+/// Preserve unpaired UTF-16 code units, e.g. D800 becomes `\wd800`.
+#[cfg(windows)]
+fn escape_native(name: &std::ffi::OsStr) -> String {
+    use std::os::windows::ffi::OsStrExt;
+
+    let mut result = String::new();
+    for unit in char::decode_utf16(name.encode_wide()) {
+        match unit {
+            Ok(character) => result.push_str(&escape_filename(character.encode_utf8(&mut [0; 4]))),
+            Err(error) => {
+                let escaped = format!("\\w{:04x}", error.unpaired_surrogate());
+                result.push_str(&escaped);
+            }
+        }
+    }
+    result
+}
+
 /// Characters that can split a report record or alter terminal presentation.
 fn is_filename_display_control(character: char) -> bool {
     character.is_control()
         || matches!(
             character,
-            '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+            '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
         )
 }
 

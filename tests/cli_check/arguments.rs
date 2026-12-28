@@ -26,7 +26,7 @@ fn a_non_utf8_path_argument_exits_error() {
 
     let dir = tempdir().expect("create temporary directory");
     fs::write(dir.path().join("clean.md"), CLEAN).expect("write fixture");
-    let invalid = OsString::from_vec(b"bad\xff.md".to_vec());
+    let invalid = OsString::from_vec(b"bad\n\xff.md".to_vec());
 
     let output = run_in_os(
         dir.path(),
@@ -44,7 +44,7 @@ fn a_non_utf8_path_argument_exits_error() {
         stderr_of(&output)
     );
     assert!(
-        stderr_of(&output).contains("UTF-8"),
+        stderr_of(&output).contains("UTF-8") && stderr_of(&output).contains(r"bad\n\xff.md"),
         "the error must name the problem: {}",
         stderr_of(&output)
     );

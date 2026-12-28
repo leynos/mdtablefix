@@ -247,3 +247,17 @@ fn resolution_reports_its_outcome_as_a_bounded_category() {
     // unquoted form would pass only if the field held a bare identifier.
     assert!(logs_contain("outcome=\"ok\""), "the outcome is a category");
 }
+
+#[test]
+fn configuration_refusals_escape_the_selected_name() {
+    let path = PathBuf::from("config\n\u{61c}.toml");
+    for error in [
+        ConfigError::UnsupportedExtends { path: path.clone() },
+        ConfigError::UnsafeSymlink { path },
+    ] {
+        assert!(
+            error.to_string().contains(r"config\n\u{61c}.toml"),
+            "the diagnostic must encode the path: {error:?}"
+        );
+    }
+}
