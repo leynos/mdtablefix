@@ -97,9 +97,9 @@ impl<'a> SpanCursor<'a> {
     fn initial_token_span(
         tokens: &'a [String],
         start: usize,
-        first: &str,
         observer: &mut ObserverHandle<'_>,
-    ) -> Self {
+    ) -> Option<Self> {
+        let first = tokens.get(start)?.as_str();
         let mut cursor = Self {
             tokens,
             end: start + 1,
@@ -110,7 +110,7 @@ impl<'a> SpanCursor<'a> {
             cursor.couple_unspaced_before_code(first);
         }
         cursor.classify_first_token(start, first, observer);
-        cursor
+        Some(cursor)
     }
 
     /// Keep a lone opener with the code, link or reference it introduces.
@@ -300,9 +300,9 @@ pub(in crate::wrap::inline) fn determine_token_span_observed(
     start: usize,
     observer: &mut ObserverHandle<'_>,
 ) -> (usize, usize) {
-    let Some(first) = tokens.get(start) else {
+    if start >= tokens.len() {
         return (start, 0);
-    };
+    }
     if let Some((end, width)) = date_token_span(tokens, start, observer) {
         if let Some(observer) = observer.as_deref_mut() {
             observer.observe(Event::DateSequenceGrouped { start, end, width });
@@ -310,7 +310,9 @@ pub(in crate::wrap::inline) fn determine_token_span_observed(
         return (end, width);
     }
 
-    let mut cursor = SpanCursor::initial_token_span(tokens, start, first, observer);
+    let Some(mut cursor) = SpanCursor::initial_token_span(tokens, start, observer) else {
+        return (start, 0);
+    };
     while cursor.advance(observer) {}
     (cursor.end, cursor.width)
 }
