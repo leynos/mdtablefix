@@ -12,7 +12,7 @@ use tracing::trace;
 /// of trailing backslashes (marker length 1). Any other ending, including an
 /// even backslash run or no marker at all, returns 0.
 pub(super) fn trailing_hard_break_marker_len(line: &str) -> usize {
-    if line.ends_with("  ") {
+    if super::reparse::has_break(line.as_bytes()) {
         trace!(
             line_len = line.len(),
             marker_len = 2,

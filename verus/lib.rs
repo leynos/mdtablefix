@@ -41,6 +41,9 @@ pub mod production_table;
 /// Run boundaries and emitted byte range of inline lines.
 #[path = "../src/wrap/inline/seams.rs"]
 pub mod production_seams;
+/// Paragraph layout and recognition shared with the writer.
+#[path = "../src/wrap/paragraph/reparse.rs"]
+pub mod production_reparse;
 
 use production_classify::LineClass;
 

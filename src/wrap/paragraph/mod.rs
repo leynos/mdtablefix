@@ -15,6 +15,9 @@ mod code_span_trim;
 mod flush;
 mod hard_break;
 mod pending;
+pub(super) mod reparse;
+#[cfg(test)]
+mod reparse_tests;
 mod spanning_code;
 mod tail_reflow;
 
@@ -50,10 +53,7 @@ pub(super) fn wraps_to_tail(text: &str, available: usize) -> bool {
 /// Callers use this to decide whether a block must fold or defer those lines
 /// during the first pass.
 pub(super) fn continuation_folds_tail(continuation_prefix: &str) -> bool {
-    UnicodeWidthStr::width(continuation_prefix) < 4
-        && continuation_prefix
-            .chars()
-            .all(|character| character == ' ')
+    reparse::folds(continuation_prefix.as_bytes())
 }
 
 /// Carries the parsed prefix metadata for a line that should be wrapped.
@@ -181,12 +181,12 @@ impl<'a> ParagraphWriter<'a> {
         }
 
         for (index, wrapped_line) in lines.iter().enumerate() {
-            if index == 0 {
-                self.out.push(format!("{prefix}{wrapped_line}"));
-            } else {
-                self.out
-                    .push(format!("{continuation_prefix}{wrapped_line}"));
-            }
+            self.out.push(reparse::layout_line(
+                prefix,
+                continuation_prefix,
+                index,
+                wrapped_line,
+            ));
         }
     }
 
@@ -222,12 +222,12 @@ impl<'a> ParagraphWriter<'a> {
         }
 
         for (index, wrapped_line) in lines.iter().enumerate() {
-            if index == 0 {
-                self.out.push(format!("{prefix}{wrapped_line}"));
-            } else {
-                self.out
-                    .push(format!("{continuation_prefix}{wrapped_line}"));
-            }
+            self.out.push(reparse::layout_line(
+                prefix,
+                &continuation_prefix,
+                index,
+                wrapped_line,
+            ));
         }
     }
 

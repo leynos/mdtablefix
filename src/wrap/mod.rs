@@ -143,7 +143,7 @@ fn line_break_parts(line: &str) -> (String, bool) {
         .trim_end_matches("<br/>")
         .trim_end_matches("<br />");
 
-    let is_trailing_spaces = line.ends_with("  ");
+    let is_trailing_spaces = paragraph::reparse::has_break(line.as_bytes());
     let is_html_br = trimmed_end != text_without_html_breaks;
     let backslash_count = trimmed_end.chars().rev().take_while(|&c| c == '\\').count();
     let is_backslash_escape = backslash_count % 2 == 1;

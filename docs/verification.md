@@ -210,6 +210,11 @@ fails when the blank-tag disjunct is deleted, as
 
 | Claim                                                  | Executable function                             | Input domain                                                                                                                       | Unverified external contracts                                                                                           | Result class                                                                                                                                                |
 | ------------------------------------------------------ | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Paragraph prefix selection                             | `layout_line`                                   | First and continuation strings and a line index                                                                                    | Outer block parser supplies the prefixes                                                                                | The first prefix applies exactly at index zero                                                                                                              |
+| Paragraph line emission                                | `prefixed`                                      | Arbitrary strings                                                                                                                  | Layout and prefix discovery                                                                                             | Exact prefix concatenation                                                                                                                                  |
+| Paragraph break emission                               | `with_break`                                    | Arbitrary strings                                                                                                                  | Writer selects the final line                                                                                           | Exact two-space suffix                                                                                                                                      |
+| Paragraph break detection                              | `has_break`                                     | Arbitrary byte slices                                                                                                              | ASCII space correspondence in UTF-8                                                                                     | Exact two-space suffix detection                                                                                                                            |
+| Paragraph tail folding                                 | `folds`                                         | Arbitrary byte slices                                                                                                              | ASCII space correspondence in UTF-8                                                                                     | Narrow all-space prefix predicate                                                                                                                           |
 | Inline run partition                                   | `run_end`                                       | Valid start in a sequence of nonempty fragment edges                                                                               | First and last scalar classification by the adapter                                                                     | Strict progress, solid interior seams and a whitespace edge at every nonterminal cut                                                                        |
 | Broken line trimming                                   | `render_end`                                    | Byte slices and a final-line flag                                                                                                  | Native string concatenation and truncation                                                                              | Exact removal of the ASCII space suffix on broken lines, identity on final lines                                                                            |
 | Canonical table rendering                              | `canonical_render`                              | Well-formed tables with rectangular rows, at least one column, one alignment per column, edge-space-free payloads, and no CR or LF | `display_width` whole-string measurement contract                                                                       | Local functional correctness: executable body refines the render specification; the round-trip theorem composes render and parse                            |
@@ -332,6 +337,33 @@ a multi-space suffix. Each change must fail its own postcondition. The
 generated grouped-fragment test checks partition and Unicode edges.
 `tests/issue_561_wrap_never_breaks_without_whitespace.rs` remains the
 executable oracle for word preservation and repeated layout.
+
+### Paragraph reparse
+
+The kernel in `src/wrap/paragraph/reparse.rs` connects the normal and deferred
+writers to the two-space recognizer in `line_break_parts`. The byte and
+character specifications share the same suffix predicate. The adapter relies on
+ASCII space being encoded as a single byte in UTF-8. The production
+tail-folding decision accepts exactly zero to three spaces.
+
+`lemma_paragraph` covers an arbitrary sequence of nonempty measured lines with
+no final ASCII space before marker emission. Given the first and continuation
+prefix lengths, reading the emitted lines recovers every body and hard-break
+flag. Rejoining soft wraps with one space therefore preserves the logical
+segments and the output of any deterministic tokenizer applied to them. The
+external layout contract requires the measured pieces to rejoin to the
+canonical input segments. Textwrap, display width, atomic inline grouping, and
+the postprocessing that establishes this contract remain outside the proof. A
+witness exercises an overlong code span before a hard break. The one-space
+mutation in `make verus-seam-mutation` must fail both the emission and
+recognition postconditions.
+
+Issue #488 remains open. Prefix discovery, Unicode trimming, HTML and backslash
+breaks, tokenization across physical lines, and the pending buffer transitions
+still require refinement. In particular, `lemma_heading_tail` proves that an
+empty continuation prefix folds yet `# x` classifies as an ATX heading. Breaking
+`aaaa # x` after the first word meets the content contract. Excluding that cut
+requires a structural layout rule beyond word and inline preservation.
 
 ## Executable evidence
 
