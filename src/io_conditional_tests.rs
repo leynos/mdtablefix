@@ -79,15 +79,19 @@ fn conditional_replacement_replaces_a_matching_target(
     )
     .expect("replace the target that still matches");
 
-    assert!(replaced, "a target holding what was read is replaced");
-    assert_eq!(
+    anyhow::ensure!(replaced, "a target holding what was read is replaced");
+    anyhow::ensure!(
         conditional_fixture
             .directory
             .read_to_string(&conditional_fixture.target)
-            .expect("read target"),
-        formatted
+            .context("read target")?
+            == formatted,
+        "unexpected target contents after conditional replacement"
     );
-    assert_eq!(entry_names(&conditional_fixture.directory)?, ["sample.md"]);
+    anyhow::ensure!(
+        entry_names(&conditional_fixture.directory)? == ["sample.md"],
+        "expected only sample.md"
+    );
     Ok(())
 }
 
@@ -113,18 +117,17 @@ fn conditional_replacement_declines_a_target_that_moved_on(
     )
     .expect("a declined replacement is not an error");
 
-    assert!(!replaced, "the target no longer holds the text read");
-    assert_eq!(
+    anyhow::ensure!(!replaced, "the target no longer holds the text read");
+    anyhow::ensure!(
         conditional_fixture
             .directory
             .read_to_string(&conditional_fixture.target)
-            .expect("read target"),
-        moved_on,
+            .context("read target")?
+            == moved_on,
         "the other writer's text must survive untouched"
     );
-    assert_eq!(
-        entry_names(&conditional_fixture.directory)?,
-        ["sample.md"],
+    anyhow::ensure!(
+        entry_names(&conditional_fixture.directory)? == ["sample.md"],
         "a declined replacement must remove the temporary file it wrote"
     );
     Ok(())
@@ -165,21 +168,20 @@ fn conditional_replacement_declines_a_writer_that_lands_inside_the_swap(
     )
     .expect("a declined replacement is not an error");
 
-    assert!(
+    anyhow::ensure!(
         !replaced,
         "a swap another writer reached first replaces nothing"
     );
-    assert_eq!(
+    anyhow::ensure!(
         conditional_fixture
             .directory
             .read_to_string(&conditional_fixture.target)
-            .expect("read target"),
-        intruder,
+            .context("read target")?
+            == intruder,
         "the other writer's text must survive the declined swap"
     );
-    assert_eq!(
-        entry_names(&conditional_fixture.directory)?,
-        ["sample.md"],
+    anyhow::ensure!(
+        entry_names(&conditional_fixture.directory)? == ["sample.md"],
         "a declined replacement must remove the temporary file it wrote"
     );
     Ok(())
@@ -207,13 +209,17 @@ fn conditional_replacement_reports_a_failed_cleanup(
     )
     .expect_err("a failed cleanup must be reported");
 
-    assert!(error.to_string().contains("cleanup failure seam"));
-    assert_eq!(
+    anyhow::ensure!(
+        error.to_string().contains("cleanup failure seam"),
+        "missing cleanup error: {error}"
+    );
+    anyhow::ensure!(
         conditional_fixture
             .directory
             .read_to_string(&conditional_fixture.target)
-            .expect("read target"),
-        moved_on
+            .context("read target")?
+            == moved_on,
+        "unexpected target contents after conditional replacement"
     );
     Ok(())
 }
@@ -244,10 +250,12 @@ fn conditional_replacement_reports_a_target_it_cannot_read_back(
     )
     .expect_err("a target that cannot be read back cannot be replaced");
 
-    assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
-    assert_eq!(
-        entry_names(&conditional_fixture.directory)?,
-        Vec::<String>::new(),
+    anyhow::ensure!(
+        error.kind() == std::io::ErrorKind::NotFound,
+        "unexpected read error: {error}"
+    );
+    anyhow::ensure!(
+        entry_names(&conditional_fixture.directory)?.is_empty(),
         "the temporary file must not survive the error"
     );
     Ok(())

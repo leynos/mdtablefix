@@ -109,13 +109,7 @@ fn indent_len(indent: &str) -> usize {
 }
 
 /// Measures a line's leading whitespace in parser columns.
-fn leading_indent(line: &str) -> usize {
-    let indent_end = line
-        .char_indices()
-        .find(|&(_, c)| !c.is_whitespace())
-        .map_or(line.len(), |(i, _)| i);
-    indent_len(&line[..indent_end])
-}
+fn leading_indent(line: &str) -> usize { indent_len(crate::textproc::leading_indent(line)) }
 
 /// Holds ordered-list counters keyed by indentation depth.
 #[derive(Default)]
@@ -270,7 +264,7 @@ pub fn renumber_lists(lines: &[String]) -> Vec<String> {
         let indent = leading_indent(line);
         let relative = relative_to(line, indent, state.containing_content_column(indent));
         let classified = classify_line_with_body(&relative, &ClassifyCtx::default());
-        let prefix = &relative[..relative.len() - classified.body.len()];
+        let prefix = relative.strip_suffix(classified.body).unwrap_or_default();
         if !prefix.contains('>')
             && matches!(
                 classified.class,

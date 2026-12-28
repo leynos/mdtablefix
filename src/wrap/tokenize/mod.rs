@@ -64,55 +64,36 @@ pub enum Token<'a> {
 /// Every returned offset is a UTF-8 boundary; the scanner either emits a whole
 /// completed code span or advances through literal text to prevent stalling.
 fn next_token(line: &str, offset: usize) -> Option<(Token<'_>, usize)> {
-    if offset >= line.len() {
-        return None;
-    }
-
-    let rest = &line[offset..];
-    if rest.is_empty() {
-        return None;
-    }
-
+    let rest = line.get(offset..)?;
+    let first = rest.chars().next()?;
     let bytes = line.as_bytes();
-    let delim_len = rest.chars().take_while(|&c| c == '`').count();
-    if delim_len == 0 {
-        let mut search_offset = 0;
-        while let Some(pos) = rest[search_offset..].find('`') {
-            let candidate = search_offset + pos;
-            if has_odd_backslash_escape_bytes(bytes, offset + candidate) {
-                search_offset = candidate + 1;
-                continue;
-            }
-            if candidate == 0 {
-                break;
-            }
-            return Some((Token::Text(&rest[..candidate]), candidate));
-        }
-        return Some((Token::Text(rest), rest.len()));
+    if first != '`' {
+        let used = rest
+            .match_indices('`')
+            .find(|(pos, _)| !has_odd_backslash_escape_bytes(bytes, offset + *pos))
+            .map_or(rest.len(), |(pos, _)| pos);
+        return Some((Token::Text(rest.get(..used)?), used));
     }
 
     if has_odd_backslash_escape_bytes(bytes, offset) {
-        if let Some(first) = rest.chars().next() {
-            let used = first.len_utf8();
-            return Some((Token::Text(&rest[..used]), used));
-        }
-        return None;
+        return Some((Token::Text(rest.get(..1)?), 1));
     }
 
+    let delim_len = rest.chars().take_while(|&c| c == '`').count();
     // SAFETY: backtick (U+0060) is a one-byte ASCII codepoint, so the
     // character count from `take_while` equals the byte length of the
     // fence delimiter. Slicing by `delim_len` is a valid UTF-8 boundary.
-    let fence = &rest[..delim_len];
+    let fence = rest.get(..delim_len)?;
     if let Some(raw_end) = position_after_close(rest, delim_len, delim_len) {
         let candidate = raw_end - delim_len;
-        let token = &rest[..raw_end];
+        let token = rest.get(..raw_end)?;
         let suffix_end = if is_closed_inline_code_span(token) {
             scan_code_suffix_end(rest, raw_end)
         } else {
             raw_end
         };
-        let code = &rest[delim_len..candidate];
-        let raw = &rest[..suffix_end];
+        let code = rest.get(delim_len..candidate)?;
+        let raw = rest.get(..suffix_end)?;
         return Some((Token::Code { raw, fence, code }, suffix_end));
     }
 
@@ -175,7 +156,7 @@ fn push_newline_if_needed<I>(
 /// A break is emitted whenever another line follows, and also after the final
 /// line when the source ended with a newline, so the tokenizer preserves the
 /// distinction between paragraph separation and an absent final break.
-fn needs_newline_token(has_following_line: bool, had_trailing_newline: bool) -> bool {
+const fn needs_newline_token(has_following_line: bool, had_trailing_newline: bool) -> bool {
     has_following_line || had_trailing_newline
 }
 

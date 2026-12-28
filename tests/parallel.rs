@@ -53,8 +53,8 @@ fn test_cli_parallel_missing_file_error() {
     let dir = TestDir::new().expect("failed to create temporary directory");
     let good = dir.path().join("good.md");
     let table = vec![
-        "| Q | R |    |".to_string(),
-        "| 1 | 2 |  | 3 | 4 |".to_string(),
+        "| Q | R |    |".to_owned(),
+        "| 1 | 2 |  | 3 | 4 |".to_owned(),
     ];
     dir.directory()
         .write("good.md", format!("{}\n", table.join("\n")))

@@ -83,8 +83,9 @@ fn a_break_at_a_double_space_leaves_no_hard_break() {
     let lines = wrap(item);
     assert!(lines.len() > 1, "expected a wrap: {lines:#?}");
     assert!(
-        lines[..lines.len() - 1]
+        lines
             .iter()
+            .take(lines.len().saturating_sub(1))
             .all(|line| !line.ends_with(' ')),
         "a wrapped line ends in a space: {lines:#?}"
     );
@@ -185,8 +186,8 @@ fn paragraph() -> impl Strategy<Value = String> {
                 text.push(' ');
             }
             text.push_str(&word);
-            if let Some(joint) = joint {
-                text.push_str(joint);
+            if let Some(glue_text) = joint {
+                text.push_str(glue_text);
             }
         }
         text
@@ -200,7 +201,7 @@ proptest! {
     fn wrapping_only_breaks_at_source_whitespace(text in paragraph(), width in 20_usize..100) {
         let lines = wrap_text(std::slice::from_ref(&text), width);
         prop_assert_eq!(words(&lines), words(&[text]));
-        for line in &lines[..lines.len().saturating_sub(1)] {
+        for line in lines.iter().take(lines.len().saturating_sub(1)) {
             prop_assert!(!line.ends_with(' '), "trailing space on {:?}", line);
         }
         prop_assert_eq!(wrap_text(&lines, width), lines);

@@ -82,7 +82,9 @@ fn wrap_text_repeats_nested_blockquote_prefix() {
         .join(" ");
     assert_eq!(
         normalized_payload,
-        input[0]
+        input
+            .first()
+            .expect("fixture contains a quoted line")
             .strip_prefix(prefix)
             .expect("original test input uses the nested blockquote prefix")
     );

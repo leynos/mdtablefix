@@ -73,22 +73,21 @@ fn stable_pending_tail_preserves_hard_breaks(
     #[case] emitted_marker: &str,
 ) {
     let input = vec![
-        "- Intro `code span".to_string(),
-        "  closes here` with trailing prose that".to_string(),
+        "- Intro `code span".to_owned(),
+        "  closes here` with trailing prose that".to_owned(),
         format!("  keeps flowing until a hard break marker{authored_marker}"),
-        "  Following prose remains separate.".to_string(),
+        "  Following prose remains separate.".to_owned(),
     ];
 
     let once = wrap_text(&input, WRAP_COLS);
     let expected = vec![
-        "- Intro `code span closes here` with trailing prose that keeps flowing until a"
-            .to_string(),
+        "- Intro `code span closes here` with trailing prose that keeps flowing until a".to_owned(),
         format!("  hard break marker{emitted_marker}"),
-        "  Following prose remains separate.".to_string(),
+        "  Following prose remains separate.".to_owned(),
     ];
 
     assert_eq!(once, expected);
-    assert!(once[1..].iter().all(|line| line.starts_with("  ")));
+    assert!(once.iter().skip(1).all(|line| line.starts_with("  ")));
     assert_eq!(wrap_text(&once, WRAP_COLS), once);
 }
 
@@ -144,8 +143,12 @@ fn mixed_hard_break_groups_preserve_eligible_span_boundaries() {
     let output = wrap_text(&input, WRAP_COLS);
 
     assert_eq!(output, input);
-    assert!(UnicodeWidthStr::width(output[0].as_str()) > WRAP_COLS);
-    assert!(lines_conform(&output[1..]));
+    let (first, rest) = output.split_first().expect("expected the overlong span");
+    assert!(
+        UnicodeWidthStr::width(first.as_str()) > WRAP_COLS,
+        "first line must exceed the width"
+    );
+    assert!(lines_conform(rest), "following lines must fit the width");
     assert_eq!(wrap_text(&output, WRAP_COLS), output);
 }
 

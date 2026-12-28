@@ -33,10 +33,10 @@ fn arbitrary_non_empty_cell_strategy() -> BoxedStrategy<String> {
 
 fn table_rows_strategy() -> impl Strategy<Value = Vec<Vec<String>>> {
     (2usize..=6).prop_flat_map(|column_count| {
-        let first_row = generated_row_strategy(column_count, Just(column_count - 1));
-        let remaining_rows =
+        let first_strategy = generated_row_strategy(column_count, Just(column_count - 1));
+        let remaining_strategy =
             prop::collection::vec(generated_row_strategy(column_count, 0..column_count), 0..=7);
-        (first_row, remaining_rows).prop_map(|(first_row, mut remaining_rows)| {
+        (first_strategy, remaining_strategy).prop_map(|(first_row, mut remaining_rows)| {
             let mut rows = vec![first_row];
             rows.append(&mut remaining_rows);
             rows
@@ -46,10 +46,10 @@ fn table_rows_strategy() -> impl Strategy<Value = Vec<Vec<String>>> {
 
 fn legacy_concatenated_rows_strategy() -> impl Strategy<Value = Vec<Vec<String>>> {
     (2usize..=6).prop_flat_map(|column_count| {
-        let header = generated_row_strategy(column_count, 0..column_count);
-        let body =
+        let header_strategy = generated_row_strategy(column_count, 0..column_count);
+        let body_strategy =
             prop::collection::vec(generated_row_strategy(column_count, 0..column_count), 1..=6);
-        (header, body).prop_map(move |(header, body)| {
+        (header_strategy, body_strategy).prop_map(move |(header, body)| {
             let separator = vec!["---".to_owned(); column_count];
             std::iter::once(header)
                 .chain(std::iter::once(separator))
@@ -61,12 +61,12 @@ fn legacy_concatenated_rows_strategy() -> impl Strategy<Value = Vec<Vec<String>>
 
 fn generated_row_strategy(
     column_count: usize,
-    non_empty_index: impl Strategy<Value = usize>,
+    index_strategy: impl Strategy<Value = usize>,
 ) -> impl Strategy<Value = Vec<String>> {
     (
         prop::collection::vec(arbitrary_non_empty_cell_strategy(), column_count),
         prop::collection::vec(any::<bool>(), column_count),
-        non_empty_index,
+        index_strategy,
     )
         .prop_map(|(mut cells, empty_cell_flags, non_empty_index)| {
             for (index, (cell, is_empty)) in cells.iter_mut().zip(empty_cell_flags).enumerate() {

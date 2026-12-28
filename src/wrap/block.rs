@@ -101,8 +101,8 @@ pub(crate) fn classify_block(
     line: &str,
     link_matcher: super::link_reference::LinkReferenceMatcher,
 ) -> Option<BlockKind> {
-    let (indent_width, indent_bytes) = leading_indent(line);
-    let trimmed = line[indent_bytes..].trim_start();
+    let (indent_width, _) = leading_indent(line);
+    let trimmed = line.trim_start();
 
     match wrapping_boundary(line, &ClassifyCtx::default()) {
         Some(LineClass::AtxHeading) => return Some(BlockKind::Heading),

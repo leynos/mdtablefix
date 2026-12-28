@@ -167,8 +167,8 @@ fn every_tracked_file_is_formatted(state: &GitSelectionState) -> Result<()> {
 #[given("a Git repository containing only the committed file {name:string}")]
 fn repository_containing_only(state: &GitSelectionState, name: String) -> Result<()> {
     let repo = repo_path(state)?;
-    for entry in fs::read_dir(&repo).context("read the fixture repository")? {
-        let entry = entry.context("read a fixture directory entry")?;
+    for result in fs::read_dir(&repo).context("read the fixture repository")? {
+        let entry = result.context("read a fixture directory entry")?;
         if entry.file_name() == OsStr::new(".git") {
             continue;
         }

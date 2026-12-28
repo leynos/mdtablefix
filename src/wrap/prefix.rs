@@ -72,7 +72,7 @@ fn blockquote_only_prefix_line<'a>(
     inner_content: &'a str,
     blockquote: Option<BlockquotePrefix<'a>>,
 ) -> Option<PrefixLine<'a>> {
-    let Some(blockquote) = blockquote else {
+    let Some(quote) = blockquote else {
         trace!(
             line_len = inner_content.len(),
             "prefix_line found no supported prefix"
@@ -80,9 +80,9 @@ fn blockquote_only_prefix_line<'a>(
         return None;
     };
     Some(PrefixLine {
-        prefix: Cow::Borrowed(blockquote.raw_prefix()),
+        prefix: Cow::Borrowed(quote.raw_prefix()),
         rest: inner_content,
         repeat_prefix: true,
-        outer_prefix: Some(Cow::Borrowed(blockquote.raw_prefix())),
+        outer_prefix: Some(Cow::Borrowed(quote.raw_prefix())),
     })
 }

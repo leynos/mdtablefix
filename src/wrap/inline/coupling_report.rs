@@ -25,7 +25,7 @@ pub(super) fn emit_whitespace_footnote_coupling(
 ) {
     // Nothing will consume the event, so skip the probe entirely rather than
     // paying for it and discarding the result.
-    let Some(observer) = observer.as_deref_mut() else {
+    let Some(sink) = observer.as_deref_mut() else {
         return;
     };
     let Some(token) = report
@@ -35,7 +35,7 @@ pub(super) fn emit_whitespace_footnote_coupling(
     else {
         return;
     };
-    observer.observe(Event::WhitespaceFootnoteCoupling {
+    sink.observe(Event::WhitespaceFootnoteCoupling {
         kind: report.kind,
         token,
         has_following_colon: report
@@ -54,7 +54,7 @@ pub(super) fn emit_footnote_reference_coupling(
 ) {
     // Nothing will consume the event, so skip the probe and the coupling
     // context rather than computing them and discarding the result.
-    let Some(observer) = observer.as_deref_mut() else {
+    let Some(sink) = observer.as_deref_mut() else {
         return;
     };
     let Some(token) = report
@@ -73,7 +73,7 @@ pub(super) fn emit_footnote_reference_coupling(
             .tokens
             .get(report.end + 1)
             .is_some_and(|following| following == ":");
-    observer.observe(Event::FootnoteReferenceCoupling {
+    sink.observe(Event::FootnoteReferenceCoupling {
         kind: report.kind,
         token,
         follows_space_before_colon,

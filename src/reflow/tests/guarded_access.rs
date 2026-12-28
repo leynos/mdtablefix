@@ -121,7 +121,7 @@ proptest! {
             .cycle()
             .take(cell_count)
             .collect();
-        let widths: Vec<usize> = (0..width_count).map(|index| index % 4).collect();
+        let widths: Vec<usize> = (0..4).cycle().take(width_count).collect();
         let rows = std::slice::from_ref(&row);
 
         let computed = calculate_widths(rows, max_cols);

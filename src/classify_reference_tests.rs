@@ -93,17 +93,17 @@ impl ReferenceState {
 
     /// Applies regex grammar; `|---|` is a delimiter rather than a table row.
     fn classify_body(&self, body: ReferenceBody<'_>, prefix_agrees: bool) -> LineClass {
-        if let Some(class) = reference_block_start(body) {
-            class
-        } else if self.is_setext_body(body, prefix_agrees) {
-            LineClass::SetextUnderline
-        } else if BREAK.is_match(body.0) {
-            LineClass::ThematicBreak
-        } else if LIST.is_match(body.0) {
-            LineClass::ListItem
-        } else {
-            LineClass::ParagraphText
-        }
+        reference_block_start(body).unwrap_or_else(|| {
+            if self.is_setext_body(body, prefix_agrees) {
+                LineClass::SetextUnderline
+            } else if BREAK.is_match(body.0) {
+                LineClass::ThematicBreak
+            } else if LIST.is_match(body.0) {
+                LineClass::ListItem
+            } else {
+                LineClass::ParagraphText
+            }
+        })
     }
 
     /// Requires matching prose context; `---` after matching `text` is Setext.
@@ -140,7 +140,7 @@ fn assert_classification(line: &str, expected: LineClass) {
 fn indentation_width(indent: &str, column: usize) -> usize {
     indent.bytes().fold(0, |width, byte| {
         if byte == b'\t' {
-            width + 4 - (column + width) % 4
+            width + 4 - (column + width).rem_euclid(4)
         } else {
             width + 1
         }
@@ -155,23 +155,21 @@ fn reference_parts(line: &str) -> (&str, &str, bool) {
         return ("", line, true);
     }
     let mut offset = initial.len();
-    while let Some(captures) = QUOTE.captures(&line[offset..]) {
+    while let Some(captures) = line.get(offset..).and_then(|tail| QUOTE.captures(tail)) {
         let indent = captures.get(1).map_or("", |found| found.as_str());
         let width = indentation_width(indent, column);
         if width >= 4 {
             break;
         }
         let token = captures.get(0).map_or("", |found| found.as_str());
-        column = (column + width + token.len() - indent.len()) % 4;
+        column = (column + width + token.len() - indent.len()).rem_euclid(4);
         offset += token.len();
     }
-    let body = &line[offset..];
+    let (prefix, body) = line
+        .split_at_checked(offset)
+        .expect("regex ends on a character boundary");
     let indent = INDENT.find(body).map_or("", |found| found.as_str());
-    (
-        &line[..offset],
-        body,
-        indentation_width(indent, column) >= 4,
-    )
+    (prefix, body, indentation_width(indent, column) >= 4)
 }
 
 /// Historical prefix detection rejected every hash-leading body as a heading.
@@ -219,11 +217,11 @@ fn deliberate_historical_grammar_changes(
 #[case::table_precedence(&["|---|---|", "---"], &[LineClass::TableDelimiter, LineClass::ThematicBreak])]
 fn reference_context_is_independent(#[case] lines: &[&str], #[case] expected: &[LineClass]) {
     let mut reference = ReferenceState::default();
-    let actual = lines
+    let observed = lines
         .iter()
         .map(|line| reference.observe(line))
         .collect::<Vec<_>>();
-    assert_eq!(actual, expected);
+    assert_eq!(observed, expected, "reference classification differs");
     let mut production = super::ProductionState::default();
     let actual = lines
         .iter()
@@ -248,7 +246,11 @@ fn thematic_break_tab_prefix_is_literal_under_the_unified_contract() {
         &super::ClassifyCtx::default()
     ));
     let source = vec!["\t***".to_owned()];
-    assert_eq!(crate::format_breaks(&source)[0].as_ref(), "\t***");
+    assert_eq!(
+        crate::format_breaks(&source),
+        ["\t***"],
+        "tab-indented content stays literal"
+    );
 }
 
 #[rstest::rstest]

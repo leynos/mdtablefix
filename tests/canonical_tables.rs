@@ -28,8 +28,8 @@ fn fixture_tables() -> std::io::Result<Vec<(String, Vec<String>)>> {
 }
 
 #[test]
-fn expected_tables_render_exactly() -> std::io::Result<()> {
-    let tables = fixture_tables()?;
+fn expected_tables_render_exactly() {
+    let tables = fixture_tables().expect("read the expected table corpus");
     for (name, run) in &tables {
         let table = canonical_parse(run).unwrap_or_else(|| panic!("Invalid table in {name}"));
         let rendered = canonical_render(&table);
@@ -49,12 +49,14 @@ fn expected_tables_render_exactly() -> std::io::Result<()> {
         );
     }
     assert!(tables.len() >= 10, "Incomplete table corpus");
-    Ok(())
 }
 
 fn check_month_expansion(mut expanded: Vec<String>, source: &[String]) {
     assert_eq!(
-        expanded[1], "| --------- | ---------: |",
+        expanded
+            .get(1)
+            .expect("rendered month table has a delimiter"),
+        "| --------- | ---------: |",
         "September sets the nine-column maximum"
     );
     // Restore the two columns after the nine-character maximum (September).
@@ -172,8 +174,9 @@ fn unpaired_source_tables_round_trip(#[case] text: &str) {
 fn ambiguous_final_pipe_becomes_unambiguous_after_rendering() {
     let raw = r"a\\|";
     let table = canonical_parse(&[raw.to_owned(), "---".to_owned()]).expect("one column");
+    let first_row = table.rows.first().expect("canonical table has a header");
     assert_eq!(
-        table.rows[0],
+        first_row.as_slice(),
         [r"a\|"],
         "immediate escape wins in the canonical scanner"
     );
@@ -184,8 +187,8 @@ fn ambiguous_final_pipe_becomes_unambiguous_after_rendering() {
     );
     let rendered = canonical_render(&table);
     assert_eq!(
-        mdtablefix::split_cells(&rendered[0]),
-        table.rows[0],
+        mdtablefix::split_cells(rendered.first().expect("rendered table has a header")),
+        *first_row,
         "layout space separates the border"
     );
 }

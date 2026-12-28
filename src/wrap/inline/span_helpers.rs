@@ -57,8 +57,8 @@ pub(in crate::wrap::inline) fn try_match_date_sequence(
     observer: &mut ObserverHandle<'_>,
 ) -> Option<usize> {
     let (end, pattern) = match_date_pattern(tokens, start)?;
-    if let Some(observer) = observer.as_deref_mut() {
-        observer.observe(Event::DateSequenceMatched {
+    if let Some(sink) = observer.as_deref_mut() {
+        sink.observe(Event::DateSequenceMatched {
             start,
             end,
             pattern,

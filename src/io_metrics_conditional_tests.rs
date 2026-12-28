@@ -65,16 +65,16 @@ fn a_conditional_replacement_of_a_matching_target_is_a_success(
     });
 
     replaced.expect("a matching target is replaced");
-    assert_eq!(
+    anyhow::ensure!(
         capability
             .read_to_string(camino::Utf8Path::new("sample.md"))
-            .expect("read the target"),
-        "| A | B |\n| 1 | 2 |\n"
+            .context("read the target")?
+            == "| A | B |\n| 1 | 2 |\n",
+        "unexpected target contents after conditional replacement"
     );
     assert_labels_are_bounded(&recorded);
-    assert_eq!(
-        outcome_count(&recorded, "success"),
-        1,
+    anyhow::ensure!(
+        outcome_count(&recorded, "success") == 1,
         "a conditional replacement that wrote is a success: {recorded:?}"
     );
     Ok(())
@@ -101,28 +101,25 @@ fn a_declined_replacement_after_the_target_moved_on_is_unchanged(
         )
     });
 
-    assert!(
+    anyhow::ensure!(
         !replaced.expect("a declined replacement is not an error"),
         "the target no longer holds the text it was read as"
     );
     assert_labels_are_bounded(&recorded);
-    assert_eq!(
-        outcome_count(&recorded, "unchanged"),
-        1,
+    anyhow::ensure!(
+        outcome_count(&recorded, "unchanged") == 1,
         "a declined replacement is counted under its own outcome: {recorded:?}"
     );
-    assert_eq!(
-        outcome_samples(&recorded, "unchanged").len(),
-        1,
+    anyhow::ensure!(
+        outcome_samples(&recorded, "unchanged").len() == 1,
         concat!(
             "a declined replacement is timed too, so stalls before the comparison are visible: ",
             "{recorded:?}"
         ),
         recorded = recorded
     );
-    assert_eq!(
-        outcome_count(&recorded, "success") + outcome_count(&recorded, "failure"),
-        0,
+    anyhow::ensure!(
+        outcome_count(&recorded, "success") + outcome_count(&recorded, "failure") == 0,
         "a decline is neither a success nor a failure: {recorded:?}"
     );
     Ok(())

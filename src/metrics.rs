@@ -73,7 +73,7 @@ impl<'a> FileOutcome<'a> {
     /// analysis itself made, so the label a host aggregates and the exit status
     /// the run reports cannot disagree about whether a file drifted.
     #[must_use]
-    pub fn of(result: &'a anyhow::Result<(FileReport, String)>) -> Self {
+    pub const fn of(result: &'a anyhow::Result<(FileReport, String)>) -> Self {
         match result {
             Ok((report, _)) if report.is_changed => Self::Changed,
             Ok(_) => Self::Unchanged,
@@ -102,7 +102,7 @@ pub fn record_run(mode: Mode, status: ExitStatus) {
 /// than derived from `Debug`: a label value is part of a metric's identity for
 /// every recorder that aggregates it, so a variant renamed later must not
 /// silently start a second series.
-fn mode_label(mode: Mode) -> &'static str {
+const fn mode_label(mode: Mode) -> &'static str {
     match mode {
         Mode::Print => "print",
         Mode::InPlace => "in_place",
@@ -113,7 +113,7 @@ fn mode_label(mode: Mode) -> &'static str {
 }
 
 /// The `outcome` a run was recorded under: the status as a user sees it.
-fn status_label(status: ExitStatus) -> &'static str {
+const fn status_label(status: ExitStatus) -> &'static str {
     match status {
         ExitStatus::Success => "success",
         ExitStatus::Drift => "drift",
@@ -128,7 +128,7 @@ fn status_label(status: ExitStatus) -> &'static str {
 /// so a variant renamed later must not silently start a second series. The
 /// analysis's own error is not a variant here — its category labels the error
 /// counter instead — so the three arms stay distinct without naming files.
-fn file_outcome_label(outcome: &FileOutcome<'_>) -> &'static str {
+const fn file_outcome_label(outcome: &FileOutcome<'_>) -> &'static str {
     match outcome {
         FileOutcome::Changed => "changed",
         FileOutcome::Unchanged => "unchanged",

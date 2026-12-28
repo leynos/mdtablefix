@@ -215,12 +215,12 @@ fn assert_rows_cover_tables_and_fixtures(rows: &[&BaseCase]) -> anyhow::Result<(
             tables += 1;
         }
     }
-    assert!(
+    anyhow::ensure!(
         tables > 0,
         "the reporting modes must be exercised on a document that needs table repair, which is \
          the drift they exist to report",
     );
-    assert!(
+    anyhow::ensure!(
         fixtures.len() > 1,
         "the reporting subset must not rest on a single fixture",
     );
@@ -266,8 +266,8 @@ fn cli_matrix_snapshots() -> anyhow::Result<()> {
         let stdout_case = physical_case(&logical, ExecutionMode::Stdout);
         let in_place_case = physical_case(&logical, ExecutionMode::InPlace);
 
-        let stdout_result = run_physical_case(&stdout_case).expect("run physical case");
-        assert!(
+        let stdout_result = run_physical_case(&stdout_case)?;
+        anyhow::ensure!(
             stdout_result.output.status.success(),
             "{} failed with stderr:\n{}",
             stdout_case.snapshot_name(),
@@ -275,8 +275,8 @@ fn cli_matrix_snapshots() -> anyhow::Result<()> {
         );
         assert_transform_invariants(&stdout_case.logical, &stdout_result.output.stdout)?;
 
-        let in_place_result = run_physical_case(&in_place_case).expect("run physical case");
-        assert!(
+        let in_place_result = run_physical_case(&in_place_case)?;
+        anyhow::ensure!(
             in_place_result.output.status.success(),
             "{} failed with stderr:\n{}",
             in_place_case.snapshot_name(),
@@ -284,8 +284,8 @@ fn cli_matrix_snapshots() -> anyhow::Result<()> {
         );
         assert_transform_invariants(&in_place_case.logical, &in_place_result.file_content)?;
 
-        assert_eq!(
-            stdout_result.output.stdout, in_place_result.file_content,
+        anyhow::ensure!(
+            stdout_result.output.stdout == in_place_result.file_content,
             "{} stdout must match in-place file output",
             stdout_case.logical.id,
         );
@@ -304,7 +304,7 @@ fn cli_matrix_snapshots() -> anyhow::Result<()> {
         let printed = String::from_utf8_lossy(&stdout_result.output.stdout);
         for mode in &logical.reporting {
             let case = physical_case(&logical, *mode);
-            let result = run_physical_case(&case).expect("run physical case");
+            let result = run_physical_case(&case)?;
             if assert_reporting_invariants(&case, &printed, &result)? {
                 drifting += 1;
             } else {
@@ -314,8 +314,8 @@ fn cli_matrix_snapshots() -> anyhow::Result<()> {
         }
     }
 
-    assert!(drifting > 0, "the curated rows must cover a drifting file");
-    assert!(
+    anyhow::ensure!(drifting > 0, "the curated rows must cover a drifting file");
+    anyhow::ensure!(
         clean > 0,
         "a report that always fired would satisfy the drifting rows alone, so the curated rows \
          must also cover a file that needs no change",

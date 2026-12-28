@@ -11,7 +11,9 @@ mod common;
 fn assert_uniform_display_widths(output: &[String]) {
     assert!(!output.is_empty(), "expected content, got {output:?}");
 
-    let widths: Vec<usize> = output[0]
+    let widths: Vec<usize> = output
+        .first()
+        .expect("table has a header")
         .trim()
         .trim_matches('|')
         .split('|')
@@ -21,8 +23,12 @@ fn assert_uniform_display_widths(output: &[String]) {
     for row in output {
         let cells: Vec<&str> = row.trim().trim_matches('|').split('|').collect();
         assert_eq!(cells.len(), widths.len());
-        for (idx, cell) in cells.iter().enumerate() {
-            assert_eq!(UnicodeWidthStr::width(*cell), widths[idx]);
+        for (cell, width) in cells.iter().zip(&widths) {
+            assert_eq!(
+                UnicodeWidthStr::width(*cell),
+                *width,
+                "inconsistent width in row {row:?}"
+            );
         }
     }
 }

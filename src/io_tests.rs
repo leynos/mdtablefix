@@ -196,10 +196,10 @@ fn create_temporary_file_retries_past_an_occupied_candidate() {
     assert_eq!(
         entry_names(dir.path()),
         vec![
-            occupied_name.to_string(),
+            occupied_name.to_owned(),
             temp.file_name()
                 .expect("chosen candidate file name")
-                .to_string(),
+                .to_owned(),
         ],
         "the occupied candidate must survive untouched"
     );

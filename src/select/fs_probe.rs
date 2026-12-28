@@ -50,7 +50,7 @@ pub struct AmbientPathProbe<'root> {
 impl<'root> AmbientPathProbe<'root> {
     /// Probes candidates beneath `root` using ambient filesystem reads.
     #[must_use]
-    pub fn new(root: &'root Utf8Path) -> Self { Self { root } }
+    pub const fn new(root: &'root Utf8Path) -> Self { Self { root } }
 }
 
 impl PathProbe for AmbientPathProbe<'_> {
@@ -66,8 +66,8 @@ impl PathProbe for AmbientPathProbe<'_> {
             // staged deletion, or a file removed since Git listed it. Every
             // other kind leaves the question unasked rather than answered, and
             // [`classify_unreadable`] is what tells the two apart.
-            Err(source) => {
-                return classify_unreadable(&absolute, source).map_err(|source| {
+            Err(error) => {
+                return classify_unreadable(&absolute, error).map_err(|source| {
                     ProbeFailure::unreadable(candidate.clone(), source.to_string())
                 });
             }
@@ -83,11 +83,11 @@ impl PathProbe for AmbientPathProbe<'_> {
         // path that cannot be spelled — or that fails to resolve — is not
         // reported as a regular file.
         match std::fs::canonicalize(&absolute) {
-            Ok(canonical) => match Utf8PathBuf::from_path_buf(canonical) {
-                Ok(canonical) => identify(self.root, candidate, canonical),
-                Err(_) => Ok(PathKind::Other),
-            },
-            Err(source) => classify_unreadable(&absolute, source)
+            Ok(resolved) => Utf8PathBuf::from_path_buf(resolved)
+                .map_or(Ok(PathKind::Other), |canonical| {
+                    identify(self.root, candidate, canonical)
+                }),
+            Err(error) => classify_unreadable(&absolute, error)
                 .map_err(|source| ProbeFailure::unreadable(candidate.clone(), source.to_string())),
         }
     }
@@ -129,8 +129,8 @@ fn identify(
 /// cannot be resolved leaves every candidate's classification unwarranted, and
 /// the selection does not report a confinement it could not establish.
 fn confined_to(root: &Utf8Path, canonical: &Utf8Path) -> Result<bool, io::Error> {
-    let root = match std::fs::canonicalize(root) {
-        Ok(root) => root,
+    let resolved = match std::fs::canonicalize(root) {
+        Ok(path) => path,
         // A root that is not there confines nothing, and a root that cannot be
         // reached is a question the selection reports rather than answers.
         // Which of the two this is the probe's own classifier decides, so that
@@ -143,7 +143,7 @@ fn confined_to(root: &Utf8Path, canonical: &Utf8Path) -> Result<bool, io::Error>
 
     // A root that cannot be spelled confines nothing, for the same reason a
     // candidate that cannot be spelled is not a regular file.
-    Ok(Utf8PathBuf::from_path_buf(root).is_ok_and(|root| canonical.starts_with(root)))
+    Ok(Utf8PathBuf::from_path_buf(resolved).is_ok_and(|base| canonical.starts_with(base)))
 }
 
 /// The classification of a candidate whose read failed.
@@ -186,10 +186,7 @@ fn absent(path: &Utf8Path, error: io::Error) -> Result<(), io::Error> {
     if error.kind() != ErrorKind::NotFound {
         return Err(error);
     }
-    match unreachable(path) {
-        Some(source) => Err(source),
-        None => Ok(()),
-    }
+    unreachable(path).map_or(Ok(()), Err)
 }
 
 /// The nearest ancestor of `path` that exists, when it is not a directory.

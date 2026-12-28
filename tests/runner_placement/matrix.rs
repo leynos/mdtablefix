@@ -19,7 +19,7 @@ impl MatrixKey {
         let is_name = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
         text.match_indices("matrix")
             .filter_map(|(at, word)| {
-                let rest = &text[at + word.len()..];
+                let rest = text.get(at + word.len()..)?;
                 let body = rest.strip_prefix('.').or_else(|| rest.strip_prefix("['"))?;
                 let name: String = body.chars().take_while(|c| is_name(*c)).collect();
                 (!name.is_empty()).then_some(Self(name))

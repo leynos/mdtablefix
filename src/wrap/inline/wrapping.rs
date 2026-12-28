@@ -76,7 +76,7 @@ fn fragment_line_width(line: &[InlineFragment]) -> usize {
 }
 
 /// Returns whether `line_width` uses all of `width` but for one column.
-fn fills_width(line_width: usize, width: usize) -> bool {
+const fn fills_width(line_width: usize, width: usize) -> bool {
     line_width == width || line_width + 1 == width
 }
 
@@ -144,7 +144,7 @@ fn render_line(
     }
 
     if strip_leading_carry_whitespace {
-        text = text.trim_start().to_string();
+        text = text.trim_start().to_owned();
     }
 
     text
@@ -231,8 +231,8 @@ pub(in crate::wrap) fn wrap_preserving_code_observed(
         return Vec::new();
     }
 
-    let tokens = normalize_footnote_ref_spacing(&tokens);
-    let fragments = build_fragments(&tokens, observer);
+    let normalized = normalize_footnote_ref_spacing(&tokens);
+    let fragments = build_fragments(&normalized, observer);
     let mut lines = Vec::new();
     let mut buffer: Vec<InlineFragment> = Vec::new();
 

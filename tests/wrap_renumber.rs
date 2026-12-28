@@ -19,7 +19,7 @@ fn wrap_and_renumber(input: &[String]) -> Vec<String> {
 
 #[test]
 fn process_stream_keeps_deliberate_ordered_list_markers() {
-    let input = vec!["5. Deliberate start number".to_string()];
+    let input = vec!["5. Deliberate start number".to_owned()];
 
     assert_eq!(process_stream(&input), input);
 }

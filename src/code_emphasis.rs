@@ -29,17 +29,13 @@ use crate::{
 /// // assert_eq!(split_marks("text"), ("", "text", ""));
 /// ```
 fn split_marks(s: &str) -> (&str, &str, &str) {
-    let first = s.find(|c| c != '*' && c != '_').unwrap_or(s.len());
-    // The end of the body is the byte *after* the last non-marker character,
-    // which is not `index + 1` when that character is not ASCII: the ellipsis
-    // in `text…*` is three bytes, and the extra two belong to it. Ask the
-    // character itself for its length so the split stays on char boundaries.
-    let last = s
-        .char_indices()
-        .rev()
-        .find(|&(_, c)| c != '*' && c != '_')
-        .map_or(first, |(index, c)| index + c.len_utf8());
-    (&s[..first], &s[first..last], &s[last..])
+    // Trim the opener first so a token consisting entirely of markers
+    // remains an opener with no body or closing run.
+    let rest = s.trim_start_matches(['*', '_']);
+    let body = rest.trim_end_matches(['*', '_']);
+    let lead = s.strip_suffix(rest).unwrap_or_default();
+    let trail = rest.strip_prefix(body).unwrap_or_default();
+    (lead, body, trail)
 }
 
 /// Writes inline code with a delimiter longer than every backtick run in its payload.
@@ -72,16 +68,12 @@ fn inline_code_suffix<'a>(raw: &'a str, code: &'a str) -> &'a str {
     if fence_len == 0 {
         return "";
     }
-    let body_start = fence_len;
-    let code_end = body_start + code.len();
-    if raw.get(body_start..code_end) != Some(code) {
+    let Some((opening, rest)) = raw.split_at_checked(fence_len) else {
         return "";
-    }
-    let close_end = code_end + fence_len;
-    if raw.get(code_end..close_end) != Some(&raw[..fence_len]) {
-        return "";
-    }
-    raw.get(close_end..).unwrap_or("")
+    };
+    rest.strip_prefix(code)
+        .and_then(|after| after.strip_prefix(opening))
+        .unwrap_or_default()
 }
 
 /// Re-emits code using a safe fence and restores text following its closing delimiter.
@@ -182,7 +174,7 @@ fn consume_code_affixes<'a>(
     } else {
         prefix = "";
     }
-    *next = &next[lead.len()..];
+    *next = next.trim_start_matches(['*', '_']);
     (prefix, suffix, modified)
 }
 
@@ -298,6 +290,35 @@ mod tests {
     fn preserves_standalone_code() {
         let input = vec!["before `code` after".to_owned()];
         assert_eq!(fix_code_emphasis(&input), input);
+    }
+
+    #[rstest::rstest]
+    #[case("**__", ("**__", "", ""))]
+    #[case("", ("", "", ""))]
+    #[case("_*é✨*_", ("_*", "é✨", "*_"))]
+    fn split_marks_preserves_each_run(#[case] raw: &str, #[case] expected: (&str, &str, &str)) {
+        assert_eq!(
+            split_marks(raw),
+            expected,
+            "incorrect marker split for {raw:?}"
+        );
+    }
+
+    #[rstest::rstest]
+    #[case("``λ`x``s", "λ`x", "s")]
+    #[case("`λ`s", "x", "")]
+    #[case("``λ`s", "λ", "")]
+    #[case("λ", "λ", "")]
+    fn suffix_requires_matching_fences_and_payload(
+        #[case] raw: &str,
+        #[case] code: &str,
+        #[case] expected: &str,
+    ) {
+        assert_eq!(
+            inline_code_suffix(raw, code),
+            expected,
+            "wrong suffix for {raw:?}"
+        );
     }
 
     #[test]

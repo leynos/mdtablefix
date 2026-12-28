@@ -118,15 +118,16 @@ fn starts_declaration(rest: &str) -> bool {
 /// A closing tag starts a block only for the block-level names; the raw-text
 /// names start one only when they open.
 fn starts_tag_block(rest: &str) -> bool {
-    let (is_closing, tag) = match rest.strip_prefix('/') {
-        Some(tag) => (true, tag),
-        None => (false, rest),
-    };
+    let (is_closing, tag) = rest
+        .strip_prefix('/')
+        .map_or((false, rest), |name| (true, name));
     let name_end = tag
         .find(|ch: char| !ch.is_ascii_alphanumeric())
         .unwrap_or(tag.len());
-    let name = tag[..name_end].to_ascii_lowercase();
-    ends_tag_name(&tag[name_end..]) && is_block_name(&name, is_closing)
+    let Some((name, after)) = tag.split_at_checked(name_end) else {
+        return false;
+    };
+    ends_tag_name(after) && is_block_name(&name.to_ascii_lowercase(), is_closing)
 }
 
 /// Reports whether the text after a tag name ends the name.

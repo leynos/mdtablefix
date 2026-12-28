@@ -250,8 +250,8 @@ type Snapshot = Vec<(String, u64, Option<SystemTime>)>;
 fn snapshot(directory: &Path) -> Snapshot {
     let mut entries: Snapshot = fs::read_dir(directory)
         .expect("read directory")
-        .map(|entry| {
-            let entry = entry.expect("read directory entry");
+        .map(|result| {
+            let entry = result.expect("read directory entry");
             let metadata = entry.metadata().expect("read metadata");
             (
                 entry.file_name().to_string_lossy().into_owned(),

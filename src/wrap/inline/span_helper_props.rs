@@ -130,7 +130,10 @@ fn assert_non_date_component_rejected(
     layout_index: usize,
 ) -> Result<(), TestCaseError> {
     let mut non_date_component = tokens.to_vec();
-    non_date_component[start + 2] = "not-a-date".to_owned();
+    let middle = non_date_component
+        .get_mut(start + 2)
+        .ok_or_else(|| TestCaseError::fail("generated date lacks its middle component"))?;
+    "not-a-date".clone_into(middle);
     prop_assert_eq!(
         try_match_date_sequence(&non_date_component, start, &mut None),
         None,
@@ -149,7 +152,10 @@ fn assert_wrong_separators_rejected(
 ) -> Result<(), TestCaseError> {
     for separator_offset in [1usize, 3] {
         let mut wrong_separator = tokens.to_vec();
-        wrong_separator[start + separator_offset] = "-".to_owned();
+        let separator = wrong_separator
+            .get_mut(start + separator_offset)
+            .ok_or_else(|| TestCaseError::fail("generated date lacks a separator"))?;
+        "-".clone_into(separator);
         prop_assert_eq!(
             try_match_date_sequence(&wrong_separator, start, &mut None),
             None,
@@ -188,7 +194,10 @@ fn assert_wrong_opener_rejected(
     layout_index: usize,
 ) -> Result<(), TestCaseError> {
     let mut wrong_opener = tokens.to_vec();
-    wrong_opener[start].insert(0, invalid_opener);
+    wrong_opener
+        .get_mut(start)
+        .ok_or_else(|| TestCaseError::fail("generated date lacks an opener"))?
+        .insert(0, invalid_opener);
     prop_assert_eq!(
         try_match_date_sequence(&wrong_opener, start, &mut None),
         None,
@@ -215,7 +224,10 @@ proptest! {
     ) {
         let start = tokens.len();
         for (layout_index, mut date_tokens) in date_layouts.into_iter().enumerate() {
-            date_tokens[0].insert_str(0, &opening_prefix);
+            date_tokens
+                .first_mut()
+                .ok_or_else(|| TestCaseError::fail("generated date is empty"))?
+                .insert_str(0, &opening_prefix);
             tokens.truncate(start);
             tokens.extend(date_tokens);
 
@@ -247,7 +259,10 @@ proptest! {
             0usize..5,
         ),
     ) {
-        date_tokens[0].insert_str(0, &opening_prefix);
+        date_tokens
+            .first_mut()
+            .ok_or_else(|| TestCaseError::fail("generated date is empty"))?
+            .insert_str(0, &opening_prefix);
         date_tokens.truncate(available_date_tokens);
         let start = tokens.len();
         tokens.extend(date_tokens);

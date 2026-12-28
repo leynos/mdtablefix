@@ -70,7 +70,11 @@ fn wrap_text_preserves_inline_footnote_references(#[case] marker: &str) {
 fn wrap_text_emits_fragment_classification_for_footnote_reference() {
     let input = lines_vec!["Some text.[^1]"];
 
-    let _ = wrap_text(&input, 80);
+    assert_eq!(
+        wrap_text(&input, 80),
+        input,
+        "the footnote should stay attached"
+    );
 
     assert!(logs_contain("fragment classified"));
     assert!(logs_contain("kind=FootnoteRef"));

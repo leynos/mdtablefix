@@ -47,13 +47,13 @@ pub(super) static FENCE_RE: std::sync::LazyLock<Regex> =
 #[rustfmt::skip]
 pub fn is_fence(line: &str) -> Option<(&str, &str, &str)> {
     let context = FenceLine::parse(line);
-    is_inner_fence(context.inner).map(|(inner_indent, fence, info)| {
+    is_inner_fence(context.inner).and_then(|(inner_indent, fence, info)| {
         // `inner` is always a suffix of `line`, so the difference of their
         // lengths is the prefix's byte length. Deriving it keeps the two views
         // from drifting apart, which a stored copy could not guarantee.
         let prefix_len = line.len() - context.inner.len();
-        let indent = &line[..prefix_len + inner_indent.len()];
-        (indent, fence, info)
+        let indent = line.get(..prefix_len.checked_add(inner_indent.len())?)?;
+        Some((indent, fence, info))
     })
 }
 

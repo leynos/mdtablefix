@@ -19,6 +19,7 @@ verified_loop_function! {
     ///
     /// The range `1..3` of `":--"` is accepted. Previously visited characters remain hyphens
     /// throughout the scan.
+    #[expect(clippy::indexing_slicing, reason = "Verus proves the scan index is below end, bounded by the cell length")]
     fn has_only_hyphens(cell: &[char], start: usize, end: usize) -> bool;
     requires(
         start <= end <= cell@.len(),
@@ -48,6 +49,7 @@ verified_kernel_function! {
     ///
     /// `alignment_of(":--")` is left alignment. A delimiter must retain at least one hyphen
     /// between optional colons.
+    #[expect(clippy::indexing_slicing, reason = "Verus proves the trailing colon check first excludes zero length")]
     fn alignment_of(cell: &str) -> Option<Align>;
     ensures(out =>
         out == alignment(cell@),
@@ -76,6 +78,7 @@ verified_loop_function! {
     ///
     /// Cells `"---"` and `":-:"` produce unspecified and centred alignments. A non-delimiter
     /// cell rejects the entire alignment row.
+    #[expect(clippy::indexing_slicing, reason = "Verus proves the loop visits only existing delimiter cells")]
     pub(in super::super) fn alignments_of(cells: &[String]) -> Option<Vec<Align>>;
     ensures(out =>
         match out {

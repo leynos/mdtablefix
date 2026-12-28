@@ -87,8 +87,8 @@ fn push_backtick_token(text: &str, i: usize, ch: char, tokens: &mut Vec<String>)
         return i + ch.len_utf8();
     }
 
-    let (token, end) = handle_backtick_fence(text, i);
-    let (token, end) = extend_closed_code_token(text, i, token, end);
+    let (span, close) = handle_backtick_fence(text, i);
+    let (token, end) = extend_closed_code_token(text, i, span, close);
     tokens.push(token);
     end
 }
@@ -133,7 +133,7 @@ fn push_token_at(
     tokens: &mut Vec<String>,
     observer: &mut crate::wrap::observer::ObserverHandle<'_>,
 ) -> usize {
-    let Some(ch) = text[i..].chars().next() else {
+    let Some(ch) = text.get(i..).and_then(|tail| tail.chars().next()) else {
         // Unreachable for callers whose loop condition is `i < text.len()`;
         // returning the end keeps a malformed slice from spinning forever.
         return text.len();
@@ -156,7 +156,7 @@ fn push_token_at(
 /// wrapping while ordinary trailing punctuation remains attached to the link.
 fn scan_trailing_punctuation_end(text: &str, mut index: usize) -> usize {
     while index < text.len() {
-        let Some(current) = text[index..].chars().next() else {
+        let Some(current) = text.get(index..).and_then(|tail| tail.chars().next()) else {
             break;
         };
         if starts_inline_citation(text, index) {
@@ -200,7 +200,7 @@ fn scan_plain_text_end(text: &str, bytes: &[u8], mut index: usize) -> usize {
     }
 
     while index < text.len() {
-        let Some(current) = text[index..].chars().next() else {
+        let Some(current) = text.get(index..).and_then(|tail| tail.chars().next()) else {
             break;
         };
         if current.is_whitespace() || current == '`' {
@@ -240,7 +240,7 @@ fn should_stop_plain_text(text: &str, bytes: &[u8], index: usize, current: (char
 /// would split a token where Markdown escaping promised it would not.
 fn bracket_follows_escaped_open_paren(bytes: &[u8], index: usize) -> bool {
     index.checked_sub(1).is_some_and(|previous| {
-        bytes[previous] == b'(' && has_odd_backslash_escape_bytes(bytes, previous)
+        bytes.get(previous) == Some(&b'(') && has_odd_backslash_escape_bytes(bytes, previous)
     })
 }
 

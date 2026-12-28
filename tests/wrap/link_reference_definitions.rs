@@ -53,10 +53,14 @@ fn test_wrap_link_reference_definitions_mixed_with_paragraph() {
     ];
     let output = process_stream(&input);
 
-    assert_eq!(output[0], input[0]);
+    assert_eq!(
+        output.first(),
+        input.first(),
+        "leading definition must stay intact"
+    );
     assert_eq!(
         output.last().expect("output ends with link reference"),
-        &input[2]
+        input.get(2).expect("fixture ends with a third line")
     );
     assert!(output.len() > 3);
     assert!(output.iter().all(|line| line.len() <= 80));
@@ -66,7 +70,11 @@ fn test_wrap_link_reference_definitions_mixed_with_paragraph() {
 fn test_wrap_link_reference_definition_at_document_start() {
     let input = lines_vec!["[first]: <https://example.com/first>", "Short paragraph.",];
     let output = process_stream(&input);
-    assert_eq!(output[0], input[0]);
+    assert_eq!(
+        output.first(),
+        input.first(),
+        "leading definition must stay intact"
+    );
 }
 
 #[test]
@@ -75,6 +83,6 @@ fn test_wrap_link_reference_definition_at_document_end() {
     let output = process_stream(&input);
     assert_eq!(
         output.last().expect("output ends with link reference"),
-        &input[1]
+        input.get(1).expect("fixture ends with a second line")
     );
 }

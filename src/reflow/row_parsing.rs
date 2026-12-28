@@ -3,7 +3,7 @@
 use super::{Cell, is_delimiter_cell};
 
 /// Reports whether a cell has no content after accounting for leading emptiness.
-pub(super) fn cell_is_semantically_empty(cell: &Cell) -> bool {
+pub(super) const fn cell_is_semantically_empty(cell: &Cell) -> bool {
     cell.leading_empty || cell.payload.is_empty()
 }
 
@@ -86,7 +86,7 @@ fn is_concatenated_rows(row: &[Cell], width: usize) -> bool {
     if !has_concatenation_shape(row, width) {
         return false;
     }
-    let row_count = (row.len() + 1) / (width + 1);
+    let row_count = (row.len() + 1).div_ceil(width + 1);
     separators_are_empty(row, width, row_count)
         && every_logical_row_has_content(row, width, row_count)
 }
@@ -97,7 +97,7 @@ fn is_concatenated_rows(row: &[Cell], width: usize) -> bool {
 /// A candidate must be wider than one logical row and divide exactly into
 /// `width` cells plus a separator, so the layout describes complete rows rather
 /// than a row with trailing padding.
-fn has_concatenation_shape(row: &[Cell], width: usize) -> bool {
+const fn has_concatenation_shape(row: &[Cell], width: usize) -> bool {
     width > 0 && row.len() > width && (row.len() + 1).is_multiple_of(width + 1)
 }
 
@@ -171,19 +171,28 @@ mod tests {
     /// only care whether the shape fits can test for `None`.
     fn reference_row_count(len: usize, width: usize) -> Option<usize> {
         let is_row_shaped = width > 0 && len > width && (len + 1).is_multiple_of(width + 1);
-        is_row_shaped.then(|| (len + 1) / (width + 1))
+        if !is_row_shaped {
+            return None;
+        }
+        (len + 1).checked_div(width + 1)
     }
 
     /// Reports whether every separator cell between two logical rows is empty.
     fn reference_separators_are_empty(row: &[Cell], width: usize, count: usize) -> bool {
-        (1..count).all(|index| cell_is_semantically_empty(&row[index * (width + 1) - 1]))
+        (1..count).all(|index| {
+            cell_is_semantically_empty(
+                row.get(index * (width + 1) - 1)
+                    .expect("separator inside complete rows"),
+            )
+        })
     }
 
     /// Reports whether every logical row carries at least one non-empty cell.
     fn reference_every_logical_row_has_content(row: &[Cell], width: usize, count: usize) -> bool {
         (0..count).all(|index| {
             let start = index * (width + 1);
-            row[start..start + width]
+            row.get(start..start + width)
+                .expect("complete logical row")
                 .iter()
                 .any(|cell| !cell_is_semantically_empty(cell))
         })
@@ -209,10 +218,11 @@ mod tests {
         if !reference_is_concatenated_rows(row, width) {
             return false;
         }
-        let row_count = (row.len() + 1) / (width + 1);
+        let row_count = (row.len() + 1).div_ceil(width + 1);
         (0..row_count).any(|index| {
             let start = index * (width + 1);
-            row[start..start + width]
+            row.get(start..start + width)
+                .expect("complete logical row")
                 .iter()
                 .all(|cell| is_delimiter_cell(&cell.payload))
         })

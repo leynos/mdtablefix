@@ -81,10 +81,10 @@ pub(in crate::wrap) fn continuation_prefix_for(
     }
 
     let prefix_width = UnicodeWidthStr::width(prefix);
-    if let Some(outer_prefix) = outer_prefix {
-        let outer_width = UnicodeWidthStr::width(outer_prefix);
+    if let Some(outer) = outer_prefix {
+        let outer_width = UnicodeWidthStr::width(outer);
         return format!(
-            "{outer_prefix}{}",
+            "{outer}{}",
             " ".repeat(prefix_width.saturating_sub(outer_width))
         );
     }

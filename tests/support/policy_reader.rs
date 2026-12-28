@@ -17,10 +17,10 @@ use leading_assignments::LeadingAssignments;
 
 /// Return the `path` field of every `disallowed-methods` entry in `clippy.toml`.
 pub fn disallowed_method_paths(configuration: &str) -> Result<Vec<String>> {
-    let configuration: Table = configuration
+    let config: Table = configuration
         .parse()
         .context("parse the Clippy configuration")?;
-    let methods = configuration
+    let methods = config
         .get("disallowed-methods")
         .and_then(Value::as_array)
         .context("clippy.toml should declare disallowed-methods")?;
@@ -42,28 +42,27 @@ pub fn clippy_lint_level(
     workspace_manifest: &str,
     lint: &str,
 ) -> Result<Option<String>> {
-    let manifest: Table = manifest.parse().context("parse the package manifest")?;
-    let inherits = manifest
+    let package: Table = manifest.parse().context("parse the package manifest")?;
+    let inherits = package
         .get("lints")
         .and_then(|lints| lints.get("workspace"))
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    let table = if inherits {
-        let workspace: Table = workspace_manifest
+    let clippy = if inherits {
+        let root: Table = workspace_manifest
             .parse()
             .context("parse the workspace manifest")?;
-        workspace
-            .get("workspace")
+        root.get("workspace")
             .and_then(|workspace| workspace.get("lints"))
             .and_then(|lints| lints.get("clippy"))
             .cloned()
     } else {
-        manifest
+        package
             .get("lints")
             .and_then(|lints| lints.get("clippy"))
             .cloned()
     };
-    Ok(table
+    Ok(clippy
         .as_ref()
         .and_then(|table| table.get(lint))
         .and_then(|entry| {
@@ -159,12 +158,12 @@ pub fn is_cargo_clippy_invocation(makefile: &str, command: &str) -> bool {
     let Some(executable) = words.next() else {
         return false;
     };
-    let names_cargo = match executable
+    let names_cargo = executable
         .strip_prefix("$(")
         .and_then(|r| r.strip_suffix(')'))
-    {
-        Some(variable) => make_assignment(makefile, variable).is_some_and(value_names_cargo),
-        None => is_cargo_path(executable),
-    };
+        .map_or_else(
+            || is_cargo_path(executable),
+            |variable| make_assignment(makefile, variable).is_some_and(value_names_cargo),
+        );
     names_cargo && words.find(|word| !word.starts_with('+')) == Some("clippy")
 }

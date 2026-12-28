@@ -96,12 +96,12 @@ pub(super) fn walk_fences_and_tables(
             continue;
         }
 
-        let Some(line) = state.handle_table_line(line) else {
+        let Some(passthrough) = state.handle_table_line(line) else {
             continue;
         };
 
         state.flush();
-        state.push_out(line);
+        state.push_out(passthrough);
     }
 
     let (out, table_markers) = state.finish();

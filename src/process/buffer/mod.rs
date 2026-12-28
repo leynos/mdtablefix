@@ -46,9 +46,9 @@ fn opens_table_run(
 fn is_indented_content_line(line: &str) -> bool {
     let (indent_width, first_content_byte) = leading_indent(line);
     indent_width >= 4
-        && line[first_content_byte..]
-            .chars()
-            .any(|c| !c.is_whitespace())
+        && line
+            .get(first_content_byte..)
+            .is_some_and(|body| !body.trim().is_empty())
 }
 
 // Note: `warn` is intentionally not imported. `flush` only calls
@@ -83,7 +83,7 @@ pub(super) struct ProcessBuffer {
 impl ProcessBuffer {
     /// Creates an empty buffer with the substitutions needed before table
     /// reflow during [`flush`](Self::flush).
-    pub(super) fn new(substitutions: &TableSubstitutions) -> Self {
+    pub(super) const fn new(substitutions: &TableSubstitutions) -> Self {
         Self {
             out: Vec::new(),
             table_lines: Vec::new(),
@@ -145,17 +145,17 @@ impl ProcessBuffer {
                 self.in_table = false;
                 return;
             }
-            let table_lines = if self.code_emphasis {
+            let repaired = if self.code_emphasis {
                 crate::code_emphasis::fix_code_emphasis(&buffered)
             } else {
                 buffered
             };
-            let table_lines = if self.ellipsis {
-                replace_ellipsis(&table_lines)
+            let substituted = if self.ellipsis {
+                replace_ellipsis(&repaired)
             } else {
-                table_lines
+                repaired
             };
-            let table_lines = reflow_table(&table_lines);
+            let table_lines = reflow_table(&substituted);
             self.table_lines
                 .extend(std::iter::repeat_n(true, table_lines.len()));
             self.out.extend(table_lines);
@@ -178,7 +178,7 @@ impl ProcessBuffer {
     /// run.
     pub(super) fn push_verbatim(&mut self, line: &str) {
         self.flush();
-        self.push_out(line.to_string());
+        self.push_out(line.to_owned());
     }
 
     /// Consumes a code-fence marker line, returning `true` when it was handled.
@@ -218,8 +218,9 @@ impl ProcessBuffer {
         // lines must never enter table mode. A quoted pipe body is also not a
         // top-level table row.
         let classified = classify_line_with_body(&line, &ClassifyCtx::default());
-        let prefix = &line[..line.len() - classified.body.len()];
-        let is_quoted = prefix.contains('>');
+        let is_quoted = line
+            .strip_suffix(classified.body)
+            .is_some_and(|prefix| prefix.contains('>'));
         let line_class = classified.class;
         let is_structural_table_line =
             crate::classify_kernel::consumers::is_table_class(line_class);

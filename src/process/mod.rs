@@ -98,8 +98,8 @@ pub struct Options {
 /// ```
 #[must_use]
 pub fn process_stream_inner(lines: &[String], opts: Options) -> Vec<String> {
-    let pre = convert_html_tables(&normalize_fences(lines, opts));
-    let pre = convert_footnote_references(pre, opts);
+    let html = convert_html_tables(&normalize_fences(lines, opts));
+    let pre = convert_footnote_references(html, opts);
 
     let (mut out, table_lines) = walk_fences_and_tables(pre, opts);
 

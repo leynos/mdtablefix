@@ -114,7 +114,7 @@ mod proptest_tests {
             "<span>x",
             "   - child",
         ])
-        .prop_map(str::to_string)
+        .prop_map(str::to_owned)
     }
 
     proptest! {
@@ -236,12 +236,15 @@ mod proptest_tests {
                         state.end_lists_at(column);
                         prop_assert!(before.starts_with(&state.indent_stack));
                         if let Some(top) = state.indent_stack.last() {
-                            prop_assert!(state.content_columns[top] <= column);
+                            prop_assert!(
+                                state.content_columns.get(top).is_some_and(|&content| content <= column),
+                                "the deepest surviving item must contain the block",
+                            );
                         }
                         for depth in &state.indent_stack {
                             prop_assert_eq!(state.counters.get(depth), counters.get(depth));
                         }
-                        prop_assert!(state.indent_stack.windows(2).all(|w| w[0] < w[1]));
+                        prop_assert!(state.indent_stack.is_sorted_by(|left, right| left < right));
                     }
                 }
             }

@@ -16,7 +16,7 @@ proptest! {
         let input = vec![
             format!("- {before} `{code_first}"),
             format!("  {code_second}` {tail}"),
-            "  concluding words extend the same list item.".to_string(),
+            "  concluding words extend the same list item.".to_owned(),
         ];
 
         let joined_span = format!("`{code_first} {code_second}`");
@@ -42,7 +42,7 @@ proptest! {
     ) {
         let joined_span = format!("`{first} {second} {third}`");
         let input = vec![
-            "Introductory prose:".to_string(),
+            "Introductory prose:".to_owned(),
             format!("`{first}"),
             second,
             format!("{third}`"),

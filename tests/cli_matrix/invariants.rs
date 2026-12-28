@@ -1,6 +1,6 @@
 //! Independent output invariants for CLI matrix snapshots.
 
-use anyhow::Result;
+use anyhow::{Result, ensure};
 
 use super::{LogicalCase, TransformFlag, read_fixture};
 
@@ -18,7 +18,7 @@ pub(crate) fn assert_transform_invariants(logical: &LogicalCase, stdout: &[u8]) 
 
     if logical.flags.contains(&TransformFlag::Ellipsis) && fixture.contains("...") {
         // Validates `--ellipsis`: textual dots in the fixture must become a Unicode ellipsis.
-        assert!(
+        ensure!(
             stdout
                 .windows(ELLIPSIS_UTF8.len())
                 .any(|window| window == ELLIPSIS_UTF8),
@@ -28,7 +28,7 @@ pub(crate) fn assert_transform_invariants(logical: &LogicalCase, stdout: &[u8]) 
     }
     if logical.flags.contains(&TransformFlag::Fences) && fixture_has_fence_candidate(&fixture) {
         // Validates `--fences`: eligible fence input must be normalized to backtick fences.
-        assert!(
+        ensure!(
             output.contains("```"),
             "{} should contain a backtick fenced code block delimiter",
             logical.id,
@@ -37,7 +37,7 @@ pub(crate) fn assert_transform_invariants(logical: &LogicalCase, stdout: &[u8]) 
     if logical.flags.contains(&TransformFlag::Renumber) {
         for marker in unordered_fixture_markers(&fixture) {
             // Validates `--renumber`: out-of-sequence fixture markers must not survive.
-            assert!(
+            ensure!(
                 !output.lines().any(|line| line.starts_with(&marker)),
                 "{} should not retain unordered list marker {marker:?}",
                 logical.id,
@@ -62,8 +62,7 @@ pub(crate) fn fixture_has_table(file_name: &str) -> Result<bool> {
 fn contains_table_delimiter(fixture: &str) -> bool {
     fixture.lines().any(|line| {
         line.contains('|')
-            && line.split('|').any(|cell| {
-                let cell = cell.trim();
+            && line.split('|').map(str::trim).any(|cell| {
                 !cell.is_empty()
                     && cell
                         .chars()
@@ -107,16 +106,13 @@ fn unordered_fixture_markers(fixture: &str) -> Vec<String> {
 
 fn ordered_marker(line: &str) -> Option<OrderedMarker> {
     let indent_length = line.len() - line.trim_start().len();
-    let (digits, rest) = line[indent_length..].split_once('.')?;
-    rest.starts_with(' ')
-        .then_some(digits)
-        .filter(|digits| !digits.is_empty())?
-        .parse()
-        .ok()
-        .map(|number| OrderedMarker {
-            indent: line[..indent_length].to_string(),
-            number,
-        })
+    let (indent, content) = line.split_at_checked(indent_length)?;
+    let (digits, rest) = content.split_once('.')?;
+    rest.strip_prefix(' ')?;
+    Some(OrderedMarker {
+        indent: indent.to_owned(),
+        number: digits.parse().ok()?,
+    })
 }
 
 #[cfg(test)]

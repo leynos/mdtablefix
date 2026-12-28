@@ -365,7 +365,7 @@ proptest! {
             let run_start = end - fence_len;
             let run = bytes.get(run_start..end);
             prop_assert!(
-                run.is_some_and(|run| run.iter().all(|&byte| byte == b'`')),
+                run.is_some_and(|ticks| ticks.iter().all(|&byte| byte == b'`')),
                 "closing run {:?} is not exactly {fence_len} backticks",
                 text.get(run_start..end)
             );

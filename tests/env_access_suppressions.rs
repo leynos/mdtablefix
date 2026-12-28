@@ -288,7 +288,9 @@ fn no_source_allows_a_policy_lint() -> Result<()> {
 #[case::cli_config_fixture(2)]
 #[case::cli_git_fixture(3)]
 fn a_sanctioned_expect_is_not_an_offence(#[case] index: usize) -> Result<()> {
-    let (file, item) = SANCTIONED_ROOTS[index];
+    let &(file, item) = SANCTIONED_ROOTS
+        .get(index)
+        .context("case must identify a sanctioned root")?;
     let sanctioned = format!(
         concat!(
             "#[expect(clippy::disallowed_methods, reason = \"composition root\")]\n",

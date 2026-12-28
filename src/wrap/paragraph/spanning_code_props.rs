@@ -62,8 +62,8 @@ fn joining_text_with_mid_scalar_offset() -> impl Strategy<Value = (String, usize
 /// reached on every sample.
 fn absent_span_case() -> impl Strategy<Value = (String, usize, usize, Vec<String>)> {
     proptest::collection::vec(prop_oneof![Just('a'), Just('b'), Just('é')], 1..8).prop_map(
-        |content| {
-            let content: String = content.into_iter().collect();
+        |characters| {
+            let content: String = characters.into_iter().collect();
             let joined = format!("`{content}`");
             let lines = vec!["zz zz".to_owned()];
             (joined, 0, content.len() + 2, lines)
@@ -213,11 +213,10 @@ proptest! {
     /// or dropping prose.
     #[test]
     fn preserve_span_boundaries_keeps_lines_when_span_is_absent(
-        (joined, start, end, lines) in absent_span_case(),
+        (joined, start, end, original) in absent_span_case(),
         width in 1usize..24,
     ) {
-        let mut lines = lines;
-        let original = lines.clone();
+        let mut lines = original.clone();
 
         preserve_span_boundaries(
             &mut lines,

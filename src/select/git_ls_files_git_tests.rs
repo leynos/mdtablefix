@@ -39,10 +39,10 @@ fn names(listing: &CandidateListing) -> Vec<String> {
     names
 }
 
-fn write(root: &Utf8Path, name: &str, content: &str) {
+fn write(root: &Utf8Path, relative: &str, content: &str) {
     let directory =
         Dir::open_ambient_dir(root, ambient_authority()).expect("open fixture directory");
-    let name = Utf8Path::new(name);
+    let name = Utf8Path::new(relative);
     if let Some(parent) = name.parent().filter(|parent| !parent.as_str().is_empty()) {
         directory
             .create_dir_all(parent)
@@ -304,18 +304,18 @@ fn the_repository_query_reports_an_absent_program_as_such() {
 /// portably without a process to produce one.
 #[rstest]
 #[case(
-    GitListError::ProgramNotFound { program: "git".to_string() },
+    GitListError::ProgramNotFound { program: "git".to_owned() },
     "program_not_found"
 )]
 #[case(
     GitListError::Spawn {
-        command: "git ls-files".to_string(),
+        command: "git ls-files".to_owned(),
         source: io::Error::new(io::ErrorKind::PermissionDenied, "fixture"),
     },
     "spawn"
 )]
 #[case(
-    GitListError::NoGitDir { command: "git rev-parse".to_string() },
+    GitListError::NoGitDir { command: "git rev-parse".to_owned() },
     "no_git_dir"
 )]
 fn a_category_names_the_class_a_host_may_aggregate(

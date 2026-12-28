@@ -26,15 +26,14 @@ use wrap_output_predicates::{is_checklist_marker, is_space_padded_code_span};
 
 fn has_md038_code_span(rendered: &str) -> bool {
     let mut remaining = rendered;
-    while let Some(open_index) = remaining.find('`') {
-        let after_open = &remaining[open_index + 1..];
-        let Some(close_index) = after_open.find('`') else {
+    while let Some((_, after_open)) = remaining.split_once('`') {
+        let Some((content, tail)) = after_open.split_once('`') else {
             break;
         };
-        if is_space_padded_code_span(&after_open[..close_index]) {
+        if is_space_padded_code_span(content) {
             return true;
         }
-        remaining = &after_open[close_index + 1..];
+        remaining = tail;
     }
     false
 }
@@ -128,9 +127,8 @@ proptest! {
         );
         for line in &output {
             let backtick_count = line.chars().filter(|&ch| ch == '`').count();
-            prop_assert_eq!(
-                backtick_count % 2,
-                0,
+            prop_assert!(
+                backtick_count.is_multiple_of(2),
                 "line has an unclosed code span after wrapping: {:?}",
                 line
             );
@@ -351,7 +349,7 @@ proptest! {
     ) {
         prop_assume!(!body.ends_with(' '));
         let input = vec![
-            "4. Opens a code span at line end `".to_string(),
+            "4. Opens a code span at line end `".to_owned(),
             format!("   {body}`, {suffix}."),
         ];
         let output = wrap_text(&input, width);

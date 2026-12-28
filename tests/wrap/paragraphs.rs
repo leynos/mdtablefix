@@ -26,8 +26,11 @@ fn test_wrap_paragraph_with_long_word_parameterised(#[case] word_length: usize) 
     let long_word = "a".repeat(word_length);
     let input = lines_vec![&long_word];
     let output = process_stream(&input);
-    assert_eq!(output.len(), 1);
-    assert_eq!(output[0], long_word);
+    assert_eq!(
+        output,
+        [long_word],
+        "the long word must survive as one line"
+    );
 }
 
 #[test]
@@ -67,7 +70,7 @@ fn test_wrap_inline_code_at_line_start() {
     );
     let input = lines_vec![format!("{snippet} {suffix}")];
     let output = process_stream(&input);
-    assert!(output[0].starts_with(snippet));
+    assert!(output.first().is_some_and(|line| line.starts_with(snippet)));
 }
 
 #[test]
@@ -173,10 +176,9 @@ fn test_wrap_preserves_escaped_backticks_in_paragraph() {
 #[case("`fetch`ed")]
 #[case("`run`ning")]
 fn test_wrap_keeps_inline_code_suffix_on_same_line(#[case] snippet: &str) {
-    let close_backtick = snippet
-        .rfind('`')
+    let (_, orphaned_suffix) = snippet
+        .rsplit_once('`')
         .expect("snippet must contain inline code");
-    let orphaned_suffix = &snippet[close_backtick + 1..];
 
     let prefix = concat!(
         "When a scenario requires batched cleanup, collect the original values and ",
@@ -188,11 +190,10 @@ fn test_wrap_keeps_inline_code_suffix_on_same_line(#[case] snippet: &str) {
     assert!(output.len() > 1);
     for line in output.iter().skip(1) {
         let trimmed = line.trim_start();
-        let orphaned_at_start = trimmed.starts_with(orphaned_suffix) && {
-            let rest = &trimmed[orphaned_suffix.len()..];
+        let orphaned_at_start = trimmed.strip_prefix(orphaned_suffix).is_some_and(|rest| {
             rest.is_empty()
                 || rest.starts_with(|ch: char| ch.is_whitespace() || ch.is_ascii_punctuation())
-        };
+        });
         assert!(
             !orphaned_at_start,
             "inflectional suffix must not appear alone at line start: {output:?}"

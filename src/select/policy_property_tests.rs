@@ -63,7 +63,7 @@ fn verdict() -> impl Strategy<Value = Verdict> {
 }
 
 fn candidate() -> impl Strategy<Value = CandidatePath> {
-    (0..POOL.len()).prop_map(|index| at(POOL[index]))
+    prop::sample::select(POOL.to_vec()).prop_map(at)
 }
 
 fn candidate_and_verdict() -> impl Strategy<Value = Vec<(CandidatePath, Verdict)>> {
@@ -178,12 +178,14 @@ fn a_path_is_selected_exactly_when_it_matches_and_probes_as_a_regular_file() {
 /// test needs no shuffling dependency and the permutation is reproducible from
 /// the failing case alone.
 fn permute(items: &[CandidatePath], keys: &[u8]) -> Vec<CandidatePath> {
-    let mut order: Vec<usize> = (0..items.len()).collect();
-    order.sort_by_key(|index| (keys[*index], *index));
-    order
-        .into_iter()
-        .map(|index| items[index].clone())
-        .collect()
+    assert_eq!(
+        items.len(),
+        keys.len(),
+        "each candidate needs a permutation key"
+    );
+    let mut keyed: Vec<_> = keys.iter().copied().zip(items).collect();
+    keyed.sort_by_key(|(key, _)| *key);
+    keyed.into_iter().map(|(_, item)| item.clone()).collect()
 }
 
 fn candidates_and_keys() -> impl Strategy<Value = (Vec<CandidatePath>, Vec<u8>)> {

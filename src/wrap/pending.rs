@@ -81,11 +81,11 @@ fn resolve_or_fallback_continuation(
     writer: &mut ParagraphWriter<'_>,
     state: &mut ParagraphState,
 ) -> bool {
-    let continuation = state
+    let candidate = state
         .pending_prefix
         .as_ref()
         .and_then(|pending| pending_continuation_text(pending, line));
-    let Some(continuation) = continuation else {
+    let Some(continuation) = candidate else {
         writer.flush_paragraph(state);
         return false;
     };

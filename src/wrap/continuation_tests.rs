@@ -152,3 +152,28 @@ fn scan_continuation_filter_distinguishes_closed_and_open_spans() {
         Some(1)
     );
 }
+
+#[rstest::rstest]
+#[case::split_inside_scalar(1, 1)]
+#[case::tail_inside_scalar(2, 1)]
+#[case::split_past_buffer(usize::MAX, 1)]
+#[case::tail_past_buffer(2, usize::MAX)]
+fn invalid_reopen_offsets_leave_the_prefix_buffered(
+    #[case] split_at: usize,
+    #[case] new_len: usize,
+) {
+    let mut out = Vec::new();
+    let mut writer = ParagraphWriter::new(&mut out, 80);
+    let mut pending = pending_prefix(ContinuationMode::Normalize, "é字", 40);
+
+    assert!(
+        !reopen_pending_span(&mut writer, &mut pending, split_at, new_len),
+        "invalid offsets must not signal a completed span"
+    );
+    assert!(out.is_empty(), "invalid offsets emitted a segment: {out:?}");
+    assert_eq!(pending.rest, "é字", "pending text must remain intact");
+    assert!(
+        !pending.used_prefix,
+        "the original prefix must remain available"
+    );
+}

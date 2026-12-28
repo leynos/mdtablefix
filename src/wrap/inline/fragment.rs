@@ -57,8 +57,8 @@ impl InlineFragment {
     pub(super) fn new_observed(text: String, observer: &mut ObserverHandle<'_>) -> Self {
         let width = UnicodeWidthStr::width(text.as_str());
         let kind = classify_fragment(text.as_str());
-        if let Some(observer) = observer.as_deref_mut() {
-            observer.observe(Event::FragmentClassified {
+        if let Some(sink) = observer.as_deref_mut() {
+            sink.observe(Event::FragmentClassified {
                 token: text.as_str(),
                 kind,
             });
@@ -74,7 +74,7 @@ impl InlineFragment {
     pub(super) fn is_whitespace(&self) -> bool { self.kind == FragmentKind::Whitespace }
 
     /// Returns whether this fragment must move as an atomic unit.
-    pub(super) fn is_atomic(&self) -> bool {
+    pub(super) const fn is_atomic(&self) -> bool {
         matches!(
             self.kind,
             FragmentKind::InlineCode
@@ -120,12 +120,8 @@ pub(super) fn has_inline_code_structure(text: &str) -> bool {
         if fence_len == 0 {
             return false;
         }
-        // SAFETY: backtick (U+0060) is a one-byte ASCII codepoint, so the
-        // character count from `take_while` equals the byte length of the
-        // fence prefix. Slicing by `fence_len` is therefore a valid UTF-8
-        // boundary and will not panic.
-        let fence = &text[..fence_len];
-        text[fence_len..].contains(fence)
+        text.split_at_checked(fence_len)
+            .is_some_and(|(fence, rest)| rest.contains(fence))
     }
 
     let trimmed = text.trim_end_matches(is_trailing_punct);
@@ -142,13 +138,10 @@ fn contains_link_with_trailing_punctuation(text: &str) -> bool {
             return true;
         }
 
-        let Some(ch) = candidate.chars().next_back() else {
+        let Some(shorter) = candidate.strip_suffix(is_trailing_punct) else {
             return false;
         };
-        if !is_trailing_punct(ch) {
-            return false;
-        }
-        candidate = &candidate[..candidate.len() - ch.len_utf8()];
+        candidate = shorter;
     }
 }
 
@@ -282,7 +275,7 @@ mod tracing_tests {
     fn fragment_classification_does_not_log_fragment_text() {
         let mut observer = TracingObserver;
         let text = "[unmistakable-label](https://example.com/unmistakable-path)";
-        let _fragment = InlineFragment::new_observed(text.to_string(), &mut Some(&mut observer));
+        let _fragment = InlineFragment::new_observed(text.to_owned(), &mut Some(&mut observer));
         assert!(logs_contain("fragment classified"));
         assert!(!logs_contain("unmistakable-label"));
         assert!(!logs_contain("unmistakable-path"));

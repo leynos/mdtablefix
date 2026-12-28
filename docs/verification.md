@@ -438,7 +438,8 @@ unexamined assumption.
 - **Fence recognition and blockquote parsing.** Every obligation is stated over
   already-reduced `LineFeatures`, so none depends on the reduction being
   correct. The kernel body itself runs no regex; the reduction happens in
-  `src/wrap/fence.rs`, whose entry points are `#[cfg(not(verus_keep_ghost))]`.
+  `src/wrap/fence/mod.rs`, whose entry points are
+  `#[cfg(not(verus_keep_ghost))]`.
 - **The unclosed-block revert is caught executably, not by Verus.** Issue
   #486 asks that reverting `flush_unmatched_block` (now `flush_unclosed`) to
   ignore the conflict flag fail the proof. That function is part of the fold
@@ -524,14 +525,14 @@ unexamined assumption.
   ^(\s*)(`{3,}|~{3,})([A-Za-z0-9_+.,-]*)\s*$
   ```
 
-  `src/wrap/fence.rs:39` instead accepts any info string without a line
+  `src/wrap/fence/mod.rs:39` instead accepts any info string without a line
   terminator:
 
   ```text
   ^(\s*)(`{3,}|~{3,})([^\r\n]*)$
   ```
 
-  while the `trailing_blank` flag it derives (`src/wrap/fence.rs:115`) is
+  while the `trailing_blank` flag it derives (`src/wrap/fence/mod.rs:115`) is
   deliberately ASCII-only. That flag is load-bearing rather than decorative:
   the kernel's single closing rule requires it
   (`src/wrap/fence/kernel.rs:109`), so a same-marker line carrying an info

@@ -111,8 +111,12 @@ fn wrap_text_keeps_lines_separate_when_the_tail_does_not_reflow(
     #[case] expected: &str,
 ) {
     let input = lines(text);
-    let expected = lines(expected);
+    let expected_lines = lines(expected);
 
-    assert_eq!(wrap_text(&input, 80), expected);
+    assert_eq!(
+        wrap_text(&input, 80),
+        expected_lines,
+        "the unreflowed tail must stay separate"
+    );
     assert_fixed_point(&input);
 }

@@ -29,20 +29,19 @@ pub mod canonical;
 /// ```
 #[must_use]
 pub fn split_cells(line: &str) -> Vec<String> {
-    let trimmed = line.trim().trim_start_matches('|');
-    let trimmed = match trimmed.strip_suffix('|') {
+    let without_leading_pipes = line.trim().trim_start_matches('|');
+    let trimmed = match without_leading_pipes.strip_suffix('|') {
         Some(without_pipe)
             if without_pipe
                 .chars()
                 .rev()
                 .take_while(|character| *character == '\\')
                 .count()
-                % 2
-                == 0 =>
+                .is_multiple_of(2) =>
         {
             without_pipe
         }
-        _ => trimmed,
+        _ => without_leading_pipes,
     };
     let mut cells = Vec::new();
     let mut cell = String::new();
@@ -55,14 +54,14 @@ pub fn split_cells(line: &str) -> Vec<String> {
                 cell.push('|');
             }
             '|' => {
-                cells.push(cell.trim().to_string());
+                cells.push(cell.trim().to_owned());
                 cell.clear();
             }
             _ => cell.push(character),
         }
     }
 
-    cells.push(cell.trim().to_string());
+    cells.push(cell.trim().to_owned());
     cells
 }
 
@@ -97,12 +96,12 @@ pub(crate) fn format_separator_cells(widths: &[usize], sep_cells: &[String]) -> 
 
     sep_cells
         .iter()
-        .enumerate()
-        .map(|(i, cell)| {
+        .zip(widths)
+        .map(|(cell, &width)| {
             let trimmed = cell.trim();
             let left = trimmed.starts_with(':');
             let right = trimmed.ends_with(':');
-            let mut dashes = "-".repeat(widths[i].max(3));
+            let mut dashes = "-".repeat(width.max(3));
             if left {
                 dashes.remove(0);
                 dashes.insert(0, ':');
@@ -120,7 +119,7 @@ pub(crate) fn format_separator_cells(widths: &[usize], sep_cells: &[String]) -> 
 ///
 /// Parsing may consume or omit rows before formatting, so this guard prevents
 /// a stale separator position from removing unrelated table content.
-fn sep_index_within(idx: Option<usize>, len: usize) -> Option<usize> {
+const fn sep_index_within(idx: Option<usize>, len: usize) -> Option<usize> {
     match idx {
         Some(i) if i < len => Some(i),
         _ => None,
@@ -199,10 +198,13 @@ struct ParsedTable {
 /// Lines beginning with `\-` are removed after trimming. These lines escape a
 /// leading pipe marker and should not be part of the table.
 fn extract_indent_and_trim(lines: &[String]) -> (String, Vec<String>) {
-    let indent = crate::textproc::leading_indent(&lines[0]).to_string();
+    let Some(first) = lines.first() else {
+        return (String::new(), Vec::new());
+    };
+    let indent = crate::textproc::leading_indent(first).to_owned();
     let trimmed = lines
         .iter()
-        .map(|l| l.trim().to_string())
+        .map(|l| l.trim().to_owned())
         .filter(|l| !l.trim_start().starts_with("\\-"))
         .collect();
     (indent, trimmed)

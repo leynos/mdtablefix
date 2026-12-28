@@ -33,13 +33,13 @@ struct ContinuationChunk<'a> {
 
 impl<'a> ContinuationChunk<'a> {
     /// Pairs a chunk's text with its offset in the pending buffer.
-    fn new(text: &'a str, offset: usize) -> Self { Self { text, offset } }
+    const fn new(text: &'a str, offset: usize) -> Self { Self { text, offset } }
 
     /// Converts an offset within this chunk to an absolute pending-buffer offset.
     ///
     /// Returns `None` on overflow rather than wrapping, because a wrapped
     /// offset would name a plausible but wrong slice of the buffer.
-    fn absolute(self, within: usize) -> Option<usize> { self.offset.checked_add(within) }
+    const fn absolute(self, within: usize) -> Option<usize> { self.offset.checked_add(within) }
 }
 
 /// The fence the pending buffer holds, and the fence a chunk opens in its place.
@@ -71,7 +71,7 @@ fn split_reopen_span(chunk: ContinuationChunk<'_>, held: usize) -> Option<(usize
         0
     };
 
-    let remainder = &chunk.text[search_offset..];
+    let remainder = chunk.text.get(search_offset..)?;
     let (open_len, open_tail) = parse_open_code_span(remainder)?;
     if open_tail.is_empty() {
         return None;
@@ -193,8 +193,8 @@ fn closing_fence_tail_starts_word(continuation: &str, raw_fence: usize) -> bool 
     let Some(close_end) = position_after_close(continuation, 0, raw_fence) else {
         return false;
     };
-    continuation[close_end..]
-        .chars()
-        .next()
+    continuation
+        .get(close_end..)
+        .and_then(|tail| tail.chars().next())
         .is_some_and(|ch| ch.is_alphanumeric() || ch == '_')
 }

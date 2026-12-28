@@ -100,7 +100,7 @@ fn escapes_directory(path: &Path, resolved: &Path) -> bool {
     let parent = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
+        .unwrap_or_else(|| Path::new("."));
     let Ok(directory) = canonicalise(parent) else {
         return false;
     };
@@ -183,7 +183,7 @@ fn parent_capability(path: &Path) -> Option<(Dir, OsString)> {
     let parent = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
+        .unwrap_or_else(|| Path::new("."));
     let file_name = path.file_name()?.to_owned();
     let directory = Dir::open_ambient_dir(parent, ambient_authority()).ok()?;
 

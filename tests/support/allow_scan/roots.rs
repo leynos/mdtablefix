@@ -43,15 +43,9 @@ pub const SANCTIONED_ROOTS: [(&str, &str); 4] = [
 /// there while matching on Linux, which is a contract that guards one platform
 /// and not the other.
 fn path_is(path: &Utf8Path, expected: &str) -> bool {
-    let mut components = path.components().map(|component| component.as_str());
-    let mut wanted = expected.split('/');
-    loop {
-        match (components.next(), wanted.next()) {
-            (None, None) => return true,
-            (Some(actual), Some(expected)) if actual == expected => {}
-            _ => return false,
-        }
-    }
+    path.components()
+        .map(|component| component.as_str())
+        .eq(expected.split('/'))
 }
 
 /// Return whether an item-scoped `expect` at `path` sits on a sanctioned root.
@@ -61,10 +55,10 @@ fn path_is(path: &Utf8Path, expected: &str) -> bool {
 /// exists to report, and there is no item whose absence of a seam could have
 /// been argued.
 pub fn is_sanctioned(path: &Utf8Path, item: Option<&str>) -> bool {
-    let Some(item) = item else {
+    let Some(enclosing) = item else {
         return false;
     };
     SANCTIONED_ROOTS
         .iter()
-        .any(|(file, name)| *name == item && path_is(path, file))
+        .any(|(file, name)| *name == enclosing && path_is(path, file))
 }

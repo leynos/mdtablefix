@@ -87,10 +87,10 @@ fn renumber_footnotes_rewrites_definitions(
 fn renumber_footnotes_preserves_references_in_shared_fence_regions(#[case] mut input: Vec<String>) {
     let expected = strings(&[
         "First reference[^1].",
-        input[1].as_str(),
-        input[2].as_str(),
+        input.get(1).expect("fixture row 1").as_str(),
+        input.get(2).expect("fixture row 2").as_str(),
         "Fenced reference[^8].",
-        input[4].as_str(),
+        input.get(4).expect("fixture row 4").as_str(),
         "Second reference[^2].",
         "[^1]: First definition",
         "[^2]: Second definition",
@@ -179,19 +179,20 @@ mod proptest_tests {
                 .map(|(i, &n)| (n, i + 1))
                 .collect();
             for (i, &n) in numbers.iter().enumerate() {
-                let new_number = mapping[&n];
-                prop_assert_eq!(input[i].clone(), format!("Reference[^{new_number}]."));
+                let new_number = mapping.get(&n).expect("every generated identifier is mapped");
+                let expected_reference = format!("Reference[^{new_number}].");
+                prop_assert_eq!(input.get(i), Some(&expected_reference));
             }
 
             // 2. Fenced block is untouched, including its embedded `[^999]` ref.
             let fence_idx = numbers.len() + 1;
-            prop_assert_eq!(input[fence_idx].clone(), "```".to_owned());
-            prop_assert_eq!(input[fence_idx + 1].clone(), fenced_reference);
-            prop_assert_eq!(input[fence_idx + 2].clone(), "```".to_owned());
+            prop_assert_eq!(input.get(fence_idx).map(String::as_str), Some("```"));
+            prop_assert_eq!(input.get(fence_idx + 1).map(String::as_str), Some(fenced_reference.as_str()));
+            prop_assert_eq!(input.get(fence_idx + 2).map(String::as_str), Some("```"));
 
             // 3. Definitions are consecutively numbered 1..=unique.len() with no gaps.
             let header_re = Regex::new(r"^\[\^(\d+)\]:").expect("header regex compiles");
-            let mut seen_numbers: Vec<usize> = input[definitions_start..]
+            let mut seen_numbers: Vec<usize> = input.get(definitions_start..).expect("definition suffix must remain present")
                 .iter()
                 .filter_map(|line| {
                     header_re.captures(line).and_then(|c| c.get(1)?.as_str().parse().ok())

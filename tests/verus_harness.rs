@@ -262,15 +262,15 @@ fn ledger_check_requires_an_exact_declaration(
     let directory = materialised_ledger?;
     let output = run_ledger_check(directory.path());
 
-    assert_eq!(
-        output.status.code(),
-        Some(expected_status),
+    ensure!(
+        output.status.code() == Some(expected_status),
         "ledger fixture {fixture_name}"
     );
-    if let Some(expected_diagnostic) = expected_diagnostic {
-        assert_eq!(
-            String::from_utf8_lossy(&output.stdout).trim_end(),
-            expected_diagnostic
+    if let Some(diagnostic) = expected_diagnostic {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        ensure!(
+            stdout.trim_end() == diagnostic,
+            "expected {diagnostic:?}, got {stdout:?}"
         );
     }
     Ok(())
@@ -325,11 +325,14 @@ fn make_verus_selftest_accepts_only_a_rejected_smoke_proof(
         .output()
         .context("run make verus-selftest with fake prover-tools")?;
 
-    assert_eq!(output.status.success(), should_succeed);
-    if let Some(expected_diagnostic) = expected_diagnostic {
+    ensure!(
+        output.status.success() == should_succeed,
+        "unexpected smoke test verdict for {smoke_mode}"
+    );
+    if let Some(diagnostic) = expected_diagnostic {
         ensure!(
-            String::from_utf8_lossy(&output.stderr).contains(expected_diagnostic),
-            "expected self-test diagnostic: {expected_diagnostic}"
+            String::from_utf8_lossy(&output.stderr).contains(diagnostic),
+            "expected self-test diagnostic: {diagnostic}"
         );
     }
     let log = runner_log(&runner)?;

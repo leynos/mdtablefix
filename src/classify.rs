@@ -42,14 +42,14 @@ pub(crate) fn quote_depth(prefix: &str) -> usize {
 
 impl ListContinuationState {
     /// Forgets a list at a fence or other explicit block boundary.
-    pub(crate) fn reset(&mut self) {
+    pub(crate) const fn reset(&mut self) {
         self.active = None;
         self.has_blank_line = false;
     }
 
     /// Records a source line and returns the active list's content indentation.
     pub(crate) fn observe(&mut self, line: &str, classified: &ClassifiedLine<'_>) -> Option<usize> {
-        let prefix = &line[..line.len() - classified.body.len()];
+        let prefix = line.strip_suffix(classified.body)?;
         let quote_depth = quote_depth(prefix);
         let indent = structural_content_indent(line, classified.body);
 
@@ -111,13 +111,13 @@ pub(crate) fn list_content_indent(body: &str, indent: usize) -> usize {
     for ch in marker.chars().skip(marker_len) {
         match ch {
             ' ' => content_column += 1,
-            '\t' => content_column += 4 - content_column % 4,
+            '\t' => content_column += 4 - content_column.rem_euclid(4),
             _ => break,
         }
     }
-    let separator_width = content_column - marker_end;
-    let separator_width = if (1..=4).contains(&separator_width) {
-        separator_width
+    let measured_width = content_column - marker_end;
+    let separator_width = if (1..=4).contains(&measured_width) {
+        measured_width
     } else {
         1
     };
@@ -126,13 +126,13 @@ pub(crate) fn list_content_indent(body: &str, indent: usize) -> usize {
 
 /// Measures indentation after blockquote markers, or at the outer line edge.
 pub(crate) fn structural_content_indent(line: &str, body: &str) -> usize {
-    let prefix = &line[..line.len() - body.len()];
+    let prefix = line.strip_suffix(body).unwrap_or_default();
     let source = if prefix.contains('>') { body } else { line };
-    let mut columns = 0;
+    let mut columns = 0usize;
     for ch in source.chars() {
         match ch {
             ' ' => columns += 1,
-            '\t' => columns += 4 - columns % 4,
+            '\t' => columns += 4 - columns.rem_euclid(4),
             _ => break,
         }
     }
@@ -161,12 +161,12 @@ pub(crate) fn is_setext_pair(
     underline: &str,
     underline_ctx: &ClassifyCtx,
 ) -> bool {
-    let candidate = candidate.chars().collect::<Vec<_>>();
-    let underline = underline.chars().collect::<Vec<_>>();
+    let candidate_chars = candidate.chars().collect::<Vec<_>>();
+    let underline_chars = underline.chars().collect::<Vec<_>>();
     crate::classify_kernel::consumers::is_setext_pair_seq(
-        &candidate,
+        &candidate_chars,
         candidate_ctx,
-        &underline,
+        &underline_chars,
         underline_ctx,
     )
 }
@@ -213,17 +213,20 @@ pub(crate) fn classify_line_with_body<'line>(
 ) -> ClassifiedLine<'line> {
     let chars = line.chars().collect::<Vec<_>>();
     let KernelClassification { class, body_start } = classify_seq(&chars, ctx);
-    let body_start = byte_offset_at_char_index(line, body_start);
+    let byte_start = byte_offset_at_char_index(line, body_start);
 
     ClassifiedLine {
         class,
-        body: &line[body_start..],
+        body: line.get(byte_start..).unwrap_or_default(),
     }
 }
 
 /// Maps a Unicode scalar offset to the corresponding checked UTF-8 byte offset.
 fn byte_offset_at_char_index(line: &str, CharIndex(target): CharIndex) -> usize {
-    debug_assert!(target <= line.chars().count());
+    debug_assert!(
+        target <= line.chars().count(),
+        "scalar offset {target} exceeds line length"
+    );
     line.char_indices()
         .nth(target)
         .map_or(line.len(), |(byte_offset, _)| byte_offset)

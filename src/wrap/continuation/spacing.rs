@@ -54,7 +54,8 @@ pub(super) fn should_emit_verbatim_for_width(text: &str, state: &ParagraphState)
         + UnicodeWidthStr::width(text);
 
     let closes_pending_span_at_end = position_after_close(text, 0, open_fence_len)
-        .is_some_and(|close_end| text[close_end..].trim().is_empty())
+        .and_then(|close_end| text.get(close_end..))
+        .is_some_and(|tail| tail.trim().is_empty())
         && matches!(
             scan_continuation_span_state(text, open_fence_len),
             None | Some(0)
@@ -104,7 +105,7 @@ pub(super) fn join_pending_continuation(
 /// length matches the currently open fence (i.e. the chunk begins with the
 /// span's closing fence). `leading_run_len` is the precomputed length of any
 /// such opening backtick run, as returned by `opening_fence_run_len`.
-pub(super) fn leading_run_needs_space(
+pub(super) const fn leading_run_needs_space(
     leading_run_len: Option<usize>,
     open_fence_len: usize,
     opener_at_eol: bool,

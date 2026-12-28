@@ -39,6 +39,7 @@ verified_loop_function! {
     ///
     /// `line_ok("a\nb")` is false. Every earlier character is known to satisfy the line
     /// boundary contract.
+    #[expect(clippy::indexing_slicing, reason = "Verus proves the loop index is below the collected character count")]
     fn line_ok(text: &str) -> bool;
     ensures(out =>
         out == (forall|i: int| 0 <= i < text@.len() ==> text@[i] != '\n' && text@[i] != '\r'),
@@ -70,6 +71,7 @@ verified_loop_function! {
     ///
     /// Lines `"a"` and `"b"` are accepted. Any line containing a carriage return or line feed
     /// is rejected before parsing.
+    #[expect(clippy::indexing_slicing, reason = "Verus proves the loop bounds each line read by the input length")]
     fn input_lines_ok(lines: &[String]) -> bool;
     ensures(out =>
         out == lines_ok(strings_view(lines@)),
@@ -111,6 +113,7 @@ verified_loop_function! {
     ///
     /// The interior `"a \\| b | c"` yields two cells, with `"a | b"` first. The escape guard
     /// runs before the boundary guard.
+    #[expect(clippy::indexing_slicing, reason = "Verus proves the scan stays below end, bounded by the line length")]
     fn split_cells(line: &[char], start: usize, end: usize) -> Vec<String>;
     requires(
         start <= end <= line@.len(),
@@ -276,6 +279,7 @@ verified_loop_function! {
     ///     "ragged rows must be rejected"
     /// );
     /// ```
+    #[expect(clippy::indexing_slicing, reason = "Verus proves the two-line minimum and loop guard bound all line reads")]
     pub fn canonical_parse(lines: &[String]) -> Option<Table>;
     ensures(out =>
         match out {

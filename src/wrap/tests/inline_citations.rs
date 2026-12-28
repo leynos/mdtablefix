@@ -18,13 +18,12 @@ use super::super::wiring::wrap_preserving_code;
 fn citation_link_starts(expected_citation: &str) -> Vec<String> {
     let mut markers = Vec::new();
     let mut remaining = expected_citation;
-    while let Some(open_index) = remaining.find('[') {
-        let candidate = &remaining[open_index..];
-        let Some(close_index) = candidate.find("](") else {
+    while let Some((_, candidate)) = remaining.split_once('[') {
+        let Some((label, tail)) = candidate.split_once("](") else {
             break;
         };
-        markers.push(candidate[..close_index + 2].to_string());
-        remaining = &candidate[close_index + 2..];
+        markers.push(format!("[{label}]("));
+        remaining = tail;
     }
     markers
 }

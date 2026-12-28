@@ -87,17 +87,17 @@ pub fn nested_ordered_list_strategy() -> impl Strategy<Value = String> {
 
 /// Generates a prefixed line: a bullet, task, ordered, quote, or footnote line.
 fn prefixed_line_strategy() -> impl Strategy<Value = String> {
-    let marker = prop_oneof![
-        3 => Just("- ".to_string()),
-        1 => Just("- [ ] ".to_string()),
-        2 => Just("1. ".to_string()),
+    let markers = prop_oneof![
+        3 => Just("- ".to_owned()),
+        1 => Just("- [ ] ".to_owned()),
+        2 => Just("1. ".to_owned()),
         2 => ordered_marker_strategy(),
-        2 => Just("> ".to_string()),
-        1 => Just("[^1]: ".to_string()),
-        1 => Just("  - ".to_string()),
+        2 => Just("> ".to_owned()),
+        1 => Just("[^1]: ".to_owned()),
+        1 => Just("  - ".to_owned()),
     ];
 
-    (marker, prose_strategy(), tail_strategy())
+    (markers, prose_strategy(), tail_strategy())
         .prop_map(|(marker, prose, tail)| format!("{marker}{prose}{tail}"))
 }
 
@@ -118,7 +118,7 @@ fn prefixed_block_strategy() -> impl Strategy<Value = String> {
         prefixed_line_strategy(),
         prop::option::of(continuation_strategy()),
     )
-        .prop_map(|(line, continuation)| match continuation {
+        .prop_map(|(line, optional_line)| match optional_line {
             Some(continuation) => format!("{line}\n{continuation}"),
             None => line,
         })
@@ -169,13 +169,13 @@ fn fence_shape_strategy() -> impl Strategy<Value = FenceShape> {
         // line at all, and be shorter than the opener, so the shortest opener
         // admits none. `option::of` over an empty range would panic, hence the
         // explicit degenerate case.
-        let interior_len = if opener_len > MIN_FENCE_RUN {
+        let lengths = if opener_len > MIN_FENCE_RUN {
             prop::option::of(MIN_FENCE_RUN..opener_len).boxed()
         } else {
             Just(None).boxed()
         };
 
-        interior_len.prop_map(move |interior_len| FenceShape {
+        lengths.prop_map(move |interior_len| FenceShape {
             marker,
             opener_len,
             interior_len,
@@ -215,9 +215,9 @@ fn fence_interior_strategy(shape: FenceShape) -> impl Strategy<Value = String> {
 /// an interior shorter run stays literal content.
 pub fn fenced_block_strategy() -> impl Strategy<Value = String> {
     (fence_shape_strategy(), any::<bool>()).prop_flat_map(|(shape, is_unmatched)| {
-        let interior = prop::collection::vec(fence_interior_strategy(shape), 1..=4);
+        let interiors = prop::collection::vec(fence_interior_strategy(shape), 1..=4);
 
-        interior.prop_map(move |interior| {
+        interiors.prop_map(move |interior| {
             let opener: String = std::iter::repeat_n(shape.marker, shape.opener_len).collect();
             let closer = (!is_unmatched).then(|| opener.clone());
 
@@ -266,7 +266,7 @@ pub fn table_cell_strategy() -> impl Strategy<Value = String> {
         characters
             .into_iter()
             .map(|character| match character {
-                '|' => "\\|".to_string(),
+                '|' => "\\|".to_owned(),
                 other => other.to_string(),
             })
             .collect()
@@ -293,7 +293,7 @@ fn table_strategy() -> impl Strategy<Value = String> {
     )
         .prop_map(|(delimiter, header, body)| {
             std::iter::once(header)
-                .chain(std::iter::once(delimiter.to_string()))
+                .chain(std::iter::once(delimiter.to_owned()))
                 .chain(body)
                 .collect::<Vec<_>>()
                 .join("\n")
@@ -351,17 +351,17 @@ fn element_strategy() -> impl Strategy<Value = String> {
         4 => prose_strategy(),
         4 => prefixed_block_strategy(),
         2 => nested_ordered_list_strategy(),
-        2 => proptest::sample::select(BREAK_SPELLINGS).prop_map(str::to_string),
+        2 => proptest::sample::select(BREAK_SPELLINGS).prop_map(str::to_owned),
         2 => adjacency_strategy()
-            .prop_map(|(document, _, _)| document.trim_end_matches('\n').to_string()),
+            .prop_map(|(document, _, _)| document.trim_end_matches('\n').to_owned()),
         2 => fenced_block_strategy(),
         2 => crate::bracket_reference_seam_strategy(),
         2 => table_strategy(),
         2 => hard_break_paragraph_strategy(),
         2 => overlong_code_span_paragraph_strategy(),
         1 => prose_strategy().prop_map(|title| format!("{title}\n-----")),
-        1 => Just("[1] and text... here".to_string()),
-        1 => Just("**bold**`code`".to_string()),
+        1 => Just("[1] and text... here".to_owned()),
+        1 => Just("**bold**`code`".to_owned()),
         1 => Just(String::new()),
     ]
 }

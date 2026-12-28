@@ -82,13 +82,13 @@ fn a_failure_that_is_not_absence_is_reported_unchanged(#[case] kind: ErrorKind) 
 #[rstest]
 fn a_read_that_fails_under_a_file_is_not_an_absence(
     temp_root: io::Result<TempDir>,
-) -> io::Result<()> {
-    let temp_root = temp_root?;
-    let root = as_path(&temp_root)?;
+) -> anyhow::Result<()> {
+    let directory = temp_root?;
+    let root = as_path(&directory)?;
     let gone = root.join("gone.md");
-    assert_eq!(
-        classify_unreadable(&gone, io::Error::from(ErrorKind::NotFound)).ok(),
-        Some(PathKind::Missing),
+    anyhow::ensure!(
+        classify_unreadable(&gone, io::Error::from(ErrorKind::NotFound)).ok()
+            == Some(PathKind::Missing),
         "gone.md is gone, and that is the answer the selection has a rule for"
     );
 
@@ -96,9 +96,8 @@ fn a_read_that_fails_under_a_file_is_not_an_absence(
     let through_a_file = root.join("blocker/guide.md");
     let error = classify_unreadable(&through_a_file, io::Error::from(ErrorKind::NotFound))
         .expect_err("a path through a file is not an absence");
-    assert_eq!(
-        error.kind(),
-        ErrorKind::NotADirectory,
+    anyhow::ensure!(
+        error.kind() == ErrorKind::NotADirectory,
         "the kind Unix reports for it, reported on every platform"
     );
     Ok(())
@@ -112,14 +111,14 @@ fn a_read_that_fails_under_a_file_is_not_an_absence(
 #[rstest]
 fn a_read_that_fails_where_the_whole_path_is_gone_is_an_absence(
     temp_root: io::Result<TempDir>,
-) -> io::Result<()> {
-    let temp_root = temp_root?;
-    let root = as_path(&temp_root)?;
+) -> anyhow::Result<()> {
+    let directory = temp_root?;
+    let root = as_path(&directory)?;
     let path = root.join("gone/sub/guide.md");
 
-    assert_eq!(
-        classify_unreadable(&path, io::Error::from(ErrorKind::NotFound)).ok(),
-        Some(PathKind::Missing),
+    anyhow::ensure!(
+        classify_unreadable(&path, io::Error::from(ErrorKind::NotFound)).ok()
+            == Some(PathKind::Missing),
         "a subtree that is gone is absent, not unreachable"
     );
     Ok(())
@@ -169,12 +168,14 @@ fn a_failure_reading_an_ancestor_is_reported_rather_than_walked_past() {
 /// Confinement that could not be established must not be reported as
 /// confinement, and a selection over a tree that is not there names nothing.
 #[rstest]
-fn a_root_that_does_not_exist_confines_nothing(temp_root: io::Result<TempDir>) -> io::Result<()> {
-    let temp_root = temp_root?;
-    let root = as_path(&temp_root)?;
+fn a_root_that_does_not_exist_confines_nothing(
+    temp_root: io::Result<TempDir>,
+) -> anyhow::Result<()> {
+    let directory = temp_root?;
+    let root = as_path(&directory)?;
     let gone = root.join("gone");
 
-    assert!(
+    anyhow::ensure!(
         !confined_to(&gone, &at("/canonical/guide.md"))
             .expect("an absent root is not a failure to read it"),
         "a root that cannot be resolved confines nothing"
@@ -192,17 +193,18 @@ fn a_root_that_does_not_exist_confines_nothing(temp_root: io::Result<TempDir>) -
 /// ancestors rather than its own failure alone, the kind asserted below is the
 /// same on every platform, including the one that reports it as absence.
 #[rstest]
-fn a_root_that_cannot_be_resolved_is_reported(temp_root: io::Result<TempDir>) -> io::Result<()> {
-    let temp_root = temp_root?;
-    let root = as_path(&temp_root)?;
+fn a_root_that_cannot_be_resolved_is_reported(
+    temp_root: io::Result<TempDir>,
+) -> anyhow::Result<()> {
+    let directory = temp_root?;
+    let root = as_path(&directory)?;
     write(&root, "blocker", "not a directory\n")?;
     let unreachable = root.join("blocker/sub");
 
     let error = confined_to(&unreachable, &at("/canonical/guide.md"))
         .expect_err("a root that cannot be resolved is a failure, not confinement");
-    assert_eq!(
-        error.kind(),
-        ErrorKind::NotADirectory,
+    anyhow::ensure!(
+        error.kind() == ErrorKind::NotADirectory,
         "a root behind a file is present, not absent: {error:?}"
     );
     Ok(())

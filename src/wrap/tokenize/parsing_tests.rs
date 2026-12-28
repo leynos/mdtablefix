@@ -188,7 +188,7 @@ proptest! {
     fn parse_link_text_respects_backslash_parity(run in 0usize..8) {
         let text = format!("[{}]", "\\".repeat(run));
         let result = parse_link_text(&text, 0);
-        if run % 2 == 0 {
+        if run.is_multiple_of(2) {
             prop_assert_eq!(result, Some(text.len()));
         } else {
             prop_assert_eq!(result, None);
@@ -215,7 +215,7 @@ proptest! {
     fn parse_link_url_respects_backslash_parity(run in 0usize..8) {
         let text = format!("({})", "\\".repeat(run));
         let result = parse_link_url(&text, 0);
-        if run % 2 == 0 {
+        if run.is_multiple_of(2) {
             prop_assert_eq!(result, Some(text.len()));
         } else {
             prop_assert_eq!(result, None);

@@ -108,7 +108,7 @@ fn inline_code_tail_carry_fits(
 ///
 /// A one-fragment line has no internal break to protect, so its trailing space
 /// carries forward with it rather than being merged backwards.
-fn is_lone_space_after_single_fragment(
+const fn is_lone_space_after_single_fragment(
     line_is_single_space: bool,
     previous_line_has_single_fragment: bool,
 ) -> bool {

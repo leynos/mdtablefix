@@ -29,7 +29,7 @@ pub(super) fn identity(document: &SourceDocument<'_>) -> String {
         document
             .body()
             .lines()
-            .map(str::to_string)
+            .map(str::to_owned)
             .collect::<Vec<_>>()
             .as_slice(),
     )
@@ -43,7 +43,7 @@ pub(super) fn align(document: &SourceDocument<'_>) -> String {
     document.render(
         ALIGNED
             .lines()
-            .map(str::to_string)
+            .map(str::to_owned)
             .collect::<Vec<_>>()
             .as_slice(),
     )
@@ -62,14 +62,17 @@ pub(super) fn fixture(name: &str, content: &str) -> Result<(TempDir, Dir)> {
         .map_err(|path| anyhow::anyhow!("the temporary directory path is not UTF-8: {path:?}"))?;
     let directory =
         Dir::open_ambient_dir(&path, ambient_authority()).context("open directory capability")?;
-    let name = Utf8Path::new(name);
-    if let Some(parent) = name.parent().filter(|parent| !parent.as_str().is_empty()) {
+    let fixture_path = Utf8Path::new(name);
+    if let Some(parent) = fixture_path
+        .parent()
+        .filter(|parent| !parent.as_str().is_empty())
+    {
         directory
             .create_dir_all(parent)
             .with_context(|| format!("create fixture parent directory {parent}"))?;
     }
     directory
-        .write(name, content)
+        .write(fixture_path, content)
         .with_context(|| format!("write fixture {name}"))?;
 
     Ok((dir, directory))

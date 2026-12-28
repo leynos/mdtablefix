@@ -165,8 +165,8 @@ proptest! {
     ) {
         let rows = ["| A | B |", "|---|---|", "| 1 | 2 |", "| 3 | 4 |"];
         let mut input = String::new();
-        for (index, ending) in endings.iter().enumerate() {
-            input.push_str(rows[index % rows.len()]);
+        for (row, ending) in rows.iter().cycle().zip(&endings) {
+            input.push_str(row);
             input.push_str(ending);
         }
 

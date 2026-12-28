@@ -56,13 +56,9 @@ fn assert_no_spurious_leading_spaces(output: &[String]) {
         }
 
         assert!(
-            line.starts_with(&list_indent),
-            "list continuation line must preserve indent {list_indent:?}: {line:?}"
-        );
-        let content = &line[list_indent.len()..];
-        assert!(
-            !content.starts_with(' '),
-            "spurious carry whitespace after list indent on line {index}: {line:?}"
+            line.strip_prefix(&list_indent)
+                .is_some_and(|content| !content.starts_with(' ')),
+            "line {index} must preserve indent {list_indent:?} without extra spaces: {line:?}",
         );
     }
 }
@@ -124,15 +120,15 @@ fn wrap_issue_291_nested_ordered_list_fixture() {
 fn prose_word_strategy() -> impl Strategy<Value = String> {
     prop::collection::vec(
         prop_oneof![
-            Just("alpha".to_string()),
-            Just("beta".to_string()),
-            Just("gamma".to_string()),
-            Just("delta".to_string()),
-            Just("epsilon".to_string()),
-            Just("zeta".to_string()),
-            Just("observation".to_string()),
-            Just("evidence".to_string()),
-            Just("discovery".to_string()),
+            Just("alpha".to_owned()),
+            Just("beta".to_owned()),
+            Just("gamma".to_owned()),
+            Just("delta".to_owned()),
+            Just("epsilon".to_owned()),
+            Just("zeta".to_owned()),
+            Just("observation".to_owned()),
+            Just("evidence".to_owned()),
+            Just("discovery".to_owned()),
         ],
         8..20,
     )
@@ -142,13 +138,13 @@ fn prose_word_strategy() -> impl Strategy<Value = String> {
 fn inline_code_span_strategy() -> impl Strategy<Value = String> {
     prop::collection::vec(
         prop_oneof![
-            Just("Constraints".to_string()),
-            Just("Tolerances".to_string()),
-            Just("errors".to_string()),
-            Just("kani-smoke".to_string()),
-            Just("4.1.2".to_string()),
-            Just("4.2.*".to_string()),
-            Just("--file".to_string()),
+            Just("Constraints".to_owned()),
+            Just("Tolerances".to_owned()),
+            Just("errors".to_owned()),
+            Just("kani-smoke".to_owned()),
+            Just("4.1.2".to_owned()),
+            Just("4.2.*".to_owned()),
+            Just("--file".to_owned()),
         ],
         1..4,
     )
@@ -163,11 +159,11 @@ fn inline_code_span_strategy() -> impl Strategy<Value = String> {
 
 fn list_prefix_strategy() -> impl Strategy<Value = String> {
     prop_oneof![
-        Just("- ".to_string()),
-        Just("* ".to_string()),
-        Just("+ ".to_string()),
-        Just("- [ ] ".to_string()),
-        Just("- [x] ".to_string()),
+        Just("- ".to_owned()),
+        Just("* ".to_owned()),
+        Just("+ ".to_owned()),
+        Just("- [ ] ".to_owned()),
+        Just("- [x] ".to_owned()),
         (1usize..3).prop_map(|n| format!("{n}. ")),
         (10usize..20).prop_map(|n| format!("{n}. ")),
         (1usize..3).prop_map(|n| format!("{}  - ", "  ".repeat(n))),
@@ -201,20 +197,19 @@ proptest! {
         let leading_spaces = line.chars().take_while(|&c| c == ' ').count();
         prop_assume!(leading_spaces < 4);
         prop_assume!(line.len() > 80);
-        let input = vec![line];
         let expected_prefix = BULLET_RE
-            .captures(&input[0])
+            .captures(&line)
             .and_then(|captures| captures.get(1))
             .expect("wrapping must preserve a list prefix")
             .as_str();
-        let output = process_stream(&input);
+        let output = process_stream(std::slice::from_ref(&line));
         prop_assert!(output.len() > 1, "expected wrapping to occur");
         prop_assert!(
-            output[0].starts_with(expected_prefix),
+            output.first().is_some_and(|first| first.starts_with(expected_prefix)),
             "first line must retain the canonical list prefix"
         );
         prop_assert!(
-            output.iter().all(|line| line.len() <= 80),
+            output.iter().all(|wrapped| wrapped.len() <= 80),
             "wrapped lines must not exceed 80 columns"
         );
         assert_no_spurious_leading_spaces(&output);

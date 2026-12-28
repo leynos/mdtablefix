@@ -20,12 +20,11 @@ use super::{
 proptest::proptest! {
     #[test]
     fn wrap_preserving_code_keeps_supported_punctuation_with_links(
-        punctuation_index in 0..TRAILING_PUNCTUATION_CHARS.len(),
+        punctuation in proptest::sample::select(TRAILING_PUNCTUATION_CHARS),
         pad_len in 0usize..24,
         wrap_width in 24usize..96,
         url_slug in "[a-z]{3,12}",
     ) {
-        let punctuation = TRAILING_PUNCTUATION_CHARS[punctuation_index];
         let prefix = "lead ".repeat(pad_len);
         let link = format!("[link](docs/{url_slug}.md){punctuation}");
         let input = format!("{prefix}{link} trailing words force wrapping");
@@ -43,11 +42,10 @@ proptest::proptest! {
 
     #[test]
     fn wrap_preserving_code_keeps_supported_punctuation_with_code_spans(
-        punctuation_index in 0..TRAILING_PUNCTUATION_CHARS.len(),
+        punctuation in proptest::sample::select(TRAILING_PUNCTUATION_CHARS),
         pad_len in 0usize..24,
         wrap_width in 24usize..96,
     ) {
-        let punctuation = TRAILING_PUNCTUATION_CHARS[punctuation_index];
         let prefix = "lead ".repeat(pad_len);
         let code_span = format!("`code-{pad_len}`{punctuation}");
         let input = format!("{prefix}{code_span} trailing words force wrapping");
@@ -141,7 +139,7 @@ fn wrap_preserving_code_couples_opening_paren_before_inline_code() {
     let lines = wrap_preserving_code(text, 80);
     for window in lines.windows(2) {
         assert!(
-            !window[0].ends_with('('),
+            window.first().is_some_and(|line| !line.ends_with('(')),
             "opening parenthesis must not be stranded at line end: {lines:?}"
         );
     }
@@ -325,7 +323,7 @@ fn wrap_preserving_code_preserves_intentional_leading_whitespace_on_first_line(
         expected.iter().map(|&s| s.to_owned()).collect::<Vec<_>>()
     );
     assert!(
-        lines[0].starts_with("  "),
+        lines.first().is_some_and(|line| line.starts_with("  ")),
         "first line must preserve intentional leading whitespace"
     );
     for line in lines.iter().skip(1) {

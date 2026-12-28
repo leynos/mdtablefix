@@ -94,7 +94,7 @@ fn a_regular_file_is_identified_by_an_absolute_canonical_path(
     let PathKind::RegularFile(identity) = probe(&root, "docs/guide.md")? else {
         anyhow::bail!("docs/guide.md is a regular file");
     };
-    assert!(
+    anyhow::ensure!(
         Utf8Path::new(identity.as_str()).is_absolute(),
         "{identity:?}"
     );
@@ -102,14 +102,11 @@ fn a_regular_file_is_identified_by_an_absolute_canonical_path(
     // where the platform spells the separator the other way round. A canonical
     // path is also the platform's own spelling of the absolute path, which on
     // Windows prefixes it with the verbatim marker.
-    assert!(
+    anyhow::ensure!(
         Utf8Path::new(identity.as_str()).ends_with(Utf8Path::new("docs").join("guide.md")),
         "{identity:?}"
     );
-    assert_eq!(
-        Utf8Path::new(identity.as_str()).file_name(),
-        Some("guide.md")
-    );
+    anyhow::ensure!(Utf8Path::new(identity.as_str()).file_name() == Some("guide.md"));
     Ok(())
 }
 
@@ -127,13 +124,13 @@ fn a_symlink_is_a_link_even_when_its_target_is_a_regular_file(
     // The premise: following the link would report a regular file, so this case
     // fails for an implementation that reads `metadata` rather than
     // `symlink_metadata`.
-    assert!(
+    anyhow::ensure!(
         std::fs::metadata(root.join("alias.md"))
             .expect("follow the fixture symlink")
             .is_file(),
         "the link must point at a regular file, or the case proves nothing"
     );
-    assert_eq!(probe(&root, "alias.md")?, PathKind::Symlink);
+    anyhow::ensure!(probe(&root, "alias.md")? == PathKind::Symlink);
     Ok(())
 }
 
@@ -159,14 +156,14 @@ fn a_candidate_behind_a_symlinked_directory_is_outside_the_root(
 
     // The premise: the candidate is a regular file where the link points, so
     // this case fails for an implementation that never leaves `root`.
-    assert!(
+    anyhow::ensure!(
         elsewhere.join("guide.md").is_file(),
         "the link must point at a regular file, or the case proves nothing"
     );
-    assert_eq!(probe(&root, "docs/guide.md")?, PathKind::OutsideRoot);
+    anyhow::ensure!(probe(&root, "docs/guide.md")? == PathKind::OutsideRoot);
 
     let selected = selected_in(&root, &[at("docs/guide.md")])?;
-    assert!(
+    anyhow::ensure!(
         selected.is_empty(),
         "a candidate that leaves the tree is not selected, got {selected:?}"
     );
@@ -186,20 +183,22 @@ fn in_tree_links_preserve_candidate_confinement(
 ) -> Result<()> {
     let temp_root = temp_root_result?;
     let root = as_path(&temp_root)?;
-    let (fixture_name, link_name, link_message, invariant_message) = match root_alias {
-        Some(alias) => (
-            "real/docs/guide.md",
-            alias,
-            "link the fixture root",
-            "a root named through a link is the same tree as the one it names",
-        ),
-        None => (
+    let (fixture_name, link_name, link_message, invariant_message) = root_alias.map_or(
+        (
             "real/guide.md",
             "docs",
             "link the fixture directory",
             "a link to a directory inside the tree is still inside the tree",
         ),
-    };
+        |alias| {
+            (
+                "real/docs/guide.md",
+                alias,
+                "link the fixture root",
+                "a root named through a link is the same tree as the one it names",
+            )
+        },
+    );
     write(&root, fixture_name, "|A|B|\n")?;
     let link_path = root.join(link_name);
     std::os::unix::fs::symlink("real", &link_path)
@@ -207,7 +206,7 @@ fn in_tree_links_preserve_candidate_confinement(
     let aliased_root = root_alias.map(|alias| root.join(alias));
     let probe_root = aliased_root.as_deref().unwrap_or(root.as_path());
 
-    assert!(
+    anyhow::ensure!(
         matches!(
             probe(probe_root, "docs/guide.md")?,
             PathKind::RegularFile(_)
@@ -221,10 +220,9 @@ fn in_tree_links_preserve_candidate_confinement(
 fn an_absent_path_is_missing(#[from(temp_root)] temp_root_result: Result<TempDir>) -> Result<()> {
     let temp_root = temp_root_result?;
     let root = as_path(&temp_root)?;
-    assert_eq!(probe(&root, "docs/gone.md")?, PathKind::Missing);
-    assert_eq!(
-        probe(&root, "docs/gone.md/deeper.md")?,
-        PathKind::Missing,
+    anyhow::ensure!(probe(&root, "docs/gone.md")? == PathKind::Missing);
+    anyhow::ensure!(
+        probe(&root, "docs/gone.md/deeper.md")? == PathKind::Missing,
         "a path whose parent is absent is not a regular file"
     );
     Ok(())
@@ -237,7 +235,7 @@ fn a_directory_is_neither_a_regular_file_nor_a_symlink(
     let temp_root = temp_root_result?;
     let root = as_path(&temp_root)?;
     std::fs::create_dir_all(root.join("docs")).expect("create the fixture directory");
-    assert_eq!(probe(&root, "docs")?, PathKind::Other);
+    anyhow::ensure!(probe(&root, "docs")? == PathKind::Other);
     Ok(())
 }
 
@@ -264,8 +262,8 @@ fn a_symbolic_link_loop_is_an_error_rather_than_a_missing_file(
     let error = AmbientPathProbe::new(&root)
         .probe(&at("a/guide.md"))
         .expect_err("a link loop is not an absence, and not an answer");
-    assert_eq!(error.path, at("a/guide.md"));
-    assert_eq!(error.kind, ProbeFailureKind::Unreadable);
+    anyhow::ensure!(error.path == at("a/guide.md"));
+    anyhow::ensure!(error.kind == ProbeFailureKind::Unreadable);
     Ok(())
 }
 
@@ -277,9 +275,8 @@ fn an_absolute_candidate_is_probed_where_it_points(
     let root = as_path(&temp_root)?;
     write(&root, "docs/guide.md", "|A|B|\n")?;
     let absolute = root.join("docs/guide.md");
-    assert_eq!(
-        probe(&root, absolute.as_str())?,
-        probe(&root, "docs/guide.md")?,
+    anyhow::ensure!(
+        probe(&root, absolute.as_str())? == probe(&root, "docs/guide.md")?,
         "a candidate is not re-rooted when it is already absolute"
     );
     Ok(())
@@ -304,9 +301,8 @@ fn selection_over_a_real_tree_takes_regular_files_alone(
             at("draft.markdown"),
         ],
     )?;
-    assert_eq!(
-        selected,
-        vec![at("docs/guide.md")],
+    anyhow::ensure!(
+        selected == [at("docs/guide.md")],
         "a directory named like a document, an absent file, and a name with a configured \
          extension that does not exist are all excluded"
     );
@@ -335,23 +331,20 @@ fn two_hard_links_are_two_identities_and_neither_is_dropped(
 
     let first = std::fs::metadata(root.join("a.md")).expect("read the fixture");
     let second = std::fs::metadata(root.join("b.md")).expect("read the fixture");
-    assert_eq!(
-        first.ino(),
-        second.ino(),
+    anyhow::ensure!(
+        first.ino() == second.ino(),
         "the fixture must present one inode under two names"
     );
-    assert_eq!(first.nlink(), 2, "the fixture must be a hard-link pair");
+    anyhow::ensure!(first.nlink() == 2, "the fixture must be a hard-link pair");
 
-    assert_ne!(
-        probe(&root, "a.md")?,
-        probe(&root, "b.md")?,
+    anyhow::ensure!(
+        probe(&root, "a.md")? != probe(&root, "b.md")?,
         "two directory entries must keep two identities"
     );
 
     let selected = selected_in(&root, &[at("a.md"), at("b.md")])?;
-    assert_eq!(
-        selected,
-        vec![at("a.md"), at("b.md")],
+    anyhow::ensure!(
+        selected == [at("a.md"), at("b.md")],
         "neither link may be dropped, or formatting it would leave the other stale"
     );
     Ok(())

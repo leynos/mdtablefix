@@ -127,7 +127,11 @@ fn wrap_text_keeps_parenthesised_month_day_year_intact() {
         output.iter().any(|line| line.contains("(July 4, 2008)")),
         "parenthesised date should stay atomic: {output:?}"
     );
-    assert_eq!(output.join(" "), input[0]);
+    assert_eq!(
+        output.join(" "),
+        input.join(" "),
+        "wrapping changed the source text"
+    );
 }
 
 #[test]
@@ -141,7 +145,11 @@ fn wrap_text_keeps_quoted_ordinal_date_intact() {
             .any(|line| line.contains("\"25th December 2025")),
         "quoted ordinal date should stay atomic: {output:?}"
     );
-    assert_eq!(output.join(" "), input[0]);
+    assert_eq!(
+        output.join(" "),
+        input.join(" "),
+        "wrapping changed the source text"
+    );
 }
 
 #[test]
@@ -154,7 +162,11 @@ fn wrap_text_partial_date_not_grouped() {
     assert!(!output.iter().any(|line| line.contains("December 2025")));
     // Rejoining with single spaces checks content preservation after wrapping;
     // these prose fixtures deliberately avoid significant repeated spacing.
-    assert_eq!(output.join(" "), input[0]);
+    assert_eq!(
+        output.join(" "),
+        input.join(" "),
+        "wrapping changed the source text"
+    );
 }
 
 #[rstest]

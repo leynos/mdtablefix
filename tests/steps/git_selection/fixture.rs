@@ -170,10 +170,10 @@ fn walk_snapshot(
     directory: &Path,
     entries: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<()> {
-    for entry in fs::read_dir(directory)
+    for result in fs::read_dir(directory)
         .with_context(|| format!("read fixture directory {}", directory.display()))?
     {
-        let entry = entry
+        let entry = result
             .with_context(|| format!("read entry in fixture directory {}", directory.display()))?;
         record_snapshot_entry(root, &entry, entries)?;
     }

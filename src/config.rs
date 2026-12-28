@@ -120,8 +120,10 @@ impl Settings {
             // A typed path always means a file run: a positional argument is the
             // user's own statement of what to act on, so it outranks a
             // configured `git` rather than being silently overridden by it.
-            git: config.git.unwrap_or(cli.selects_from_git()) && cli.files.is_empty(),
-            include_untracked: config.include_untracked.unwrap_or(cli.includes_untracked()),
+            git: config.git.unwrap_or_else(|| cli.selects_from_git()) && cli.files.is_empty(),
+            include_untracked: config
+                .include_untracked
+                .unwrap_or_else(|| cli.includes_untracked()),
             // The conflict guard's override is an invocation, not a setting:
             // a committed file must not be able to disable a safety check on
             // the user's behalf. See `schema::CONFIGURED_ARGUMENTS`.

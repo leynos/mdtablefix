@@ -43,7 +43,7 @@ fn shellflags_assignment(line: &str) -> Option<(&'static str, &str)> {
     let rest = line.trim_start().strip_prefix(".SHELLFLAGS")?.trim_start();
     let (operator, argument) = ASSIGNMENTS
         .iter()
-        .find_map(|operator| rest.strip_prefix(operator).map(|rest| (*operator, rest)))?;
+        .find_map(|operator| rest.strip_prefix(operator).map(|value| (*operator, value)))?;
     Some((
         operator,
         argument.split('#').next().unwrap_or_default().trim(),

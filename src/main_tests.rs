@@ -68,8 +68,9 @@ fn no_opts() -> FormatOpts {
 /// Opens a directory capability on an ambient path, mirroring the CLI's
 /// only filesystem boundary.
 fn open_dir(path: &std::path::Path) -> std::io::Result<Dir> {
-    let utf8 = Utf8PathBuf::from_path_buf(path.to_path_buf())
-        .map_err(|path| std::io::Error::other(format!("non-UTF-8 path: {}", path.display())))?;
+    let utf8 = Utf8PathBuf::from_path_buf(path.to_path_buf()).map_err(|invalid| {
+        std::io::Error::other(format!("non-UTF-8 path: {}", invalid.display()))
+    })?;
     Dir::open_ambient_dir(&utf8, ambient_authority())
 }
 
@@ -86,7 +87,7 @@ fn as_utf8(path: &std::path::Path) -> anyhow::Result<&Utf8Path> {
 fn entry_names(path: &std::path::Path) -> anyhow::Result<Vec<String>> {
     let mut names: Vec<String> = fs::read_dir(path)
         .with_context(|| format!("read directory: {}", path.display()))?
-        .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()))
+        .map(|result| result.map(|entry| entry.file_name().to_string_lossy().into_owned()))
         .collect::<std::io::Result<_>>()
         .with_context(|| format!("read entries in directory: {}", path.display()))?;
     names.sort();
@@ -236,7 +237,7 @@ fn stdin_output_keeps_its_terminator_contract() {
     let windows = SourceDocument::parse("a\r\nb\r\n");
     assert_eq!(render_stdin_output(&unix, &[]), "\n");
     assert_eq!(render_stdin_output(&windows, &[]), "\r\n");
-    let lines = vec!["| A | B |".to_string()];
+    let lines = vec!["| A | B |".to_owned()];
     assert_eq!(
         render_stdin_output(&windows, &lines),
         "| A | B |\r\n",
@@ -294,12 +295,12 @@ fn stdin_boundary_reports_the_line_ending_counts(no_opts: FormatOpts) {
 fn prose_word_strategy() -> impl Strategy<Value = String> {
     prop::collection::vec(
         prop_oneof![
-            Just("alpha".to_string()),
-            Just("beta".to_string()),
-            Just("gamma".to_string()),
-            Just("delta".to_string()),
-            Just("evidence".to_string()),
-            Just("formatting".to_string()),
+            Just("alpha".to_owned()),
+            Just("beta".to_owned()),
+            Just("gamma".to_owned()),
+            Just("delta".to_owned()),
+            Just("evidence".to_owned()),
+            Just("formatting".to_owned()),
         ],
         1..20,
     )
@@ -315,9 +316,9 @@ proptest! {
         let input = format!(
             "{prose}\n\n| Name | Notes |\n|---|---|\n| {table_cell} | value |\n"
         );
-        let directory = tempdir()
+        let temporary = tempdir()
             .map_err(|error| TestCaseError::fail(error.to_string()))?;
-        let directory = open_dir(directory.path())
+        let directory = open_dir(temporary.path())
             .map_err(|error| TestCaseError::fail(error.to_string()))?;
         let formatted_path = Utf8Path::new("formatted.md");
         let rewritten_path = Utf8Path::new("rewritten.md");
@@ -355,7 +356,7 @@ proptest! {
         prop_assert_eq!(written, contents);
         let names = entry_names(dir.path())
             .map_err(|error| TestCaseError::fail(error.to_string()))?;
-        prop_assert_eq!(names, vec!["sample.md".to_string()]);
+        prop_assert_eq!(names, vec!["sample.md".to_owned()]);
     }
 
     /// A failure after the temporary file exists must remove it, whatever
@@ -376,6 +377,6 @@ proptest! {
         prop_assert!(dir.path().join("target.md").is_dir());
         let names = entry_names(dir.path())
             .map_err(|error| TestCaseError::fail(error.to_string()))?;
-        prop_assert_eq!(names, vec!["target.md".to_string()]);
+        prop_assert_eq!(names, vec!["target.md".to_owned()]);
     }
 }

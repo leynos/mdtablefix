@@ -350,7 +350,7 @@ fn an_unreadable_marker_is_an_unanswered_question_rather_than_an_absent_one(
     #[case] expected: Option<bool>,
 ) {
     match (marker_present(test), expected) {
-        (Ok(present), Some(expected)) => assert_eq!(present, expected),
+        (Ok(present), Some(answer)) => assert_eq!(present, answer, "incorrect marker presence"),
         (Err(error), None) => assert_eq!(error.kind(), io::ErrorKind::PermissionDenied),
         (outcome, _) => panic!("the marker test was read as {outcome:?}"),
     }

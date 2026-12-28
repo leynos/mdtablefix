@@ -1,3 +1,7 @@
+# Match Netsuke's test boundary. Shared helpers outside a test context
+# must still propagate errors, as must production code.
+allow-expect-in-tests = true
+
 # Environment-access policy (docs/adrs/0012-environment-seam-taxonomy.md).
 #
 # Behaviour that depends on a process environment variable takes that value as

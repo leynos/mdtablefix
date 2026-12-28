@@ -866,7 +866,7 @@ exits `0` over drifting files and `2` when a file cannot be read or rewritten.
 Every mode shares one assessment. `driver::analyse` reads the file once through
 a `ReadOnlyDir`, parses it with `SourceDocument::parse`, and formats it once
 with the single `Formatter` closure built by `formatting_closure` in
-`src/command.rs`, constructed once at the call site in `src/main.rs`. The
+`src/command/mod.rs`, constructed once at the call site in `src/main.rs`. The
 changed-or-unchanged decision is a byte comparison, `Assessment::is_changed`,
 and this one shared assessment is what stops a reporting mode disagreeing with
 `--in-place` about what the formatter would write.

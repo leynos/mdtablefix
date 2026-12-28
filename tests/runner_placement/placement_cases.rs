@@ -271,11 +271,10 @@ fn a_matrix_row_is_judged_on_its_own_expression(
     let all: reader::Workflows = [("x.yml".to_owned(), parse(&source)?)].into();
     ensure!(placement::placed_jobs(&all).len() == 1, "not inventoried");
     let expressions = placement::placement_expressions(&all);
-    ensure!(
-        expressions.len() == 1,
-        "expected the one Ubicloud row: {expressions:?}"
-    );
-    let faults = placement::placement_faults(&expressions[0].1, "ubicloud-standard-2");
+    let [(_, expression)] = expressions.as_slice() else {
+        anyhow::bail!("expected the one Ubicloud row: {expressions:?}");
+    };
+    let faults = placement::placement_faults(expression, "ubicloud-standard-2");
     ensure!(
         faults.len() == expected,
         "expected {expected}, saw {faults:?}"
@@ -312,12 +311,11 @@ fn a_matrix_naming_ubicloud_elsewhere_is_inventoried_and_rejected() -> Result<()
     let all: reader::Workflows = [("x.yml".to_owned(), parse(source)?)].into();
     ensure!(placement::placed_jobs(&all).len() == 1, "not inventoried");
     let expressions = placement::placement_expressions(&all);
+    let [(_, expression)] = expressions.as_slice() else {
+        anyhow::bail!("expected one entry: {expressions:?}");
+    };
     ensure!(
-        expressions.len() == 1,
-        "expected one entry: {expressions:?}"
-    );
-    ensure!(
-        !placement::placement_faults(&expressions[0].1, "ubicloud-standard-2").is_empty(),
+        !placement::placement_faults(expression, "ubicloud-standard-2").is_empty(),
         "not rejected: {expressions:?}"
     );
     Ok(())
@@ -346,11 +344,10 @@ fn a_top_level_matrix_list_is_judged_entry_by_entry(
     );
     let all: reader::Workflows = [("x.yml".to_owned(), parse(&source)?)].into();
     let expressions = placement::placement_expressions(&all);
-    ensure!(
-        expressions.len() == 1,
-        "expected the one Ubicloud entry: {expressions:?}"
-    );
-    let faults = placement::placement_faults(&expressions[0].1, "ubicloud-standard-2");
+    let [(_, expression)] = expressions.as_slice() else {
+        anyhow::bail!("expected the one Ubicloud entry: {expressions:?}");
+    };
+    let faults = placement::placement_faults(expression, "ubicloud-standard-2");
     ensure!(
         faults.len() == expected,
         "expected {expected}, saw {faults:?}"
@@ -368,12 +365,11 @@ fn a_matrix_property_is_matched_without_regard_to_case() -> Result<()> {
     let source = matrix_job("${{ matrix.Runner }}", &format!("\"{ESTATE}\""));
     let all: reader::Workflows = [("x.yml".to_owned(), parse(&source)?)].into();
     let expressions = placement::placement_expressions(&all);
+    let [(_, expression)] = expressions.as_slice() else {
+        anyhow::bail!("the row was not found: {expressions:?}");
+    };
     ensure!(
-        expressions.len() == 1,
-        "the row was not found: {expressions:?}"
-    );
-    ensure!(
-        placement::placement_faults(&expressions[0].1, "ubicloud-standard-2").is_empty(),
+        placement::placement_faults(expression, "ubicloud-standard-2").is_empty(),
         "a valid expression was rejected"
     );
     Ok(())

@@ -13,27 +13,82 @@ use super::*;
 fn element_detection() {
     let dom: RcDom =
         parse_document(RcDom::default(), ParseOpts::default()).one("<table></table>".to_owned());
-    let html = dom.document.children.borrow()[0].clone();
-    let body = html.children.borrow()[1].clone();
-    let table = body.children.borrow()[0].clone();
-    assert!(is_element(&table, "table"));
-    assert!(is_element(&table, "TABLE"));
-    assert!(!is_element(&table, "tr"));
+    let html = dom
+        .document
+        .children
+        .borrow()
+        .first()
+        .expect("fixture should contain html")
+        .clone();
+    let body = html
+        .children
+        .borrow()
+        .get(1)
+        .expect("fixture should contain body")
+        .clone();
+    let table = body
+        .children
+        .borrow()
+        .first()
+        .expect("fixture should contain table")
+        .clone();
+    assert!(is_element(&table, "table"), "table tag must match");
+    assert!(
+        is_element(&table, "TABLE"),
+        "tag matching must ignore ASCII case"
+    );
+    assert!(!is_element(&table, "tr"), "a table is not a row");
 }
 
 #[test]
 fn table_cell_detection() {
     let dom: RcDom = parse_document(RcDom::default(), ParseOpts::default())
         .one("<table><tr><th>a</th><td>b</td></tr></table>".to_owned());
-    let html = dom.document.children.borrow()[0].clone();
-    let body = html.children.borrow()[1].clone();
-    let table = body.children.borrow()[0].clone();
-    let tbody = table.children.borrow()[0].clone();
-    let tr = tbody.children.borrow()[0].clone();
-    let th = tr.children.borrow()[0].clone();
-    let td = tr.children.borrow()[1].clone();
-    assert!(is_table_cell(&th));
-    assert!(is_table_cell(&td));
+    let html = dom
+        .document
+        .children
+        .borrow()
+        .first()
+        .expect("fixture should contain html")
+        .clone();
+    let body = html
+        .children
+        .borrow()
+        .get(1)
+        .expect("fixture should contain body")
+        .clone();
+    let table = body
+        .children
+        .borrow()
+        .first()
+        .expect("fixture should contain table")
+        .clone();
+    let tbody = table
+        .children
+        .borrow()
+        .first()
+        .expect("fixture should contain tbody")
+        .clone();
+    let tr = tbody
+        .children
+        .borrow()
+        .first()
+        .expect("fixture should contain tr")
+        .clone();
+    let th = tr
+        .children
+        .borrow()
+        .first()
+        .expect("fixture should contain th")
+        .clone();
+    let td = tr
+        .children
+        .borrow()
+        .get(1)
+        .expect("fixture should contain td")
+        .clone();
+    assert!(is_table_cell(&th), "header must be a table cell");
+    assert!(is_table_cell(&td), "data must be a table cell");
 }
 
 #[test]

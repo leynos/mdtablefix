@@ -37,6 +37,7 @@ verified_loop_function! {
     /// Drops line breaks without substituting in-band parser sentinels.
     ///
     /// `remove_line_breaks("a\r\nb")` returns `"ab"`. All other characters retain their order.
+    #[expect(clippy::indexing_slicing, reason = "Verus proves the loop bounds both reads by the character count")]
     fn remove_line_breaks(text: &str) -> String;
     ensures(out =>
         out@ == filter_breaks(text@),
@@ -82,6 +83,7 @@ verified_loop_function! {
     ///
     /// Cells `" a\n "` and `" b "` become `"a"` and `"b"`. Line breaks are removed before edge
     /// padding is trimmed.
+    #[expect(clippy::indexing_slicing, reason = "Verus proves the scan stays within the input cell sequence")]
     fn sanitize_cells(cells: &[String]) -> Vec<String>;
     ensures(out =>
         out.len() == cells.len(),
@@ -111,6 +113,7 @@ verified_loop_function! {
     /// Recognizes rows with no remaining content after normalization.
     ///
     /// A row of two empty cells is empty. The scan stops at the first remaining payload.
+    #[expect(clippy::indexing_slicing, reason = "Verus proves the loop reads only indices below the row length")]
     fn is_empty_row(row: &[String]) -> bool;
     ensures(out =>
         out == (forall|i: int| 0 <= i < row.len() ==> row@[i]@.len() == 0),
@@ -137,6 +140,7 @@ verified_loop_function! {
     ///
     /// For `"a | b"` followed by `"--- | ---:"`, recovery retains one row, two alignments and a
     /// two-column bound.
+    #[expect(clippy::indexing_slicing, reason = "Verus proves the scan bounds each read by the raw line count")]
     fn recover_rows(raw: &[String]) -> (Vec<Vec<String>>, Vec<Align>, usize);
     ensures(result =>
         result.2 >= 1,
@@ -239,6 +243,7 @@ verified_loop_function! {
     ///
     /// No recovered rows at one column produce one empty header cell. Every returned row has
     /// the same column count.
+    #[expect(clippy::indexing_slicing, reason = "Verus proves the loop bounds each read by the recovered row count")]
     fn rectangular_rows(rows: Vec<Vec<String>>, columns: usize) -> Vec<Vec<String>>;
     requires(
         columns >= 1,
@@ -320,9 +325,9 @@ verified_kernel_function! {
         wf(out@),
     );
     before {
-        let (rows, align, columns) = recover_rows(raw);
-        let align = pad_align(align, columns);
-        let rows = rectangular_rows(rows, columns);
+        let (recovered, markers, columns) = recover_rows(raw);
+        let align = pad_align(markers, columns);
+        let rows = rectangular_rows(recovered, columns);
     }
     proof_after {
 

@@ -18,9 +18,9 @@ prop_compose! {
             0..=12,
         ),
     ) -> (Vec<String>, Vec<String>) {
-        let mut prefix = vec!["---".to_string()];
+        let mut prefix = vec!["---".to_owned()];
         prefix.extend(yaml_lines);
-        prefix.push(closer.to_string());
+        prefix.push(closer.to_owned());
         (prefix, body_lines)
     }
 }
@@ -59,9 +59,9 @@ proptest! {
         input.extend(body.clone());
         let mut received = Vec::new();
 
-        let _output = process_with_frontmatter(&input, |body| {
-            received = body.to_vec();
-            body.to_vec()
+        let _output = process_with_frontmatter(&input, |content| {
+            received = content.to_vec();
+            content.to_vec()
         });
 
         prop_assert_eq!(&received, &body);

@@ -14,9 +14,9 @@ use test_macros::traced_test;
 use super::replace_file;
 use crate::wrap::tracing_snapshot_support::normalize_event_lines;
 
-/// Opens a directory capability for `path`.
-fn open_dir(path: &std::path::Path) -> Dir {
-    let path = Utf8Path::from_path(path).expect("UTF-8 temporary directory");
+/// Opens a directory capability for `original`.
+fn open_dir(original: &std::path::Path) -> Dir {
+    let path = Utf8Path::from_path(original).expect("UTF-8 temporary directory");
     Dir::open_ambient_dir(path, ambient_authority()).expect("open directory capability")
 }
 
@@ -35,22 +35,22 @@ fn snapshots_successful_replacement_events() {
         written.replace(normalize_event_lines(lines, "temporary file written"));
         (!written.borrow().is_empty())
             .then_some(())
-            .ok_or_else(|| "expected temporary file written event".to_string())
+            .ok_or_else(|| "expected temporary file written event".to_owned())
     });
-    let written = written.into_inner();
+    let written_event = written.into_inner();
 
     let replaced = RefCell::new(String::new());
     logs_assert(|lines| {
         replaced.replace(normalize_event_lines(lines, "target replaced"));
         (!replaced.borrow().is_empty())
             .then_some(())
-            .ok_or_else(|| "expected target replaced event".to_string())
+            .ok_or_else(|| "expected target replaced event".to_owned())
     });
-    let replaced = replaced.into_inner();
+    let replaced_event = replaced.into_inner();
 
     insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("in-place-temporary-file-written-event", written);
-        insta::assert_snapshot!("in-place-target-replaced-event", replaced);
+        insta::assert_snapshot!("in-place-temporary-file-written-event", written_event);
+        insta::assert_snapshot!("in-place-target-replaced-event", replaced_event);
     });
 }
 
@@ -73,7 +73,7 @@ fn reports_replacement_failure_event() {
             .iter()
             .any(|line| line.contains("replacement failed") && line.contains("error_category="))
             .then_some(())
-            .ok_or_else(|| "expected replacement failed event".to_string())
+            .ok_or_else(|| "expected replacement failed event".to_owned())
     });
 }
 
@@ -96,11 +96,11 @@ fn snapshots_declined_symlink_event() {
         declined.replace(normalize_event_lines(lines, "rewrite declined"));
         (!declined.borrow().is_empty())
             .then_some(())
-            .ok_or_else(|| "expected rewrite declined event".to_string())
+            .ok_or_else(|| "expected rewrite declined event".to_owned())
     });
-    let declined = declined.into_inner();
+    let declined_event = declined.into_inner();
 
     insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("in-place-rewrite-declined-event", declined);
+        insta::assert_snapshot!("in-place-rewrite-declined-event", declined_event);
     });
 }

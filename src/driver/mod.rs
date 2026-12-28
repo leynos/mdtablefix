@@ -31,7 +31,7 @@ use mdtablefix::{
 };
 pub use reporting::{ExitStatus, Mode, exit_status, report_line_endings};
 use reporting::{listed, render_diff};
-pub(crate) use run::execute;
+pub(crate) use run::{execute, write_diagnostic};
 // The document-boundary helpers are reached only by the composition root's own
 // tests, which pin their behaviour from `src/main_tests.rs`.
 #[cfg(test)]

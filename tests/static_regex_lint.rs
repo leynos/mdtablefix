@@ -68,7 +68,9 @@ const PROHIBITED_FORMS: &[&str] = &[
 
 #[rstest]
 fn rejects_prohibited_lazy_wrapper_form(#[values(0, 1, 2, 3, 4, 5)] index: usize) {
-    let label = PROHIBITED_FORMS[index];
+    let label = *PROHIBITED_FORMS
+        .get(index)
+        .expect("case selects a prohibited form");
     let dir = scan_dir_with(label).expect("stage the labelled fixture");
 
     let output = run_guard(utf8(dir.path()).expect("temporary path is UTF-8"), None)

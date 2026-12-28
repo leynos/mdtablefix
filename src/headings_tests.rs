@@ -49,12 +49,18 @@ fn converts_setext_headings(#[case] input: Vec<String>, #[case] expected: Vec<St
 fn emitted_setext_heading_is_atx(#[case] input: Vec<String>, #[case] expected: &str) {
     let output = convert_setext_headings(&input);
 
-    assert_eq!(output, vec![expected.to_string()]);
+    assert_eq!(output, vec![expected.to_owned()]);
     assert_eq!(
-        crate::classify::classify_line(&output[0], &ClassifyCtx::default()),
+        crate::classify::classify_line(
+            output.first().expect("one converted heading"),
+            &ClassifyCtx::default()
+        ),
         LineClass::AtxHeading,
     );
-    let next_pass = vec![output[0].clone(), input[1].clone()];
+    let next_pass = vec![
+        output.first().expect("one converted heading").clone(),
+        input.get(1).expect("fixture underline").clone(),
+    ];
     assert_eq!(convert_setext_headings(&next_pass), next_pass);
 }
 
@@ -231,8 +237,8 @@ fn converts_digit_prefixed_paragraphs(#[case] input: Vec<String>, #[case] expect
 /// The canonical break is structural and cannot become Setext candidate text.
 #[test]
 fn canonical_break_is_not_consumed_as_setext_text() {
-    let break_line = crate::breaks::canonical_break().to_string();
-    let input = vec![break_line, "---".to_string()];
+    let break_line = crate::breaks::canonical_break().to_owned();
+    let input = vec![break_line, "---".to_owned()];
 
     assert_eq!(convert_setext_headings(&input), input);
 }

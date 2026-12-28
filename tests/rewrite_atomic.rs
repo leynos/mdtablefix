@@ -84,7 +84,7 @@ fn assert_read_only(path: &Path) {
 fn large_table() -> String {
     let mut text = String::from("|Name|Value|\n|--|--|\n");
     for row in 0..200 {
-        let _ = writeln!(text, "|name-{row}|value-{row}|");
+        writeln!(text, "|name-{row}|value-{row}|").expect("write fixture row to String");
     }
     text
 }
@@ -95,7 +95,10 @@ fn rewrite_with(operation: &str, path: &Path) -> std::io::Result<()> {
     match operation {
         "rewrite" => rewrite(path),
         "rewrite_no_wrap" => rewrite_no_wrap(path),
-        other => panic!("unknown rewrite operation {other}"),
+        other => Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!("unknown rewrite operation {other}"),
+        )),
     }
 }
 

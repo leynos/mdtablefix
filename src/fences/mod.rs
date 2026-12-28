@@ -72,7 +72,7 @@ fn is_null_lang(s: &str) -> bool {
 /// assert_eq!(indent, "  ");
 /// ```
 fn normalize_specifier(line: &str) -> (String, String) {
-    let indent = crate::textproc::leading_indent(line).to_string();
+    let indent = crate::textproc::leading_indent(line).to_owned();
     let cleaned = line
         .trim()
         .split(',')
@@ -114,9 +114,9 @@ fn normalize_specifier(line: &str) -> (String, String) {
 pub fn attach_orphan_specifiers(lines: &[String]) -> Vec<String> {
     let mut out = Vec::with_capacity(lines.len());
     let mut tracker = FenceTracker::new();
-    let mut lines = lines.iter().peekable();
+    let mut remaining = lines.iter().peekable();
 
-    while let Some(line) = lines.next() {
+    while let Some(line) = remaining.next() {
         let fence = tracker.observe_source_line(line);
         if fence.was_in_fence {
             out.push(line.clone());
@@ -130,7 +130,7 @@ pub fn attach_orphan_specifiers(lines: &[String]) -> Vec<String> {
         let (spec, indent) = normalize_specifier(line);
         if ORPHAN_LANG_RE.is_match(&spec) && out.last().is_none_or(|l: &String| l.trim().is_empty())
         {
-            attach_to_next_fence(&mut lines, &spec, &indent, &mut out, line, &mut tracker);
+            attach_to_next_fence(&mut remaining, &spec, &indent, &mut out, line, &mut tracker);
             continue;
         }
 

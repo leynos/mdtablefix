@@ -303,11 +303,8 @@ pub(crate) fn detect_separator(
 }
 
 /// Reports whether an explicit separator is absent or has the wrong number of columns.
-fn invalid_separator(sep_cells: Option<&Vec<String>>, max_cols: usize) -> bool {
-    match sep_cells {
-        Some(c) => c.len() != max_cols,
-        None => true,
-    }
+const fn invalid_separator(sep_cells: Option<&Vec<String>>, max_cols: usize) -> bool {
+    !matches!(sep_cells, Some(cells) if cells.len() == max_cols)
 }
 
 /// Reports whether an invalid explicit separator should promote the second row.

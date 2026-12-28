@@ -32,7 +32,7 @@ pub struct ReadOnlyDir(Dir);
 impl ReadOnlyDir {
     /// Wraps a directory capability, discarding write access.
     #[must_use]
-    pub fn new(directory: Dir) -> Self { Self(directory) }
+    pub const fn new(directory: Dir) -> Self { Self(directory) }
 
     /// Reads `name` as UTF-8 text.
     ///
@@ -100,15 +100,15 @@ impl Inputs {
         if files.is_empty() {
             return Ok(Self::Stdin);
         }
-        let files = files
+        let paths = files
             .into_iter()
             .map(|path| {
                 Utf8PathBuf::from_path_buf(path)
-                    .map_err(|path| anyhow!("converting {} to a UTF-8 path", path.display()))
+                    .map_err(|invalid| anyhow!("converting {} to a UTF-8 path", invalid.display()))
             })
             .collect::<anyhow::Result<Vec<_>>>()?;
 
-        Ok(Self::Files(files))
+        Ok(Self::Files(paths))
     }
 }
 

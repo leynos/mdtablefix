@@ -41,14 +41,15 @@ fn stable_event_start(line: &str) -> &str {
         .filter_map(|level| {
             line.find(level).filter(|&index| {
                 index == 0
-                    || line[..index]
-                        .chars()
-                        .next_back()
+                    || line
+                        .get(..index)
+                        .and_then(|prefix| prefix.chars().next_back())
                         .is_some_and(char::is_whitespace)
             })
         })
         .min()
-        .map_or(line, |index| &line[index..])
+        .and_then(|index| line.get(index..))
+        .unwrap_or(line)
 }
 
 #[cfg(test)]

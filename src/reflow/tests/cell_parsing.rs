@@ -14,7 +14,10 @@ fn parse_cells_marks_leading_empty_cells_without_reparsing() {
             "tail".to_owned(),
         ]]
     );
-    assert!(cells[0].leading_empty);
+    assert!(
+        cells.first().is_some_and(|cell| cell.leading_empty),
+        "first cell must be marked empty"
+    );
 }
 
 #[test]
@@ -30,8 +33,14 @@ fn parse_cells_preserves_adjacent_interior_empty_cell() {
             "ROW_END".to_owned(),
         ]]
     );
-    assert!(cells[0].leading_empty);
-    assert!(!cells[2].leading_empty);
+    assert!(
+        cells.first().is_some_and(|cell| cell.leading_empty),
+        "first cell must be marked empty"
+    );
+    assert!(
+        cells.get(2).is_some_and(|cell| !cell.leading_empty),
+        "third cell must be an interior empty cell"
+    );
 }
 
 #[test]

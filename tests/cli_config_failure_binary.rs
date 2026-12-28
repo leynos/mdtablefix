@@ -317,7 +317,7 @@ fn an_unusable_extension_list_names_its_key(
 fn an_unreadable_configuration_file_is_an_error_exit_two(
     #[case] locked: &'static str,
     #[case] is_selected: bool,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> anyhow::Result<()> {
     let fixture = Fixture::new();
     fixture.write("xdg/mdtablefix/config.toml", "ellipsis = true\n");
     let path = fixture.write(locked, "wrap = true\n");
@@ -334,19 +334,24 @@ fn an_unreadable_configuration_file_is_an_error_exit_two(
     allow_read(&path);
 
     if permissions_ignored {
-        eprintln!("skipped: this process ignores permission bits, so the read cannot fail");
+        use std::io::Write as _;
+
+        writeln!(
+            std::io::stderr().lock(),
+            "skipped: this process ignores permission bits, so the read cannot fail"
+        )?;
         return Ok(());
     }
 
     assert_failure(&run, 2, &[locked]);
-    assert!(
+    anyhow::ensure!(
         run.stderr.to_lowercase().contains("permission denied"),
         "the diagnostic states why the read failed: {}",
         run.stderr
     );
     let untouched = std::fs::read_to_string(fixture.root().join("drift.md"))?;
-    assert_eq!(
-        untouched, RAGGED,
+    anyhow::ensure!(
+        untouched == RAGGED,
         "a run that could not load its configuration must not touch the input"
     );
 

@@ -294,7 +294,7 @@ fn assert_every_break_spelling_survives_a_wrap() {
     for break_line in &breaks {
         let input: Vec<String> = ["alpha", break_line, "beta"]
             .iter()
-            .map(|line| (*line).to_string())
+            .map(|line| (*line).to_owned())
             .collect();
         let once = mdtablefix::wrap::wrap_text(&input, 80);
         assert!(

@@ -38,17 +38,19 @@ pub fn expand_make_variables(makefile: &str, command: &str) -> String {
     for _ in 0..2 {
         let mut next = String::with_capacity(expanded.len());
         let mut rest = expanded.as_str();
-        while let Some(start) = rest.find("$(") {
-            let Some(end) = rest[start..].find(')').map(|offset| start + offset) else {
+        while let Some((prefix, reference)) = rest.split_once("$(") {
+            let Some((name, suffix)) = reference.split_once(')') else {
                 break;
             };
-            next.push_str(&rest[..start]);
-            let name = &rest[start + 2..end];
-            match make_assignment(makefile, name) {
-                Some(value) => next.push_str(value),
-                None => next.push_str(&rest[start..=end]),
+            next.push_str(prefix);
+            if let Some(value) = make_assignment(makefile, name) {
+                next.push_str(value);
+            } else {
+                next.push_str("$(");
+                next.push_str(name);
+                next.push(')');
             }
-            rest = &rest[end + 1..];
+            rest = suffix;
         }
         next.push_str(rest);
         expanded = next;
@@ -114,29 +116,31 @@ pub fn recipe_commands(makefile: &str, target: &str) -> Result<Vec<RecipeCommand
         target = target,
         declarations = declarations
     );
-    let body = makefile
+    let recipe_lines = makefile
         .lines()
         .skip_while(|line| !line.starts_with(&prefix))
         .skip(1);
     let mut commands = Vec::new();
     let mut pending: Option<RecipeCommand> = None;
-    for line in body {
-        let Some(text) = line.strip_prefix('\t') else {
+    for line in recipe_lines {
+        let Some(indented) = line.strip_prefix('\t') else {
             if line.trim().is_empty() {
                 continue;
             }
             break;
         };
-        let text = text.trim_end();
-        let continues = text.ends_with('\\');
-        let text = text.strip_suffix('\\').unwrap_or(text).trim();
+        let trimmed = indented.trim_end();
+        let continues = trimmed.ends_with('\\');
+        let text = trimmed.strip_suffix('\\').unwrap_or(trimmed).trim();
         if let Some(started) = pending.as_mut() {
             started.text.push(' ');
             started.text.push_str(text);
         } else {
             // Make accepts the prefixes in any order and any number.
             let body = text.trim_start_matches(['@', '-', '+']);
-            let ignores_errors = text[..text.len() - body.len()].contains('-');
+            let ignores_errors = text
+                .strip_suffix(body)
+                .is_some_and(|flags| flags.contains('-'));
             pending = Some(RecipeCommand {
                 text: body.trim().to_owned(),
                 ignores_errors,

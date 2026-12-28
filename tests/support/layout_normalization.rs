@@ -136,7 +136,9 @@ fn list_renumbering_precedes_wrapping_at_the_digit_width_boundary() {
         .iter()
         .position(|line| line.starts_with("10. "))
         .expect("renumbered output has a tenth item");
-    let continuations = &lines[tenth + 1..];
+    let continuations = lines
+        .get(tenth + 1..)
+        .expect("tenth item position is in the output");
     assert!(!continuations.is_empty(), "the tenth item must wrap");
     assert!(continuations.iter().all(|line| {
         line.starts_with("    ")

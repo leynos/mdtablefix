@@ -34,9 +34,9 @@ fn render_writes_header_delimiter_and_body() {
     assert_eq!(
         rendered,
         vec![
-            "| Name  | Value |".to_string(),
-            "| ----- | ----- |".to_string(),
-            "| alpha | 1     |".to_string(),
+            "| Name  | Value |".to_owned(),
+            "| ----- | ----- |".to_owned(),
+            "| alpha | 1     |".to_owned(),
         ],
         "header and body must share widths"
     );
@@ -48,9 +48,9 @@ fn render_escapes_literal_pipes_and_widens_for_the_escape() {
     assert_eq!(
         rendered,
         vec![
-            "| A      |".to_string(),
-            "| ------ |".to_string(),
-            "| x \\| y |".to_string(),
+            "| A      |".to_owned(),
+            "| ------ |".to_owned(),
+            "| x \\| y |".to_owned(),
         ],
         "escaping must widen the header and delimiter"
     );
@@ -65,7 +65,8 @@ fn width_uses_complete_emitted_payloads() {
     );
     let lines = canonical_render(&witness);
     assert_eq!(
-        lines[1], "| ---- | :-: |",
+        lines.get(1).map(String::as_str),
+        Some("| ---- | :-: |"),
         "measure CJK and ligatures as whole strings"
     );
     assert_eq!(
@@ -97,7 +98,7 @@ fn render_pads_by_display_width_not_bytes_or_characters() {
     let rendered = canonical_render(&table(&[&["漢", "x"]], &[Align::None, Align::None]));
     assert_eq!(
         rendered,
-        vec!["| 漢  | x   |".to_string(), "| --- | --- |".to_string(),],
+        vec!["| 漢  | x   |".to_owned(), "| --- | --- |".to_owned(),],
         "pad only to the separator minimum"
     );
 }
@@ -112,8 +113,8 @@ fn render_writes_each_alignment_spelling(#[case] alignment: Align, #[case] cell:
     let production = crate::table::format_separator_cells(&[1], &[cell.to_owned()]);
     assert_eq!(production, [cell], "production minimum for {alignment:?}");
     assert_eq!(
-        rendered[1],
-        format!("| {cell} |"),
+        rendered.get(1),
+        Some(&format!("| {cell} |")),
         "marker for {alignment:?}"
     );
 }
@@ -134,20 +135,16 @@ fn parse_reads_back_the_rendered_table() {
 
 #[test]
 fn parse_ignores_padding() {
-    let lines = vec![
-        "|  A   | B |".to_string(),
-        "| ---  | - |".to_string(),
-        "|  x   | y |".to_string(),
-    ];
+    let lines = ["|  A   | B |", "| ---  | - |", "|  x   | y |"].map(str::to_owned);
     let parsed = canonical_parse(&lines).expect("the lines are a canonical table");
     assert_eq!(
-        parsed.rows[0],
-        vec!["A".to_string(), "B".to_string()],
+        parsed.rows.first(),
+        Some(&vec!["A".to_owned(), "B".to_owned()]),
         "strip header padding"
     );
     assert_eq!(
-        parsed.rows[1],
-        vec!["x".to_string(), "y".to_string()],
+        parsed.rows.get(1),
+        Some(&vec!["x".to_owned(), "y".to_owned()]),
         "strip body padding"
     );
 }
@@ -183,21 +180,13 @@ fn long_payload_keeps_control_characters_and_pipe_boundaries() {
 
 #[test]
 fn parse_rejects_a_ragged_table() {
-    let lines = vec![
-        "| A | B |".to_string(),
-        "| - | - |".to_string(),
-        "| 1 |".to_string(),
-    ];
+    let lines = ["| A | B |", "| - | - |", "| 1 |"].map(str::to_owned);
     assert_eq!(canonical_parse(&lines), None, "reject ragged bodies");
 }
 
 #[test]
 fn parse_rejects_a_non_delimiter_second_row() {
-    let lines = vec![
-        "| A | B |".to_string(),
-        "| 1 | 2 |".to_string(),
-        "| 3 | 4 |".to_string(),
-    ];
+    let lines = ["| A | B |", "| 1 | 2 |", "| 3 | 4 |"].map(str::to_owned);
     assert_eq!(
         canonical_parse(&lines),
         None,
@@ -232,7 +221,7 @@ fn parse_round_trips_backslashes_and_pipes() {
 fn parse_rejects_fewer_than_two_lines() {
     assert_eq!(canonical_parse(&[]), None, "require a header");
     assert_eq!(
-        canonical_parse(&["| A |".to_string()]),
+        canonical_parse(&["| A |".to_owned()]),
         None,
         "require a delimiter"
     );
@@ -240,12 +229,7 @@ fn parse_rejects_fewer_than_two_lines() {
 
 #[test]
 fn repair_trims_pads_and_takes_the_delimiter_row() {
-    let lines = vec![
-        "  Name | Value  ".to_string(),
-        " --- | ---: ".to_string(),
-        " alpha | 1 ".to_string(),
-        " lone ".to_string(),
-    ];
+    let lines = ["  Name | Value  ", " --- | ---: ", " alpha | 1 ", " lone "].map(str::to_owned);
     let repaired = canonical_repair(&lines);
     assert_eq!(
         repaired.align,
@@ -255,9 +239,9 @@ fn repair_trims_pads_and_takes_the_delimiter_row() {
     assert_eq!(
         repaired.rows,
         vec![
-            vec!["Name".to_string(), "Value".to_string()],
-            vec!["alpha".to_string(), "1".to_string()],
-            vec!["lone".to_string(), String::new()],
+            vec!["Name".to_owned(), "Value".to_owned()],
+            vec!["alpha".to_owned(), "1".to_owned()],
+            vec!["lone".to_owned(), String::new()],
         ],
         "pad the short row and remove the delimiter"
     );
@@ -271,17 +255,12 @@ fn repair_trims_pads_and_takes_the_delimiter_row() {
 
 #[test]
 fn repair_drops_empty_rows_and_line_breaks() {
-    let lines = vec![
-        "| A | B |".to_string(),
-        "| --- | --- |".to_string(),
-        "|  |  |".to_string(),
-        "| 1\r\n | 2 |".to_string(),
-    ];
+    let lines = ["| A | B |", "| --- | --- |", "|  |  |", "| 1\r\n | 2 |"].map(str::to_owned);
     let repaired = canonical_repair(&lines);
     assert_eq!(repaired.rows.len(), 2, "discard the empty row");
     assert_eq!(
-        repaired.rows[1],
-        vec!["1".to_string(), "2".to_string()],
+        repaired.rows.get(1),
+        Some(&vec!["1".to_owned(), "2".to_owned()]),
         "remove breaks before padding"
     );
 }
@@ -334,11 +313,12 @@ fn canonical_table(
     payloads: impl Strategy<Value = String> + Clone,
 ) -> impl Strategy<Value = Table> {
     (1..4usize).prop_flat_map(move |columns| {
-        let payloads = payloads.clone();
-        let rows =
-            proptest::collection::vec(proptest::collection::vec(payloads, columns..=columns), 1..4);
-        let align = proptest::collection::vec(align_strategy(), columns..=columns);
-        (rows, align).prop_map(|(rows, align)| Table { rows, align })
+        let row_strategy = proptest::collection::vec(
+            proptest::collection::vec(payloads.clone(), columns..=columns),
+            1..4,
+        );
+        let alignment_strategy = proptest::collection::vec(align_strategy(), columns..=columns);
+        (row_strategy, alignment_strategy).prop_map(|(rows, align)| Table { rows, align })
     })
 }
 
@@ -371,11 +351,11 @@ proptest! {
         table in canonical_table(payload_strategy())
     ) {
         let lines = canonical_render(&table);
-        let markers: Vec<_> = lines[1].trim_matches('|').split('|').collect();
+        let markers: Vec<_> = lines.get(1).expect("a canonical table has a delimiter").trim_matches('|').split('|').collect();
         prop_assert_eq!(markers.len(), table.align.len(), "emit one marker per column");
         for (column, marker) in markers.iter().enumerate() {
             let expected = table.rows.iter()
-                .map(|row| display_width(&row[column].replace('|', r"\|")))
+                .map(|row| display_width(&row.get(column).expect("the generated table is rectangular").replace('|', r"\|")))
                 .fold(3, usize::max);
             prop_assert_eq!(marker.trim().chars().count(), expected, "wrong escaped maximum at column {}", column);
         }
@@ -387,7 +367,7 @@ proptest! {
         let widths: Vec<usize> = rendered.iter().map(|line| display_width(line)).collect();
         // Every line of the rendering occupies the same number of columns, so
         // alignment holds on the emitted text and not merely on the payloads.
-        prop_assert!(widths.iter().all(|width| *width == widths[1]), "narrow rows must share the same width");
+        prop_assert!(widths.len() >= 2 && widths.iter().all(|width| Some(width) == widths.get(1)), "narrow rows must share the same width");
     }
 }
 

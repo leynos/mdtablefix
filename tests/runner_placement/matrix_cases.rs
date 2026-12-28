@@ -49,19 +49,16 @@ fn judged(source: &str) -> Result<Vec<(String, usize)>> {
 ))]
 fn every_ubicloud_row_is_returned_and_judged(#[case] source: String) -> Result<()> {
     let placements = judged(&source)?;
+    let [estate, invalid] = placements.as_slice() else {
+        anyhow::bail!("expected both Ubicloud rows: {placements:?}");
+    };
     ensure!(
-        placements.len() == 2,
-        "expected both Ubicloud rows: {placements:?}"
+        estate.0 == ESTATE && estate.1 == 0,
+        "estate row: {estate:?}"
     );
     ensure!(
-        placements[0] == (ESTATE.to_owned(), 0),
-        "estate row: {:?}",
-        placements[0]
-    );
-    ensure!(
-        placements[1].0 == LITERAL && placements[1].1 > 0,
-        "the invalid row was not rejected: {:?}",
-        placements[1]
+        invalid.0 == LITERAL && invalid.1 > 0,
+        "the invalid row was not rejected: {invalid:?}"
     );
     Ok(())
 }
@@ -138,9 +135,9 @@ proptest! {
     ) {
         let found = judged(&matrix_source(&key, "unread", &rows)).expect("fixture parses");
         if rows.iter().any(|row| row.places()) {
-            prop_assert_eq!(found.len(), 1);
-            prop_assert!(found[0].0.contains("matrix."));
-            prop_assert!(found[0].1 > 0);
+            prop_assert!(matches!(found.as_slice(), [(expression, faults)]
+                if expression.contains("matrix.") && *faults > 0),
+                "expected one rejected matrix expression, got {:?}", found);
         } else {
             prop_assert!(found.is_empty());
         }

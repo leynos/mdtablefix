@@ -92,14 +92,14 @@ fn metrics(snapshot: Snapshot) -> Vec<Recorded> {
     snapshot
         .into_vec()
         .into_iter()
-        .map(|(composite, unit, description, value)| {
+        .map(|(composite, unit, description, sample_value)| {
             let key = composite.key();
             let labels = key
                 .labels()
                 .map(|label| (label.key().to_owned(), label.value().to_owned()))
                 .collect();
             let name = key.name().to_owned();
-            let value = match value {
+            let value = match sample_value {
                 DebugValue::Counter(count) => Value::Counter(count),
                 DebugValue::Histogram(samples) => {
                     Value::Histogram(samples.iter().map(|sample| sample.0).collect())
@@ -267,7 +267,7 @@ fn replacement_duration_is_recorded() {
         "a replacement records exactly one duration: {recorded:?}"
     );
     assert!(
-        durations[0] > 0.0,
+        durations.first().is_some_and(|duration| *duration > 0.0),
         "a replacement takes measurable time: {durations:?}"
     );
 }

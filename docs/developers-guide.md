@@ -216,10 +216,14 @@ scope remains a narrow production-used core.
 The `verified_kernel_function!` and `verified_loop_function!` macros live in
 `src/verified_kernel_macros.rs`, included by `src/classify_kernel.rs` and by
 the fence kernel. They emit one shared executable body for Cargo and Verus,
-adding contracts and loop invariants only in the proof build. Their accepted
-attributes are limited to documentation, `must_use`, and the verifier's
-external-body marker, so macro callers cannot forward a lint-suppressing
-attribute. The classifier kernel, its predicate module, and
+adding contracts and loop invariants only in the proof build. The macros accept
+documentation, `must_use`, and the verifier's external-body marker. A verified
+body may also name a single `clippy::indexing_slicing` expectation with a
+literal reason identifying the bound checked by Verus. The external-body arms
+reject that expectation. The generated Rust attribute fixes the lint path so
+callers cannot select other lints or hide environment access.
+
+The classifier kernel, its predicate module, and
 `src/classify_kernel_consumers.rs` own production structural gates and verified
 builders. Use them only in the classifier kernel, its predicate and consumer
 modules, and the fence kernel; other callers use the `&str` adapters in
@@ -326,11 +330,19 @@ rendering and renumbering retain their own state.
 - The repository is a Cargo workspace containing the root `mdtablefix` package
   and the `test-macros` proc-macro package. It uses resolver 3 so Cargo applies
   the current feature-resolution rules across both packages.
-- The shared lint policy enables Clippy's `pedantic` at warning level, denies
-  `clippy::missing_docs_in_private_items`, and denies rustc's `missing_docs`.
-  Both packages inherit it through `[lints] workspace = true`, so public items
-  and private parsing, layout, test-support, and macro-expansion contracts
-  remain documented as the workspace grows.
+- Both packages inherit the
+  [Netsuke lint baseline](https://github.com/leynos/netsuke/blob/main/Cargo.toml)
+  through `[lints] workspace = true`. Clippy's `pedantic` group warns, with
+  individual denials for risky operations, assertion messages, private
+  documentation, and the
+  [environment policy](adrs/0012-environment-seam-taxonomy.md). The test
+  exception for `expect` applies only in test contexts. Shared helpers outside
+  those contexts propagate errors.
+- Rust forbids unsafe code and denies missing public documentation, unknown
+  lints, and renamed or removed lints. The custom configuration names cover
+  Verus and Dylint. Cargo and the compiler supply features, test mode, and
+  platform names. Rustdoc checks crate documentation, public and private links,
+  bare URLs, HTML, code block attributes, and unescaped backticks.
 
 `Makefile`:
 
@@ -393,20 +405,20 @@ rendering and renumbering retain their own state.
   map_footnote_lines(lines: &[String], apply: impl FnOnce(&mut [String])) -> Vec<String>
   ```
 
-`src/command.rs` command-line surface and formatting:
+`src/command/mod.rs` command-line surface and formatting:
 
 - `Cli` is the parsed command line and `FormatOpts` the formatting switches it
   carries; `process_lines(lines, opts)` runs the shared pipeline over them.
 - `src/command/format_options.rs` holds `FormatOpts` itself, its
   `From<FormatOpts> for Options` conversion, and the two constants its `#[arg]`
   attributes share. The switch declarations and their optional `=<BOOL>`
-  grammar are long enough to push `src/command.rs` past the 400-line cap
+  grammar are long enough to push `src/command/mod.rs` past the 400-line cap
   `AGENTS.md` sets, so they live beside it; the module is declared only from
-  `src/command.rs` and re-exported there, so the split is a line-count boundary
-  rather than a new layer. `SWITCH_VALUE` and `HIDE_SWITCH_DEFAULT` are
-  `pub(super)` for the same reason: `Cli`'s own `--git`, `--include-untracked`,
-  and `--allow-conflicted` switches declare the same grammar and must render
-  identically.
+  `src/command/mod.rs` and re-exported there, so the split is a line-count
+  boundary rather than a new layer. `SWITCH_VALUE` and `HIDE_SWITCH_DEFAULT` are
+  `pub(super)` for the same reason: `Cli`'s own `--git`,
+  `--include-untracked`, and `--allow-conflicted` switches declare the same
+  grammar and must render identically.
 - `formatting_closure(opts) -> impl Fn(&SourceDocument<'_>) -> String + Sync`
   builds the one formatter every mode shares. It renders the document's body
   through the pipeline and re-attaches the mark and the selected line ending,
@@ -415,7 +427,11 @@ rendering and renumbering retain their own state.
   boundary: it splits the body into lines and runs the transforms, leaving the
   terminator to the caller.
 
-`src/driver/run.rs` file-output functions:
+The CLI delegates file and diagnostic output to `src/driver/run.rs`.
+
+- `driver::write_diagnostic` writes one formatted diagnostic and its newline
+  to standard error. Only the CLI and its driver emit these messages. Reporting
+  code constructs the message without writing it.
 
 - `open_file_parent(path) -> anyhow::Result<(Dir, Utf8PathBuf)>` is the CLI's
   sole ambient filesystem boundary. It opens the selected file's parent
@@ -648,10 +664,10 @@ Re-use policy:
 pub type Formatter = dyn Fn(&SourceDocument<'_>) -> String + Sync;
 ```
 
-`formatting_closure(opts)` in `src/command.rs` builds the closure once per run,
-and `run_files` passes it by reference to every file and every mode. `assess`
-is the only place it is called. A mode that built its own formatting path is
-the defect this design exists to prevent.
+`formatting_closure(opts)` in `src/command/mod.rs` builds the closure once per
+run, and `run_files` passes it by reference to every file and every mode.
+`assess` is the only place it is called. A mode that built its own formatting
+path is the defect this design exists to prevent.
 
 One closure behind both reporting modes and the writer is what makes `--check`
 and `--in-place` structurally unable to disagree: they assess the same bytes
@@ -741,7 +757,7 @@ test body. This keeps fixture errors visible in the test result and retains each
 ### File selection is a second private tree
 
 `--git` adds two more modules to the binary and no library surface.
-`src/command.rs` holds the clap surface, including the `ArgGroup`s and the
+`src/command/mod.rs` holds the clap surface, including the `ArgGroup`s and the
 post-parse check that the four git-only flags arrive with `--git`.
 `src/git_inputs.rs` is the composition root: it turns the command line into a
 selection question and the answer back into the paths `run_files` receives, and
@@ -837,9 +853,10 @@ option.
   open block, including nested cases preserved by `compress_fences`.
 
 Both functions reuse `FenceTracker` from
-[src/wrap/fence.rs](../src/wrap/fence.rs) for structural fence detection. This
-keeps preprocessing semantics consistent with the wrapping pipeline. See
-[docs/architecture.md](architecture.md) for the processing pipeline context.
+[src/wrap/fence/mod.rs](../src/wrap/fence/mod.rs) for structural fence
+detection. This keeps preprocessing semantics consistent with the wrapping
+pipeline. See [docs/architecture.md](architecture.md) for the processing
+pipeline context.
 
 ## Documenting private state-machine helpers
 
@@ -933,22 +950,23 @@ depth-aware tracking.
    `src/wrap/pending.rs`) instead of the normal wrapping path.
    `handle_pending_continuation` classifies the line and delegates each
    soft-wrapped continuation chunk to `apply_continuation_chunk` in
-   `src/wrap/continuation.rs`, the module that owns the join/update/dispatch
-   state machine. Each continuation is joined onto `pending_prefix.rest` via
-   `join_pending_continuation`, which inserts a space unless the continuation
-   begins with the exact matching closing fence (detected by
-   `continuation_begins_with_closing_fence`). Blockquote continuations are only
-   joined when their prefix exactly matches the pending prefix. After joining,
-   `apply_continuation_chunk` consults `update_span_state` to drive a
-   `SpanStateUpdate` (`StillOpen`, `ClosedAndReopened`, or `Flush`); when the
-   same chunk both closes the pre-existing span and opens a new one, the helper
-   emits the closed prefix segment and keeps the new span pending rather than
-   inventing a closing fence. `ParagraphState::drain_pending_prefix` takes that
-   pending segment and clears the regular paragraph buffers before final
-   emission. `PendingPrefix::used_prefix` tracks whether the original prefix
-   has already been emitted, and `pending_prefix_for_next_segment` uses it to
-   give the first split segment the original prefix and later split segments
-   the continuation indent. `TailReflow` records whether prose after a resolved
+   `src/wrap/continuation/mod.rs`, the module that owns the
+   join/update/dispatch state machine. Each continuation is joined onto
+   `pending_prefix.rest` via `join_pending_continuation`, which inserts a space
+   unless the continuation begins with the exact matching closing fence
+   (detected by `continuation_begins_with_closing_fence`). Blockquote
+   continuations are only joined when their prefix exactly matches the pending
+   prefix. After joining, `apply_continuation_chunk` consults
+   `update_span_state` to drive a `SpanStateUpdate` (`StillOpen`,
+   `ClosedAndReopened`, or `Flush`); when the same chunk both closes the
+   pre-existing span and opens a new one, the helper emits the closed prefix
+   segment and keeps the new span pending rather than inventing a closing fence.
+   `ParagraphState::drain_pending_prefix` takes that pending segment and
+   clears the regular paragraph buffers before final emission.
+   `PendingPrefix::used_prefix` tracks whether the original prefix has already
+   been emitted, and `pending_prefix_for_next_segment` uses it to give the
+   first split segment the original prefix and later split segments the
+   continuation indent. `TailReflow` records whether prose after a resolved
    span may remain buffered for greedy reflow or must flush after an ambiguous
    close-and-reopen transition. If the opener is at or near the end of its
    source line, `PendingPrefix` marks subsequent continuations as verbatim, so
@@ -1181,7 +1199,7 @@ Table: Key types and functions.
 | `emit_pending_with_verbatim_continuation` — Emits a pending prefix plus raw continuation for ambiguous inline-code source.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `src/wrap/paragraph/mod.rs`           |
 | `drain_pending_prefix` — Takes the deferred prefixed segment and clears plain paragraph buffers before final emission.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `src/wrap/paragraph/mod.rs`           |
 | `pending_prefix_for_next_segment` — Selects the original pending prefix for the first deferred segment, then the continuation indent for later segments.                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `src/wrap/paragraph/pending.rs`       |
-| `apply_continuation_chunk` — Centralized join/update/dispatch entry point that reconciles a single continuation chunk with the active `PendingPrefix` buffer.                                                                                                                                                                                                                                                                                                                                                                                                                                                | `src/wrap/continuation.rs`            |
+| `apply_continuation_chunk` — Centralized join/update/dispatch entry point that reconciles a single continuation chunk with the active `PendingPrefix` buffer.                                                                                                                                                                                                                                                                                                                                                                                                                                                | `src/wrap/continuation/mod.rs`        |
 | `join_pending_continuation`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `src/wrap/continuation/spacing.rs`    |
 | `starts_inline_citation`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `src/wrap/tokenize/inline_tokens.rs`  |
 | `opening_fence_run_len` — Measures the length of an unescaped backtick run at the start of a byte slice; used to identify opening code-span fences.                                                                                                                                                                                                                                                                                                                                                                                                                                                          | `src/wrap/tokenize/scanning.rs`       |
@@ -1212,8 +1230,8 @@ coupled to its opening bracket.
   `tokenize_markdown` must not change their signatures or observable behaviour.
 - **Shared fence tracking.** `tokenize_markdown()` in
   `src/wrap/tokenize/mod.rs` uses the same `FenceTracker` implementation as
-  `wrap_text` and `src/wrap/fence.rs`, rather than a local boolean, to track
-  whether the tokenizer is inside a fenced code block. Once a structural
+  `wrap_text` and `src/wrap/fence/mod.rs`, rather than a local boolean, to
+  track whether the tokenizer is inside a fenced code block. Once a structural
   opening fence is observed, the tokenizer emits the opener, every interior
   line, and the matching closer as `Token::Fence`, then resumes inline
   tokenization for following prose. Every line inside an open fence preserves
@@ -2371,7 +2389,7 @@ file supplied the list. And a positional file argument outranks a configured
 `git`, because a path is the user's own statement of what to act on; `Settings`
 states that rule once, so no caller has a second copy to drift from.
 
-`is_typed` in `src/command.rs` is the one test for that provenance, and it
+`is_typed` in `src/command/mod.rs` is the one test for that provenance, and it
 serves both this module and the `--git` requirement. `git_only_flags` applies
 it to the four flags that need `--git`, so the requirement is about the flag
 being typed rather than about the value it resolved to: the optional `=<BOOL>`
@@ -2892,8 +2910,8 @@ wired back in with `#[path]`:
 mod tests;
 ```
 
-`src/headings.rs`, `src/io/mod.rs`, and `src/main.rs` use this shape, as do the
-tracing-snapshot modules listed under
+`src/headings/mod.rs`, `src/io/mod.rs`, and `src/main.rs` use this shape, as do
+the tracing-snapshot modules listed under
 [Tracing-event snapshot tests](#tracing-event-snapshot-tests). The moved tests
 keep their original paths (`io::tests::…`), and `super` still resolves to the
 owning module, so unqualified access to its items is unchanged.
@@ -3144,7 +3162,7 @@ swap.
 
 ## 3. Breaks module – Cow allocation strategy
 
-`format_breaks` in [src/breaks.rs](../src/breaks.rs) returns
+`format_breaks` in [src/breaks/mod.rs](../src/breaks/mod.rs) returns
 `Vec<Cow<'_, str>>` so unchanged lines can be forwarded without allocating.
 Lines that do not match a thematic break are emitted as `Cow::Borrowed` slices
 into the input `&[String]`. Synthesized thematic-break lines are also emitted as

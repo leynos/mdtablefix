@@ -50,8 +50,11 @@ pub(super) fn join_touching_fragments(
 fn merge_run(run: Vec<InlineFragment>, observer: &mut ObserverHandle<'_>) -> InlineFragment {
     match <[InlineFragment; 1]>::try_from(run) {
         Ok([only]) => only,
-        Err(run) => InlineFragment::new_observed(
-            run.iter().map(|fragment| fragment.text.as_str()).collect(),
+        Err(fragments) => InlineFragment::new_observed(
+            fragments
+                .iter()
+                .map(|fragment| fragment.text.as_str())
+                .collect(),
             observer,
         ),
     }

@@ -351,7 +351,7 @@ fn the_bare_binary_asset_keeps_its_published_name() -> Result<()> {
 #[test]
 fn archives_are_reproducible_for_a_fixed_timestamp() -> Result<()> {
     let staging = Staging::new()?;
-    let target = &RELEASE_TARGETS[0];
+    let target = RELEASE_TARGETS.first().context("missing release target")?;
     staging.stage(target, "first", "1700000000")?;
     staging.stage(target, "second", "1700000000")?;
     staging.stage(target, "later", "1800000000")?;

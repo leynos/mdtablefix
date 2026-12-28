@@ -56,16 +56,14 @@ pub fn convert_setext_headings(lines: &[String]) -> Vec<String> {
     let link_matcher = LinkReferenceMatcher::production();
     let mut idx = 0;
 
-    while idx < lines.len() {
-        let line = &lines[idx];
-
+    while let Some(line) = lines.get(idx) {
         let candidate = SetextCandidate::new(
             line,
             lines.get(idx + 1).map(String::as_str),
             link_matcher,
             None,
         );
-        if setext_text_lines[idx]
+        if setext_text_lines.get(idx) == Some(&true)
             && let Some(emitted) = detect_verified_setext_heading(candidate)
         {
             out.push(emitted);
@@ -94,8 +92,7 @@ pub(crate) fn setext_text_lines(lines: &[String]) -> Vec<bool> {
     let mut lists = ListContinuationState::default();
     let mut idx = 0;
 
-    while idx < lines.len() {
-        let line = &lines[idx];
+    while let Some(line) = lines.get(idx) {
         let fence = fence_tracker.observe_source_line(line);
         let continuation_indent = if is_fence_line(fence) {
             lists.reset();
@@ -108,7 +105,9 @@ pub(crate) fn setext_text_lines(lines: &[String]) -> Vec<bool> {
         let next_line = lines.get(idx + 1).map(String::as_str);
         let candidate = SetextCandidate::new(line, next_line, link_matcher, continuation_indent);
         if is_setext_text_line(fence, candidate) {
-            setext_text_lines[idx] = true;
+            if let Some(mark) = setext_text_lines.get_mut(idx) {
+                *mark = true;
+            }
             lists.reset();
             idx += 2;
         } else {
@@ -124,7 +123,9 @@ pub(crate) fn setext_text_lines(lines: &[String]) -> Vec<bool> {
 /// Both halves are the tracker's answer for this line: a marker opens or closes
 /// a fence, and `is_in_fence` covers every line between markers. Either way the
 /// line is literal, so list continuation state must not be updated from it.
-fn is_fence_line(fence: FenceObservation) -> bool { fence.is_fence_marker || fence.is_in_fence }
+const fn is_fence_line(fence: FenceObservation) -> bool {
+    fence.is_fence_marker || fence.is_in_fence
+}
 
 /// A candidate Setext heading, with everything its detection needs.
 ///
@@ -146,7 +147,7 @@ struct SetextCandidate<'a> {
 
 impl<'a> SetextCandidate<'a> {
     /// Pairs a text line with the line beneath it and the surrounding context.
-    fn new(
+    const fn new(
         line: &'a str,
         underline: Option<&'a str>,
         link_matcher: LinkReferenceMatcher,
@@ -223,17 +224,17 @@ pub(crate) fn setext_heading_lines(lines: &[String]) -> Vec<bool> {
 /// text `Title`, and an agreeing preceding-paragraph context.
 fn detect_setext_heading(
     line: &str,
-    underline: Option<&str>,
+    next_line: Option<&str>,
     link_matcher: LinkReferenceMatcher,
     continuation_indent: Option<usize>,
 ) -> Option<ParsedSetextHeading> {
-    let underline = underline?;
+    let underline = next_line?;
     let (prefix_len, underline_context) =
         validated_setext_prefix_context(line, underline, continuation_indent)?;
     if !is_setext_pair(line, &ClassifyCtx::default(), underline, &underline_context) {
         return None;
     }
-    let text = line[prefix_len..].trim();
+    let text = line.get(prefix_len..)?.trim();
     if text.is_empty() {
         return None;
     }
@@ -241,7 +242,7 @@ fn detect_setext_heading(
         return None;
     }
     if !crate::classify_kernel::setext::valid_setext_prefix(
-        &line[..prefix_len].chars().collect::<Vec<_>>(),
+        &line.get(..prefix_len)?.chars().collect::<Vec<_>>(),
     ) {
         trace!(
             prefix_len,
@@ -250,12 +251,12 @@ fn detect_setext_heading(
         return None;
     }
 
-    let marker = underline[prefix_len..].trim().chars().next()?;
+    let marker = underline.get(prefix_len..)?.trim().chars().next()?;
     let level = if marker == '=' { 1 } else { 2 };
     Some(ParsedSetextHeading {
         level,
         prefix_len,
-        text: text.to_string(),
+        text: text.to_owned(),
         underline_context,
     })
 }
@@ -280,7 +281,8 @@ fn validated_setext_prefix_context(
     if continuation_indent.is_some_and(|indent| content_indent_width(underline) < indent) {
         return None;
     }
-    if !line[..prefix_len]
+    if !line
+        .get(..prefix_len)?
         .chars()
         .all(|c| c.is_whitespace() || c == '>')
     {
@@ -369,13 +371,16 @@ fn convert_setext(
         &ClassifyCtx::default(),
         &underline.chars().collect::<Vec<_>>(),
         &heading.underline_context,
-        &candidate[..heading.prefix_len].chars().collect::<Vec<_>>(),
+        &candidate
+            .get(..heading.prefix_len)?
+            .chars()
+            .collect::<Vec<_>>(),
         heading.level,
         &heading.text.chars().collect::<Vec<_>>(),
     )
-    .map(|heading| heading.into_iter().collect())
+    .map(|scalars| scalars.into_iter().collect())
 }
 
 #[cfg(test)]
-#[path = "headings_tests.rs"]
+#[path = "../headings_tests.rs"]
 mod tests;

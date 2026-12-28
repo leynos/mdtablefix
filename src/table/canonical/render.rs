@@ -29,6 +29,7 @@ verified_loop_function! {
     ///
     /// A column containing `"漢漢"` and `"a"` has width four. The reverse scan keeps the exact
     /// maximum of the suffix already visited.
+    #[expect(clippy::indexing_slicing, reason = "Verus proves the reverse scan stays in range and every row has this column")]
     fn column_width(rows: &[Vec<String>], column: usize) -> usize;
     requires(
         forall|r: int| 0 <= r < rows@.len() ==> column < rows@[r]@.len(),
@@ -127,6 +128,7 @@ verified_loop_function! {
     ///
     /// The row `["a"]` with width `[3]` renders as `"| a |"`. The suffix invariant preserves
     /// every remaining cell boundary.
+    #[expect(clippy::indexing_slicing, reason = "Verus proves the loop guard and equal lengths bound both cell and width")]
     fn render_row(row: &[String], ws: &[usize]) -> String;
     requires(
         row@.len() == ws@.len(),
@@ -229,6 +231,7 @@ verified_loop_function! {
     ///
     /// Right alignment at width three renders as `"| --: |"`. Marker placement is independent
     /// of payload spelling.
+    #[expect(clippy::indexing_slicing, reason = "Verus proves the loop guard and equal lengths bound alignment and width")]
     fn render_separator(align: &[Align], ws: &[usize]) -> String;
     requires(
         align@.len() == ws@.len(),
@@ -327,6 +330,7 @@ verified_loop_function! {
     ///     "rendering must escape pipes and pad each column",
     /// );
     /// ```
+    #[expect(clippy::indexing_slicing, reason = "Verus proves the empty guard and loop bound protect header and body reads")]
     pub fn canonical_render(table: &Table) -> Vec<String>;
     requires(
         wf(table@),
