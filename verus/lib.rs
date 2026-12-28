@@ -8,6 +8,11 @@ use vstd::prelude::*;
 
 verus! {
 
+#[path = "../src/footnotes/renumber/kernel.rs"]
+pub mod production_footnotes;
+
+pub mod footnote_spec;
+
 #[path = "../src/classify_kernel.rs"]
 pub mod production_classify;
 

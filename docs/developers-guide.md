@@ -213,21 +213,23 @@ records each claim and its trusted boundary;
 [ADR 0011](adrs/0011-verified-normalization-core.md) documents why the proof
 scope remains a narrow production-used core.
 
-The `verified_kernel_function!` and `verified_loop_function!` macros live in
-`src/verified_kernel_macros.rs`, included by `src/classify_kernel.rs` and by
-the fence kernel. They emit one shared executable body for Cargo and Verus,
-adding contracts and loop invariants only in the proof build. Their accepted
-attributes are limited to documentation, `must_use`, and the verifier's
-external-body marker, so macro callers cannot forward a lint-suppressing
-attribute. The classifier kernel, its predicate module, and
-`src/classify_kernel_consumers.rs` own production structural gates and verified
-builders. Use them only in the classifier kernel, its predicate and consumer
-modules, and the fence kernel; other callers use the `&str` adapters in
-`src/classify.rs`; do not add another scanner or repeat structural matching in
-a pass. The classifier-consumer kernels below own those shared decisions. A new
-scanner predicate should carry a narrow contract about its characters and
-cursor, then be proved from the same body before the top-level classifier
-refinement relies on it.
+Scalar kernels such as the footnote decisions include
+`src/verified_function_macros.rs` for `verified_kernel_function!`. Scanner
+kernels include `src/verified_kernel_macros.rs`, which imports the scalar forms
+and adds `verified_loop_function!`. Keep the shared forms in these files so
+each kernel includes only the macros it uses. The macros emit one executable
+body for Cargo and Verus, adding contracts and loop invariants only in the
+proof build. Their accepted attributes are limited to documentation,
+`must_use`, and the verifier's external-body marker, so macro callers cannot
+forward a lint-suppressing attribute. The classifier kernel, its predicate
+module, and `src/classify_kernel_consumers.rs` own production structural gates
+and verified builders. Use them only in the classifier kernel, its predicate
+and consumer modules, and the fence kernel; other callers use the `&str`
+adapters in `src/classify.rs`; do not add another scanner or repeat structural
+matching in a pass. The classifier-consumer kernels below own those shared
+decisions. A new scanner predicate should carry a narrow contract about its
+characters and cursor, then be proved from the same body before the top-level
+classifier refinement relies on it.
 
 The fence transition kernel in `src/wrap/fence/kernel.rs` follows the same
 pattern. `verus/lib.rs` includes it through `#[path]`, and its regex-facing

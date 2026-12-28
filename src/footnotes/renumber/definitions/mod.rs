@@ -128,19 +128,18 @@ pub(super) fn definition_segment_end(lines: &[String], start: usize, block_end: 
 ///
 /// Keeping assignment in one helper ensures explicit definitions and promoted
 /// list items share the same sequence and never receive conflicting numbers.
-fn assign_new_number(
+pub(super) fn assign_new_number(
     mapping: &mut HashMap<usize, usize>,
     number: usize,
     next_number: &mut usize,
 ) -> usize {
-    if let Some(&mapped) = mapping.get(&number) {
-        mapped
-    } else {
-        let assigned = *next_number;
+    let existing = mapping.get(&number).copied();
+    let assigned = super::kernel::label(existing, *next_number);
+    if existing.is_none() {
         *next_number += 1;
         mapping.insert(number, assigned);
-        assigned
     }
+    assigned
 }
 
 /// Checks whether a row belongs to the eligible numeric-list range.

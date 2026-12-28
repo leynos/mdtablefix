@@ -219,7 +219,7 @@ pub(super) fn reorder_definition_block(
         return;
     }
 
-    segments.sort_by(|left, right| left.0.cmp(&right.0).then(left.1.cmp(&right.1)));
+    segments.sort_by_key(|segment| super::kernel::order_key(segment.0, segment.1));
     let first_leading = migrate_first_leading(&mut segments);
     let reordered = compose_reordered_block(lines, start, prefix_len, segments, first_leading);
 
