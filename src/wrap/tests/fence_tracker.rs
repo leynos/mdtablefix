@@ -10,6 +10,17 @@ use rstest::rstest;
 
 use crate::wrap::{FenceObservation, FenceTracker, LineFeatures, ObservedFence, is_fence};
 
+struct FenceTransitionCase {
+    lines: &'static [&'static str],
+    expected: FenceObservation,
+}
+
+struct BlockquoteFenceCase {
+    opening: &'static str,
+    expected_prefix: &'static str,
+    depth: usize,
+}
+
 /// Asserts the tracker's fence state at `depth`, without stepping a line.
 fn assert_fence_state(tracker: &FenceTracker, depth: usize, expected: bool) {
     assert_eq!(
@@ -179,24 +190,40 @@ fn fence_tracker_remains_open_for_deeper_content() {
 }
 
 #[rstest]
-#[case("> ```rust", "> ", 1)]
-#[case("> > ~~~~toml", "> > ", 2)]
-#[case(">>```", ">>", 2)]
-fn raw_blockquote_fences_preserve_prefix_and_depth(
-    #[case] opening: &str,
-    #[case] expected_prefix: &str,
-    #[case] depth: usize,
-) {
-    let (prefix, _marker, _info) = is_fence(opening).expect("quoted fence should be recognized");
-    assert_eq!(prefix, expected_prefix);
+#[case::single(BlockquoteFenceCase {
+    opening: "> ```rust",
+    expected_prefix: "> ",
+    depth: 1,
+})]
+#[case::nested(BlockquoteFenceCase {
+    opening: "> > ~~~~toml",
+    expected_prefix: "> > ",
+    depth: 2,
+})]
+#[case::compact(BlockquoteFenceCase {
+    opening: ">>```",
+    expected_prefix: ">>",
+    depth: 2,
+})]
+fn raw_blockquote_fences_preserve_prefix_and_depth(#[case] case: BlockquoteFenceCase) {
+    let (prefix, _marker, _info) =
+        is_fence(case.opening).expect("quoted fence should be recognized");
+    assert_eq!(
+        prefix, case.expected_prefix,
+        "preserve the opening quote prefix"
+    );
 
     let mut tracker = FenceTracker::new();
-    assert!(tracker.observe_line(opening), "{opening:?} opens a block");
     assert!(
-        tracker.in_fence_for_line(opening),
+        tracker.observe_line(case.opening),
+        "{:?} opens a block",
+        case.opening
+    );
+    assert!(
+        tracker.in_fence_for_line(case.opening),
         "the opening line is inside"
     );
-    assert_fence_state(&tracker, depth, true);
+    assert_fence_state(&tracker, case.depth, true);
 }
 
 #[test]
@@ -224,21 +251,48 @@ fn source_line_observation_reports_transition_and_resulting_state() {
 }
 
 #[rstest]
-#[case::outside(&["plain prose"], FenceObservation::Outside)]
-#[case::opened(&["```rust"], FenceObservation::Opened)]
-#[case::content(&["```rust", "source"], FenceObservation::InsideContent)]
-#[case::same_family_info(&["```rust", "```text"], FenceObservation::InteriorMarker)]
-#[case::incompatible_marker(&["```rust", "~~~"], FenceObservation::InteriorMarker)]
-#[case::short_marker(&["````rust", "```"], FenceObservation::InteriorMarker)]
-#[case::closed(&["```rust", "```"], FenceObservation::Closed)]
-#[case::implicit_close(&["> > ```rust", "> prose"], FenceObservation::Outside)]
-fn fence_observation_transition_table(#[case] lines: &[&str], #[case] expected: FenceObservation) {
+#[case::outside(FenceTransitionCase {
+    lines: &["plain prose"],
+    expected: FenceObservation::Outside,
+})]
+#[case::opened(FenceTransitionCase {
+    lines: &["```rust"],
+    expected: FenceObservation::Opened,
+})]
+#[case::content(FenceTransitionCase {
+    lines: &["```rust", "source"],
+    expected: FenceObservation::InsideContent,
+})]
+#[case::same_family_info(FenceTransitionCase {
+    lines: &["```rust", "```text"],
+    expected: FenceObservation::InteriorMarker,
+})]
+#[case::incompatible_marker(FenceTransitionCase {
+    lines: &["```rust", "~~~"],
+    expected: FenceObservation::InteriorMarker,
+})]
+#[case::short_marker(FenceTransitionCase {
+    lines: &["````rust", "```"],
+    expected: FenceObservation::InteriorMarker,
+})]
+#[case::closed(FenceTransitionCase {
+    lines: &["```rust", "```"],
+    expected: FenceObservation::Closed,
+})]
+#[case::implicit_close(FenceTransitionCase {
+    lines: &["> > ```rust", "> prose"],
+    expected: FenceObservation::Outside,
+})]
+fn fence_observation_transition_table(#[case] case: FenceTransitionCase) {
     let mut tracker = FenceTracker::new();
-    let observation = lines.iter().fold(FenceObservation::Outside, |_, line| {
-        tracker.observe_source_line(line)
-    });
+    let observation = case
+        .lines
+        .iter()
+        .fold(FenceObservation::Outside, |_, line| {
+            tracker.observe_source_line(line)
+        });
 
-    assert_transition(observation, expected);
+    assert_transition(observation, case.expected);
 }
 
 #[test]
