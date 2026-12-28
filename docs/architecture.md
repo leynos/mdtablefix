@@ -593,7 +593,9 @@ list or footnote continuation with its content, `RepeatOuter` repeats an
 enclosing blockquote before aligning an inner list or footnote, and
 `RepeatWhole` repeats a blockquote prefix. Deferred prefixes keep an owned copy
 of this policy and prefix context, so continuation emission and blockquote
-matching use the same semantic variant.
+matching use the same semantic variant. Both paragraph fitting paths use the
+private `ParagraphWriter::emit_prefixed_lines` method to apply the selected
+prefixes after fitting, including the marker of an empty item.
 
 Plain paragraph buffers retain their source segments until flush. The
 `wrap::paragraph::spanning_code` fallback inspects only source boundaries

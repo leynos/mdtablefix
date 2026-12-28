@@ -174,6 +174,12 @@ impl<'a> ParagraphWriter<'a> {
         let prefix_width = UnicodeWidthStr::width(prefix);
         let available = self.width.saturating_sub(prefix_width).max(1);
         let lines = wrap_preserving_code(text, available);
+        self.emit_prefixed_lines(prefix, continuation_prefix, &lines);
+    }
+
+    /// Apply the chosen prefixes after fitting. For example, an empty list
+    /// item still emits its marker when the fitter returns no lines.
+    fn emit_prefixed_lines(&mut self, prefix: &str, continuation_prefix: &str, lines: &[String]) {
         if lines.is_empty() {
             self.out.push(prefix.to_string());
             return;
@@ -214,19 +220,7 @@ impl<'a> ParagraphWriter<'a> {
         let continuation_prefix = continuation_prefix_for(prefix, &line.continuation);
 
         let lines = wrap_preserving_code(line.rest, available);
-        if lines.is_empty() {
-            self.out.push(prefix.to_string());
-            return;
-        }
-
-        for (index, wrapped_line) in lines.iter().enumerate() {
-            if index == 0 {
-                self.out.push(format!("{prefix}{wrapped_line}"));
-            } else {
-                self.out
-                    .push(format!("{continuation_prefix}{wrapped_line}"));
-            }
-        }
+        self.emit_prefixed_lines(prefix, &continuation_prefix, &lines);
     }
 
     /// Emits a buffered prefix line and its verbatim continuation.
