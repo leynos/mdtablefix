@@ -87,10 +87,12 @@ proptest! {
         let commands = recipe_commands(&makefile, "lint")
             .map_err(|error| TestCaseError::fail(error.to_string()))?;
 
-        prop_assert_eq!(commands.len(), 1, "one line should read as one command");
-        prop_assert_eq!(&commands[0].text, STABLE_COMMAND);
+        let [command] = commands.as_slice() else {
+            return Err(TestCaseError::fail("one line should read as one command"));
+        };
+        prop_assert_eq!(&command.text, STABLE_COMMAND);
         prop_assert_eq!(
-            commands[0].ignores_errors,
+            command.ignores_errors,
             prefixes.contains('-'),
             "ignore-errors should track the `-` in `{}`",
             prefixes
@@ -121,9 +123,11 @@ proptest! {
         let commands = recipe_commands(&recipe, "lint")
             .map_err(|error| TestCaseError::fail(error.to_string()))?;
 
-        prop_assert_eq!(commands.len(), 1, "continued lines should read as one command");
-        prop_assert_eq!(&commands[0].text, &fragments.join(" "));
-        prop_assert!(!commands[0].ignores_errors);
+        let [command] = commands.as_slice() else {
+            return Err(TestCaseError::fail("continued lines should read as one command"));
+        };
+        prop_assert_eq!(&command.text, &fragments.join(" "));
+        prop_assert!(!command.ignores_errors);
     }
 
     /// Scenario: a command references one defined and one undefined Make

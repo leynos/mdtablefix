@@ -45,11 +45,11 @@ impl ProseEdge {
     /// Replace the preserved piece at this edge.
     /// Example: trailing replacement turns `["first", "last"]` into `["first", "updated"]`.
     fn replace(self, lines: &mut [String], joined: String) {
-        let target = match self {
+        let destination = match self {
             Self::Leading => lines.first_mut(),
             Self::Trailing => lines.last_mut(),
         };
-        if let Some(target) = target {
+        if let Some(target) = destination {
             *target = joined;
         }
     }

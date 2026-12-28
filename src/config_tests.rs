@@ -388,7 +388,10 @@ fn a_typed_false_outranks_a_configured_true(
     );
 
     let typed = typed_flags(key);
-    let negated = format!("{}=false", typed[0]);
+    let negated = format!(
+        "{}=false",
+        typed.first().expect("a typed flag exists for each key")
+    );
     let argv = ["mdtablefix", negated.as_str()];
 
     let settings = resolve(&argv, &environment).expect("the layers resolve");

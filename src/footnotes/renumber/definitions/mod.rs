@@ -219,7 +219,11 @@ pub(super) fn numeric_candidate_from_line(line: &str, index: usize) -> Option<Nu
 /// later than the rest capture and both offsets must stay within the line. A
 /// failed check means this match cannot be read as a footnote definition, not
 /// that the document is invalid.
-fn capture_boundaries_are_ordered(sep_start: usize, rest_start: usize, line_len: usize) -> bool {
+const fn capture_boundaries_are_ordered(
+    sep_start: usize,
+    rest_start: usize,
+    line_len: usize,
+) -> bool {
     sep_start <= rest_start && sep_start <= line_len && rest_start <= line_len
 }
 

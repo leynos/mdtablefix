@@ -2,7 +2,6 @@
 //! whitespace normalization, and basic overflow guards.
 
 use mdtablefix::wrap::{Token, tokenize_markdown, wrap_text};
-use proptest::prelude::*;
 use rstest::rstest;
 use unicode_width::UnicodeWidthStr;
 
@@ -100,8 +99,12 @@ fn tokenize_markdown_keeps_escaped_backtick_code_span_atomic(#[case] span: &str)
         vec![Token::Code {
             raw: span,
             fence: "`",
-            code: &span[1..span.len() - 1],
-        }]
+            code: span
+                .strip_prefix('`')
+                .and_then(|inner| inner.strip_suffix('`'))
+                .expect("fixture must have a single backtick at each edge"),
+        }],
+        "the escaped backticks must stay inside one code token",
     );
 }
 
@@ -158,38 +161,35 @@ fn wrap_text_keeps_escaped_backtick_code_span_atomic(
 #[test]
 fn test_tokenize_backslash_terminated_code_span() {
     let tokens = tokenize_markdown(r"Install to `C:\path\bin\` and add");
-    let code_tokens = tokens
+    let raw_spans = tokens
         .iter()
-        .filter(|token| matches!(token, Token::Code { .. }))
+        .filter_map(|token| match token {
+            Token::Code { raw, .. } => Some(*raw),
+            _ => None,
+        })
         .collect::<Vec<_>>();
-
-    assert_eq!(code_tokens.len(), 1);
-    assert!(matches!(
-        code_tokens[0],
-        Token::Code {
-            raw: r"`C:\path\bin\`",
-            ..
-        }
-    ));
+    assert_eq!(
+        raw_spans,
+        [r"`C:\path\bin\`"],
+        "the tokenizer must preserve exact code spans in order",
+    );
 }
 
 #[test]
 fn tokenize_markdown_backslash_terminated_span_not_swallowed_by_later_literal_fence() {
     let tokens = tokenize_markdown(r"`C:\path\bin\` and then run `cmd`");
-    let code_tokens = tokens
+    let raw_spans = tokens
         .iter()
-        .filter(|token| matches!(token, Token::Code { .. }))
+        .filter_map(|token| match token {
+            Token::Code { raw, .. } => Some(*raw),
+            _ => None,
+        })
         .collect::<Vec<_>>();
-
-    assert_eq!(code_tokens.len(), 2);
-    assert!(matches!(
-        code_tokens[0],
-        Token::Code {
-            raw: r"`C:\path\bin\`",
-            ..
-        }
-    ));
-    assert!(matches!(code_tokens[1], Token::Code { raw: "`cmd`", .. }));
+    assert_eq!(
+        raw_spans,
+        [r"`C:\path\bin\`", "`cmd`"],
+        "the tokenizer must preserve exact code spans in order",
+    );
 }
 
 #[test]
@@ -200,7 +200,11 @@ fn wrap_text_preserves_hyphenated_words() {
         wrapped,
         lines_vec!["A word that is", "very-long-word", "indeed"]
     );
-    assert_eq!(wrapped.join(" "), input[0]);
+    assert_eq!(
+        wrapped.join(" "),
+        input.join(" "),
+        "wrapping changed the source text"
+    );
 }
 
 #[test]
@@ -222,11 +226,16 @@ fn wrap_text_breaks_between_space_separated_code_spans() {
     }
 
     assert!(
-        wrapped[0].ends_with("`.toml`,") || wrapped[0].ends_with("`.json`,"),
-        "expected first line to break inside the code-span list, got: {:?}",
-        wrapped[0]
+        wrapped
+            .first()
+            .is_some_and(|first| first.ends_with("`.toml`,") || first.ends_with("`.json`,")),
+        "expected first line to break inside the code-span list, got {wrapped:?}"
     );
-    assert_eq!(wrapped.join(" "), input[0]);
+    assert_eq!(
+        wrapped.join(" "),
+        input.join(" "),
+        "wrapping changed the source text"
+    );
 }
 
 #[test]
@@ -265,26 +274,26 @@ fn wrap_text_preserves_code_spans() {
 
 #[test]
 fn wrap_text_normalizes_whitespace_only_lines() {
-    let input = vec![String::new(), "   ".to_string(), "\t\t".to_string()];
+    let input = vec![String::new(), "   ".to_owned(), "\t\t".to_owned()];
     let wrapped = wrap_text(&input, 80);
     assert_eq!(wrapped, vec![String::new(), String::new(), String::new()]);
 }
 
 #[test]
 fn wrap_text_treats_whitespace_only_lines_as_paragraph_breaks() {
-    let input = vec!["foo".to_string(), "   ".to_string(), "bar".to_string()];
+    let input = vec!["foo".to_owned(), "   ".to_owned(), "bar".to_owned()];
     let wrapped = wrap_text(&input, 80);
     assert_eq!(
         wrapped,
-        vec!["foo".to_string(), String::new(), "bar".to_string()]
+        vec!["foo".to_owned(), String::new(), "bar".to_owned()]
     );
 }
 
 #[test]
 fn wrap_text_uses_display_width_for_unicode_indent() {
-    let input = vec!["　a b".to_string()];
+    let input = vec!["　a b".to_owned()];
     let wrapped = wrap_text(&input, 4);
-    assert_eq!(wrapped, vec!["　a".to_string(), "　b".to_string()]);
+    assert_eq!(wrapped, vec!["　a".to_owned(), "　b".to_owned()]);
 }
 
 #[test]
@@ -342,57 +351,4 @@ fn wrap_text_does_not_overflow_after_tail_rebalancing() {
             .iter()
             .all(|line| UnicodeWidthStr::width(line.as_str()) <= 6)
     );
-}
-
-proptest! {
-    /// A wrapped overlong Unicode code span must never come back changed by a
-    /// second pass, must always respect the requested width, and must keep the
-    /// authored break *inside* the span as its seam.
-    ///
-    /// The claim is deliberately narrower than "the whole input is a fixed
-    /// point". `wrap_text` retains authored boundaries inside an overlong span,
-    /// but re-attaches surrounding prose only when it still fits; asserting the
-    /// wider claim fails for every input where the prose cannot be re-attached.
-    #[test]
-    fn prop_wrap_text_preserves_unicode_overlong_code_span_boundaries(
-        left in "\\p{L}{1,8}",
-        right in "\\p{L}{1,8}",
-    ) {
-        let input = vec![
-            format!("é `é{left}"),
-            format!("界{right}` x"),
-        ];
-        let width = input
-            .iter()
-            .map(|line| UnicodeWidthStr::width(line.as_str()))
-            .max()
-            .expect("the generated source always has two lines");
-        let code_span = format!("`é{left} 界{right}`");
-        let code_span_width = UnicodeWidthStr::width(code_span.as_str());
-
-        prop_assert!(
-            code_span_width > width,
-            "generated code span width {code_span_width} must exceed line width {width}"
-        );
-
-        let output = wrap_text(&input, width);
-        prop_assert!(
-            output
-                .iter()
-                .all(|line| UnicodeWidthStr::width(line.as_str()) <= width),
-            "output must respect width {width}: {output:?}"
-        );
-        prop_assert_eq!(wrap_text(&output, width), output.clone());
-
-        // The authored break is the boundary between "`é{left}" and
-        // "界{right}`". It survives as a line seam even though the prose around
-        // it is re-wrapped independently.
-        let first_piece = format!("`é{left}");
-        let second_piece = format!("界{right}`");
-        let seam = output.iter().position(|line| line == &first_piece);
-        prop_assert!(
-            matches!(seam, Some(index) if output.get(index + 1) == Some(&second_piece)),
-            "authored span seam {first_piece:?}/{second_piece:?} must be adjacent in {output:?}"
-        );
-    }
 }

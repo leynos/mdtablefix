@@ -6,7 +6,7 @@
 //! diff body, and the printed text are three renderings of one assessment, and
 //! the assertions below hold them to each other.
 
-use anyhow::Result;
+use anyhow::{Result, bail, ensure};
 
 use super::{ExecutionMode, PhysicalCase, RunResult, STAGED_FILE, read_fixture};
 
@@ -43,9 +43,8 @@ pub(crate) fn assert_reporting_invariants(
     result: &RunResult,
 ) -> Result<bool> {
     let fixture = read_fixture(case.logical.fixture)?;
-    assert_eq!(
-        result.file_content,
-        fixture.as_bytes(),
+    ensure!(
+        result.file_content == fixture.as_bytes(),
         "{}: a reporting mode must not write",
         case.snapshot_name(),
     );
@@ -53,18 +52,16 @@ pub(crate) fn assert_reporting_invariants(
     let source = fixture.as_str();
     let drifted = printed != source;
     let expected = i32::from(drifted);
-    assert_eq!(
-        result.output.status.code(),
-        Some(expected),
+    ensure!(
+        result.output.status.code() == Some(expected),
         "{}: a reporting mode must exit {expected} for this file, stderr: {}",
         case.snapshot_name(),
         String::from_utf8_lossy(&result.output.stderr),
     );
 
-    let counts = counts_for(case, result);
-    assert_eq!(
-        !counts.is_empty(),
-        drifted,
+    let counts = counts_for(case, result)?;
+    ensure!(
+        counts.is_empty() != drifted,
         "{}: the report and the exit status must describe the same run",
         case.snapshot_name(),
     );
@@ -78,11 +75,11 @@ pub(crate) fn assert_reporting_invariants(
 }
 
 /// The counts the mode of `case` reported.
-fn counts_for(case: &PhysicalCase, result: &RunResult) -> ReportCounts {
+fn counts_for(case: &PhysicalCase, result: &RunResult) -> Result<ReportCounts> {
     match case.mode {
-        ExecutionMode::Check => check_counts(case, result),
-        ExecutionMode::Diff => diff_counts(case, result),
-        mode => unreachable!("{mode:?} is not a reporting mode"),
+        ExecutionMode::Check => Ok(check_counts(case, result)),
+        ExecutionMode::Diff => Ok(diff_counts(case, result)),
+        mode => bail!("{mode:?} is not a reporting mode"),
     }
 }
 

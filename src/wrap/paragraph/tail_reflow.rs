@@ -41,11 +41,13 @@ impl ParagraphWriter<'_> {
         for wrapped_line in lines {
             let marker_len = trailing_hard_break_marker_len(&wrapped_line);
             let content_end = wrapped_line.len() - marker_len;
-            let marker = &wrapped_line[content_end..];
+            let (content, marker) = wrapped_line
+                .split_at_checked(content_end)
+                .unwrap_or((wrapped_line.as_str(), ""));
             if !tail_segment.is_empty() {
                 tail_segment.push(' ');
             }
-            tail_segment.push_str(&wrapped_line[..content_end]);
+            tail_segment.push_str(content);
 
             if marker_len > 0 {
                 // A backslash hard break is content: it stays glued to the last

@@ -84,7 +84,7 @@ fn longest_code_span_len(paragraph: &str) -> usize {
     pieces
         .iter()
         .enumerate()
-        .filter(|(index, _)| index % 2 == 1 && index + 1 < pieces.len())
+        .filter(|(index, _)| !index.is_multiple_of(2) && index + 1 < pieces.len())
         .map(|(_, piece)| piece.len())
         .max()
         .unwrap_or(0)

@@ -113,15 +113,13 @@ ensures(result => result == crate::spec_closes(state, line));
     // one conjunction rather than being spread over a guard: `spec_closes` is
     // written in exactly this shape, and the mutation gate relies on this
     // comparison being the one the proof turns on.
-    match line.marker {
-        Some(marker) => {
-            line.depth == state.open_depth
-                && marker == state.marker
-                && line.marker_len >= state.marker_len
-                && line.trailing_blank
-        }
-        None => false,
-    }
+    let Some(marker) = line.marker else {
+        return false;
+    };
+    line.depth == state.open_depth
+        && marker == state.marker
+        && line.marker_len >= state.marker_len
+        && line.trailing_blank
 }
 }
 
@@ -288,6 +286,7 @@ verified_loop_function! {
 /// exactly when the pipeline may rewrite it as payload. A [`Region::Delim`]
 /// line is also rewrite-eligible for a delimiter-aware pass such as `--fences`,
 /// which respells a delimiter in its own marker family or as three backticks.
+#[expect(clippy::indexing_slicing, reason = "Verus proves the shared loop reads only indices below features.len()")]
 #[must_use]
 pub fn regions(features: &[LineFeatures]) -> Vec<Region>;
 ensures(result => result@ == crate::spec_regions(features@));

@@ -14,11 +14,8 @@ use super::{BlockKind, leading_indent};
 /// Blank indented lines remain paragraph separators; only four-column
 /// indentation followed by a non-whitespace character is protected here.
 fn is_indented_code_line(line: &str) -> bool {
-    let (indent_width, first_content_byte) = leading_indent(line);
-    indent_width >= 4
-        && line[first_content_byte..]
-            .chars()
-            .any(|c| !c.is_whitespace())
+    let (indent_width, _) = leading_indent(line);
+    indent_width >= 4 && !line.trim().is_empty()
 }
 
 /// Return whether a line belongs to a table or a table-separator boundary.

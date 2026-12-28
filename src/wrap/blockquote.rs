@@ -67,13 +67,13 @@ impl<'a> BlockquotePrefix<'a> {
 
     /// Return the prefix exactly as written in the source line.
     #[must_use]
-    pub fn raw_prefix(&self) -> &'a str { self.raw_prefix }
+    pub const fn raw_prefix(&self) -> &'a str { self.raw_prefix }
 
     /// Return the number of blockquote markers in the prefix.
     #[must_use]
-    pub fn depth(&self) -> usize { self.depth }
+    pub const fn depth(&self) -> usize { self.depth }
 
     /// Return the content following the complete blockquote prefix.
     #[must_use]
-    pub fn inner(&self) -> &'a str { self.inner }
+    pub const fn inner(&self) -> &'a str { self.inner }
 }

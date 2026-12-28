@@ -27,7 +27,7 @@ fn assess_reports_no_change_for_its_own_output() -> anyhow::Result<()> {
     let assessment = assess(&readable(&directory)?, Utf8Path::new("clean.md"), &identity)
         .expect("assess fixture");
 
-    assert!(
+    anyhow::ensure!(
         !assessment.is_changed(),
         "a fixed point must report no change"
     );
@@ -43,7 +43,10 @@ fn assess_reports_a_change_when_the_formatter_rewrites() -> anyhow::Result<()> {
     let assessment =
         assess(&readable(&directory)?, Utf8Path::new("ragged.md"), &align).expect("assess fixture");
 
-    assert!(assessment.is_changed());
+    anyhow::ensure!(
+        assessment.is_changed(),
+        "alignment must change a ragged table"
+    );
     Ok(())
 }
 
@@ -56,7 +59,7 @@ fn assess_keeps_a_byte_order_mark() -> anyhow::Result<()> {
     let assessment =
         assess(&readable(&directory)?, Utf8Path::new("bom.md"), &identity).expect("assess fixture");
 
-    assert!(
+    anyhow::ensure!(
         !assessment.is_changed(),
         "the byte-order mark must survive the round trip"
     );
@@ -75,7 +78,7 @@ fn assess_rejects_an_unreadable_path(
 
     let result = assess(&readable(&directory)?, Utf8Path::new(path), &identity);
 
-    assert!(result.is_err(), "{reason}");
+    anyhow::ensure!(result.is_err(), "{reason}");
     Ok(())
 }
 
@@ -94,13 +97,23 @@ fn check_reports_drift_without_writing() -> anyhow::Result<()> {
     )
     .expect("analyse fixture");
 
-    assert!(report.is_changed);
-    assert_eq!(report.display_path, Utf8Path::new("ragged.md"));
-    assert_eq!(report.delta, LineDelta::between(RAGGED, ALIGNED));
-    assert_eq!(payload, "ragged.md +3 -3\n");
-    assert_eq!(
-        read(&directory, "ragged.md")?,
-        RAGGED,
+    anyhow::ensure!(report.is_changed, "a ragged table must report drift");
+    anyhow::ensure!(
+        report.display_path == Utf8Path::new("ragged.md"),
+        "unexpected report path: {}",
+        report.display_path
+    );
+    anyhow::ensure!(
+        report.delta == LineDelta::between(RAGGED, ALIGNED),
+        "incorrect alignment delta: {:?}",
+        report.delta
+    );
+    anyhow::ensure!(
+        payload == "ragged.md +3 -3\n",
+        "unexpected check report: {payload:?}"
+    );
+    anyhow::ensure!(
+        read(&directory, "ragged.md")? == RAGGED,
         "a reporting mode must not write"
     );
     Ok(())
@@ -122,9 +135,13 @@ fn check_reports_a_clean_file_with_no_payload() -> anyhow::Result<()> {
     )
     .expect("analyse fixture");
 
-    assert!(!report.is_changed);
-    assert_eq!(report.delta, LineDelta::default());
-    assert_eq!(payload, "");
+    anyhow::ensure!(!report.is_changed, "a clean file must report no drift");
+    anyhow::ensure!(
+        report.delta == LineDelta::default(),
+        "unexpected delta for clean input: {:?}",
+        report.delta
+    );
+    anyhow::ensure!(payload.is_empty(), "expected no payload, got {payload:?}");
     Ok(())
 }
 
@@ -156,7 +173,7 @@ fn check_reports_the_path_the_user_wrote() -> anyhow::Result<()> {
     )
     .expect("analyse fixture");
 
-    assert!(
+    anyhow::ensure!(
         logs_contain("nested/inner.md"),
         "the line-ending report must name the path the user wrote"
     );
@@ -191,19 +208,23 @@ fn diff_reports_a_unified_diff_without_writing() -> anyhow::Result<()> {
     )
     .expect("analyse fixture");
 
-    assert!(report.is_changed);
-    assert_eq!(report.delta, LineDelta::between(RAGGED, ALIGNED));
-    assert_eq!(
-        payload,
-        format!(
-            "--- ragged.md\n+++ ragged.md\n@@ -1,3 +1,3 @@\n{}{}",
-            marked('-', RAGGED),
-            marked('+', ALIGNED),
-        )
+    anyhow::ensure!(report.is_changed, "a ragged table must report drift");
+    anyhow::ensure!(
+        report.delta == LineDelta::between(RAGGED, ALIGNED),
+        "incorrect alignment delta: {:?}",
+        report.delta
     );
-    assert_eq!(
-        read(&directory, "ragged.md")?,
-        RAGGED,
+    let expected = format!(
+        "--- ragged.md\n+++ ragged.md\n@@ -1,3 +1,3 @@\n{}{}",
+        marked('-', RAGGED),
+        marked('+', ALIGNED),
+    );
+    anyhow::ensure!(
+        payload == expected,
+        "expected diff {expected:?}, got {payload:?}"
+    );
+    anyhow::ensure!(
+        read(&directory, "ragged.md")? == RAGGED,
         "a reporting mode must not write"
     );
     Ok(())
@@ -226,8 +247,8 @@ fn diff_reports_a_clean_file_with_no_payload() -> anyhow::Result<()> {
     )
     .expect("analyse fixture");
 
-    assert!(!report.is_changed);
-    assert_eq!(payload, "");
+    anyhow::ensure!(!report.is_changed, "a clean file must report no drift");
+    anyhow::ensure!(payload.is_empty(), "expected no payload, got {payload:?}");
     Ok(())
 }
 
@@ -247,8 +268,11 @@ fn print_reports_the_formatted_text_without_writing() -> anyhow::Result<()> {
     )
     .expect("analyse fixture");
 
-    assert_eq!(payload, ALIGNED);
-    assert_eq!(read(&directory, "ragged.md")?, RAGGED);
+    anyhow::ensure!(payload == ALIGNED, "unexpected printed table: {payload:?}");
+    anyhow::ensure!(
+        read(&directory, "ragged.md")? == RAGGED,
+        "printing must leave the input untouched"
+    );
     Ok(())
 }
 
@@ -283,10 +307,17 @@ fn list_files_prints_one_line_per_selected_path(
     )
     .expect("list a path");
 
-    assert_eq!(payload, expected);
+    anyhow::ensure!(
+        payload == expected,
+        "expected listing {expected:?}, got {payload:?}"
+    );
     // The report names the path as the user wrote it, escaping and all: the
     // escaping belongs to the line a reader parses, not to the name itself.
-    assert_eq!(report.display_path, display_path);
-    assert!(!report.is_changed, "a listing assesses no content");
+    anyhow::ensure!(
+        report.display_path == display_path,
+        "listing changed {display_path:?} to {:?}",
+        report.display_path
+    );
+    anyhow::ensure!(!report.is_changed, "a listing assesses no content");
     Ok(())
 }

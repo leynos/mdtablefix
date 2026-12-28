@@ -59,10 +59,10 @@ fn metrics(snapshot: Snapshot) -> Vec<Recorded> {
             let key = composite.key();
             let labels = key
                 .labels()
-                .map(|label| (label.key().to_string(), label.value().to_string()))
+                .map(|label| (label.key().to_owned(), label.value().to_owned()))
                 .collect();
             Recorded {
-                name: key.name().to_string(),
+                name: key.name().to_owned(),
                 labels,
                 unit,
                 description: description.map(|text| text.to_string()),
@@ -123,7 +123,7 @@ fn outcome(metric: &Recorded) -> &str {
 
 #[test]
 fn wrap_text_counts_a_reflowed_invocation() {
-    let input = vec!["a very long line that must be reflowed at a narrow width".to_string()];
+    let input = vec!["a very long line that must be reflowed at a narrow width".to_owned()];
 
     let (output, recorded) = recorded(|| wrap_text(&input, 20));
 
@@ -135,7 +135,7 @@ fn wrap_text_counts_a_reflowed_invocation() {
 
 #[test]
 fn wrap_text_counts_an_unchanged_invocation() {
-    let input = vec!["short".to_string()];
+    let input = vec!["short".to_owned()];
 
     let (output, recorded) = recorded(|| wrap_text(&input, 80));
 
@@ -151,8 +151,8 @@ fn wrap_text_counts_an_unchanged_invocation() {
 /// later histogram without its unit or description.
 #[test]
 fn a_recorder_installed_after_a_wrap_still_receives_the_descriptions() {
-    let long = vec!["a very long line that must be reflowed at a narrow width".to_string()];
-    let short = vec!["short".to_string()];
+    let long = vec!["a very long line that must be reflowed at a narrow width".to_owned()];
+    let short = vec!["short".to_owned()];
 
     // No recorder is active here, so these descriptions have nowhere to go.
     assert_ne!(wrap_text(&long, 20), long);
@@ -212,7 +212,7 @@ fn a_recorder_installed_after_a_wrap_still_receives_the_descriptions() {
 
 #[test]
 fn wrap_text_records_one_duration_sample_per_invocation() {
-    let input = vec!["short".to_string()];
+    let input = vec!["short".to_owned()];
 
     let (_, recorded) = recorded(|| wrap_text(&input, 80));
 

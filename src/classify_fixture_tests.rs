@@ -54,7 +54,8 @@ fn fixtures() -> Result<Vec<Fixture>, Box<dyn Error>> {
 /// For example, `structural_prefix("  > title")` returns `"  > "`.
 fn structural_prefix(line: &str) -> &str {
     let classified = classify_line_with_body(line, &ClassifyCtx::default());
-    &line[..line.len() - classified.body.len()]
+    line.strip_suffix(classified.body)
+        .expect("classified body is a line suffix")
 }
 
 /// Extracts the opening marker represented by a classified fence line.
@@ -170,7 +171,9 @@ fn snapshot_paths_use_forward_slashes() {
 #[test]
 fn fixture_lines_match_the_classification_oracle() -> Result<(), Box<dyn Error>> {
     let fixtures = fixtures()?;
-    assert!(!fixtures.is_empty(), "tests/data must contain fixtures");
+    if fixtures.is_empty() {
+        return Err("tests/data must contain fixtures".into());
+    }
     let mut oracle = String::new();
     for fixture in &fixtures {
         classify_fixture(fixture, &mut oracle);

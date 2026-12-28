@@ -7,6 +7,7 @@ use super::OpenFence;
 
 verified_kernel_function! {
 /// Reads one scalar without exposing unchecked indexing.
+#[expect(clippy::indexing_slicing, reason = "Verus proves the bound and the scalar result after the length guard")]
 pub(super) fn char_at(chars: &[char], index: usize) -> Option<char>;
 ensures(result => result == if index < chars@.len() { Some(chars@[index as int]) } else { None });
 {
@@ -37,7 +38,7 @@ while (cursor < chars.len()) invariant(
     cursor <= chars@.len() || cursor == start,
     forall|i: int| start <= i < cursor ==> crate::spec_is_markdown_whitespace(#[trigger] chars@[i]),
 ) decreases(chars@.len() - cursor) {
-        if !is_markdown_whitespace(chars[cursor]) {
+        if !is_markdown_whitespace(char_at(chars, cursor)) {
             return false;
         }
         cursor += 1;
@@ -84,7 +85,7 @@ ensures(result =>
     result == crate::spec_trim_start(chars@, start as int, end as int),
 );
 before { let mut first = start; }
-while (first < end && is_markdown_whitespace(chars[first])) invariant(
+while (first < end && is_markdown_whitespace(char_at(chars, first))) invariant(
     start <= first <= end,
     end <= chars@.len(),
     crate::spec_trim_start(chars@, first as int, end as int)
@@ -104,7 +105,7 @@ ensures(result =>
     result == crate::spec_trim_end(chars@, start as int, end as int),
 );
 before { let mut last = end; }
-while (last > start && is_markdown_whitespace(chars[last - 1])) invariant(
+while (last > start && is_markdown_whitespace(char_at(chars, last - 1))) invariant(
     start <= last <= end,
     end <= chars@.len(),
     crate::spec_trim_end(chars@, start as int, last as int)
@@ -151,7 +152,7 @@ ensures(result => result == crate::spec_atx_heading(chars@, start as int));
     let hashes = marker_run_len(chars, first, end, '#');
     hashes > 0
         && hashes <= 6
-        && (first + hashes == end || is_markdown_whitespace(chars[first + hashes]))
+        && (first + hashes == end || is_markdown_whitespace(char_at(chars, first + hashes)))
 }
 }
 
@@ -166,10 +167,10 @@ ensures(result => result == crate::spec_table_delimiter(chars@, start as int));
     if !contains(chars, first, end, '|') {
         return false;
     }
-    while first < end && chars[first] == '|' {
+    while first < end && is_marker_at(chars, first, '|') {
         first += 1;
     }
-    if end > first && chars[end - 1] == '|' {
+    if end > first && is_marker_at(chars, end - 1, '|') {
         end -= 1;
     }
     first < end && table_cells_are_delimiters(chars, first, end)
@@ -214,7 +215,7 @@ ensures(result => result == crate::spec_thematic_break(chars@, start as int));
     let mut count: usize = 0;
     let mut cursor = first;
     while cursor < end {
-        let character = chars[cursor];
+        let Some(character) = char_at(chars, cursor) else { return false; };
         if character == marker {
             count += 1;
         } else if character != ' ' && character != '\t' {
@@ -236,9 +237,9 @@ ensures(result => result == crate::spec_list_item(chars@, start as int));
     if first == chars.len() {
         return false;
     }
-    match chars[first] {
-        '-' | '*' | '+' => matches!(char_at(chars, first + 1), Some(' ' | '\t')),
-        '0'..='9' => {
+    match char_at(chars, first) {
+        Some('-' | '*' | '+') => matches!(char_at(chars, first + 1), Some(' ' | '\t')),
+        Some('0'..='9') => {
             ordered_list_item(chars, first + 1, end)
         }
         _ => false,
@@ -259,7 +260,7 @@ ensures(result =>
 before {
     let mut cursor = start;
 }
-while (cursor < end && chars[cursor] == marker) invariant(
+while (cursor < end && is_marker_at(chars, cursor, marker)) invariant(
     start <= cursor <= end,
     end <= chars@.len(),
     cursor - start + crate::spec_marker_run_len(chars@, cursor as int, end as int, marker)
@@ -275,9 +276,21 @@ after {
 
 verified_kernel_function! {
 /// Reports whether a scalar is Markdown's space or tab indentation whitespace.
-fn is_markdown_whitespace(character: char) -> bool;
-ensures(result => result == crate::spec_is_markdown_whitespace(character));
-{ matches!(character, ' ' | '\t') }
+fn is_markdown_whitespace(character: Option<char>) -> bool;
+ensures(result => result == match character {
+    Some(ch) => crate::spec_is_markdown_whitespace(ch),
+    None => false,
+});
+{ matches!(character, Some(' ' | '\t')) }
+}
+
+verified_kernel_function! {
+/// Compares an optional scalar against a marker without indexing the slice.
+fn is_marker_at(chars: &[char], index: usize, marker: char) -> bool;
+ensures(result => result == (index < chars@.len() && chars@[index as int] == marker));
+{
+    matches!(char_at(chars, index), Some(ch) if ch == marker)
+}
 }
 
 verified_loop_function! {
@@ -293,7 +306,7 @@ while (cursor < end) invariant(
     end <= chars@.len(),
     forall|i: int| start <= i < cursor ==> chars@[i] != target,
 ) decreases(end - cursor) {
-        if chars[cursor] == target {
+        if is_marker_at(chars, cursor, target) {
             return true;
         }
         cursor += 1;
@@ -316,7 +329,7 @@ while (cursor < end) invariant(
     end <= chars@.len(),
     forall|i: int| start <= i < cursor ==> chars@[i] == expected,
 ) decreases(end - cursor) {
-        if chars[cursor] != expected {
+        if !is_marker_at(chars, cursor, expected) {
             return false;
         }
         cursor += 1;
@@ -332,7 +345,7 @@ fn table_cells_are_delimiters(chars: &[char], start: usize, end: usize) -> bool 
     let mut cell_start = start;
     let mut cursor = start;
     while cursor <= end {
-        if cursor == end || chars[cursor] == '|' {
+        if cursor == end || is_marker_at(chars, cursor, '|') {
             if !is_table_delimiter_cell(chars, cell_start, cursor) {
                 return false;
             }
@@ -347,10 +360,10 @@ fn table_cells_are_delimiters(chars: &[char], start: usize, end: usize) -> bool 
 #[cfg_attr(verus_keep_ghost, verifier::external_body)]
 fn is_table_delimiter_cell(chars: &[char], start: usize, end: usize) -> bool {
     let (mut first, mut last) = trim_range(chars, start, end);
-    if first < last && chars[first] == ':' {
+    if first < last && is_marker_at(chars, first, ':') {
         first += 1;
     }
-    if first < last && chars[last - 1] == ':' {
+    if first < last && is_marker_at(chars, last - 1, ':') {
         last -= 1;
     }
     first < last && all_equal(chars, first, last, '-')
@@ -366,9 +379,9 @@ ensures(result => result == crate::spec_ordered_list_item(chars@, start as int, 
     let mut digit_count = 1;
     let mut cursor = start;
     while cursor < end {
-        match chars[cursor] {
-            '.' | ')' => return matches!(char_at(chars, cursor + 1), Some(' ' | '\t')),
-            '0'..='9' if digit_count < 9 => {
+        match char_at(chars, cursor) {
+            Some('.' | ')') => return matches!(char_at(chars, cursor + 1), Some(' ' | '\t')),
+            Some('0'..='9') if digit_count < 9 => {
                 digit_count += 1;
                 cursor += 1;
             }

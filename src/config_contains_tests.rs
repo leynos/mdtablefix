@@ -10,6 +10,7 @@
 
 use std::path::PathBuf;
 
+use anyhow::Context;
 use proptest::prelude::*;
 
 use super::{
@@ -52,13 +53,13 @@ fn layout_strategy() -> impl Strategy<Value = LinkLayout> {
 
 /// Builds `layout`, returning the fixture, its classification and an
 /// optional `XDG_CONFIG_HOME` override for the symlinked-root shape.
-fn build_layout(layout: &LinkLayout) -> (Fixture, bool, Option<PathBuf>) {
+fn build_layout(layout: &LinkLayout) -> anyhow::Result<(Fixture, bool, Option<PathBuf>)> {
     let fixture = Fixture::new();
     let xdg = fixture.base("xdg");
     let candidate_dir = xdg.join("mdtablefix");
-    std::fs::create_dir_all(&candidate_dir).expect("create the candidate directory");
+    std::fs::create_dir_all(&candidate_dir).context("create the candidate directory")?;
     let candidate = candidate_dir.join("config.toml");
-    match layout {
+    Ok(match layout {
         LinkLayout::Inside(segments) => {
             let mut relative = PathBuf::new();
             for segment in segments {
@@ -66,39 +67,41 @@ fn build_layout(layout: &LinkLayout) -> (Fixture, bool, Option<PathBuf>) {
             }
             relative.push("target.toml");
             write(&candidate_dir.join(&relative), "wrap = true\n");
-            std::os::unix::fs::symlink(&relative, &candidate).expect("create the symlink");
+            std::os::unix::fs::symlink(&relative, &candidate).context("create the symlink")?;
             (fixture, true, None)
         }
         LinkLayout::Sibling(name) => {
             write(&xdg.join(name).join("target.toml"), "wrap = true\n");
             let relative = PathBuf::from("..").join(name).join("target.toml");
-            std::os::unix::fs::symlink(&relative, &candidate).expect("create the symlink");
+            std::os::unix::fs::symlink(&relative, &candidate).context("create the symlink")?;
             (fixture, false, None)
         }
         LinkLayout::ChainInside => {
             write(&candidate_dir.join("target.toml"), "wrap = true\n");
             std::os::unix::fs::symlink("target.toml", candidate_dir.join("hop.toml"))
-                .expect("create the first link");
-            std::os::unix::fs::symlink("hop.toml", &candidate).expect("create the candidate link");
+                .context("create the first link")?;
+            std::os::unix::fs::symlink("hop.toml", &candidate)
+                .context("create the candidate link")?;
             (fixture, true, None)
         }
         LinkLayout::ChainOutside(name) => {
             write(&xdg.join(name).join("target.toml"), "wrap = true\n");
             let outside = PathBuf::from("..").join(name).join("target.toml");
             std::os::unix::fs::symlink(&outside, candidate_dir.join("hop.toml"))
-                .expect("create the first link");
-            std::os::unix::fs::symlink("hop.toml", &candidate).expect("create the candidate link");
+                .context("create the first link")?;
+            std::os::unix::fs::symlink("hop.toml", &candidate)
+                .context("create the candidate link")?;
             (fixture, false, None)
         }
         LinkLayout::SymlinkedRoot => {
             write(&candidate_dir.join("target.toml"), "wrap = true\n");
             std::os::unix::fs::symlink("target.toml", &candidate)
-                .expect("create the candidate link");
+                .context("create the candidate link")?;
             let linked = fixture.root().join("linked-xdg");
-            std::os::unix::fs::symlink(&xdg, &linked).expect("create the directory symlink");
+            std::os::unix::fs::symlink(&xdg, &linked).context("create the directory symlink")?;
             (fixture, true, Some(linked))
         }
-    }
+    })
 }
 
 proptest! {
@@ -112,7 +115,8 @@ proptest! {
     /// classification is the independent oracle.
     #[test]
     fn candidate_symlinks_are_classified_by_their_target(layout in layout_strategy()) {
-        let (fixture, is_inside, xdg_override) = build_layout(&layout);
+        let (fixture, is_inside, xdg_override) = build_layout(&layout)
+            .map_err(|error| TestCaseError::fail(format!("{error:#}")))?;
         let mut environment = fixture.environment();
         if let Some(path) = xdg_override {
             environment.insert("XDG_CONFIG_HOME", path);

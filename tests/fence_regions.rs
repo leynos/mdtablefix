@@ -26,7 +26,7 @@
 //! `cap_std` directory capability on `camino` UTF-8 paths. An absolute path is
 //! derived only where a child process needs one.
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, ensure};
 use assert_cmd::Command;
 use camino::{Utf8Path, Utf8PathBuf};
 use cap_std::{ambient_authority, fs_utf8::Dir};
@@ -92,8 +92,8 @@ fn fixture_root(manifest: &Dir) -> Result<Dir> {
 /// never read.
 fn data_files(root: &Dir) -> Result<Vec<Utf8PathBuf>> {
     fn walk(directory: &Dir, prefix: &Utf8Path, found: &mut Vec<Utf8PathBuf>) -> Result<()> {
-        for entry in directory.entries().context("list a fixture directory")? {
-            let entry = entry.context("read a fixture directory entry")?;
+        for candidate in directory.entries().context("list a fixture directory")? {
+            let entry = candidate.context("read a fixture directory entry")?;
             let name = entry.file_name().context("read a fixture entry's name")?;
             let relative = prefix.join(name);
             if entry
@@ -161,14 +161,14 @@ fn assert_regions_preserved(root: &Dir, files: &[Utf8PathBuf]) -> Result<usize> 
         let lines = lines_of(&text);
         let normalized = compress_fences(&lines);
 
-        assert_eq!(
-            normalized.len(),
+        ensure!(
+            normalized.len() == lines.len(),
+            "{file} changed its line count under fence compression from {} to {}",
             lines.len(),
-            "{file} changed its line count under fence compression",
+            normalized.len(),
         );
-        assert_eq!(
-            classify_regions(&normalized),
-            classify_regions(&lines),
+        ensure!(
+            classify_regions(&normalized) == classify_regions(&lines),
             "{file} changed a line's region under fence compression",
         );
         checked += 1;
@@ -281,7 +281,9 @@ fn assert_literal_lines_survive(root: &Dir, files: &[Utf8PathBuf]) -> Result<usi
 
         let lines = lines_of(&text);
         let regions = classify_regions(&lines);
-        let name = file.file_name().expect("a fixture path has a file name");
+        let name = file
+            .file_name()
+            .context("a fixture path must have a file name")?;
         let output = format_once(&directory, name, &text)?;
         let output_text = lines_of(&output);
         let output_regions = classify_regions(&output_text);
@@ -295,13 +297,12 @@ fn assert_literal_lines_survive(root: &Dir, files: &[Utf8PathBuf]) -> Result<usi
             if *region != Region::Literal {
                 continue;
             }
-            assert_eq!(
-                output_literal_lines.next(),
-                Some(line.as_str()),
+            ensure!(
+                output_literal_lines.next() == Some(line.as_str()),
                 "{file} changed or lost the literal line {line:?} under the full flag set",
             );
         }
-        assert!(
+        ensure!(
             output_literal_lines.next().is_none(),
             "{file} gained an extra literal line under the full flag set",
         );
@@ -326,7 +327,7 @@ fn sweep_corpus(sweep: fn(&Dir, &[Utf8PathBuf]) -> Result<usize>) -> Result<()> 
 
     let checked = sweep(&root, &files)?;
 
-    assert!(
+    ensure!(
         checked > 100,
         "expected the whole fixture corpus, checked {checked}",
     );

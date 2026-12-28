@@ -146,7 +146,7 @@ fn collect_rows(handle: &Handle, rows: &mut Vec<Handle>) {
 }
 
 /// Reports whether a tag marks text as bold for implicit header detection.
-fn is_bold_tag(tag: &str) -> bool {
+const fn is_bold_tag(tag: &str) -> bool {
     matches!(
         tag,
         t if t.eq_ignore_ascii_case("strong") || t.eq_ignore_ascii_case("b")
@@ -187,11 +187,11 @@ fn parse_row(row: &Handle) -> (Vec<String>, bool) {
 fn table_node_to_markdown(table: &Handle) -> Vec<String> {
     let mut row_handles = Vec::new();
     collect_rows(table, &mut row_handles);
-    if row_handles.is_empty() {
+    let Some(first_row) = row_handles.first() else {
         return Vec::new();
-    }
+    };
 
-    let (first_cells, explicit_header) = parse_row(&row_handles[0]);
+    let (first_cells, explicit_header) = parse_row(first_row);
     let col_count = first_cells.len();
     let fallback_header = !explicit_header && row_handles.len() > 1;
     let has_header = explicit_header || fallback_header;
@@ -248,7 +248,7 @@ struct HtmlTableState {
 
 impl HtmlTableState {
     /// Reports whether a table block is currently being buffered.
-    fn in_html(&self) -> bool { !self.buf.is_empty() }
+    const fn in_html(&self) -> bool { !self.buf.is_empty() }
 
     /// Flushes buffered source lines unchanged when the block cannot be converted safely.
     fn flush_raw(&mut self, out: &mut Vec<String>) {

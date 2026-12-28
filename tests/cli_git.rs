@@ -36,8 +36,8 @@ fn md_exts_replaces_the_default_set(#[case] exts: Option<&str>, #[case] expected
     fixture.track("rules.mdc", RAGGED);
 
     let mut args = vec!["--git", "--list-files"];
-    if let Some(exts) = exts {
-        args.extend_from_slice(&["--md-exts", exts]);
+    if let Some(value) = exts {
+        args.extend_from_slice(&["--md-exts", value]);
     }
     let run = fixture.run(&args);
 
@@ -259,12 +259,12 @@ fn help_documents_the_git_flags() {
         .expect("run mdtablefix --help");
     assert!(output.status.success(), "--help must succeed");
 
-    let help = String::from_utf8(output.stdout).expect("the help text is UTF-8");
+    let raw_help = String::from_utf8(output.stdout).expect("the help text is UTF-8");
     // Windows names the binary `mdtablefix.exe`, and clap prints the program
     // as `argv[0]` spells it. The snapshot is about the flags and the whole
     // rendering below them, so the platform's suffix is removed rather than
     // recorded.
-    let help = help.replace("mdtablefix.exe", "mdtablefix");
+    let help = raw_help.replace("mdtablefix.exe", "mdtablefix");
     for flag in [
         "--git",
         "--include-untracked",

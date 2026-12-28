@@ -349,7 +349,9 @@ fn owned(lines: &[&str]) -> Vec<String> { lines.iter().map(|line| (*line).to_own
 #[test]
 fn map_footnote_lines_edits_a_copy() {
     let lines = vec!["a".to_owned(), "b".to_owned()];
-    let mapped = map_footnote_lines(&lines, |copy| copy[0] = "c".to_owned());
+    let mapped = map_footnote_lines(&lines, |copy| {
+        *copy.first_mut().expect("copy contains two lines") = "c".to_owned();
+    });
     assert_eq!(
         mapped,
         ["c".to_owned(), "b".to_owned()],

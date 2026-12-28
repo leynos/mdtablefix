@@ -18,9 +18,11 @@
 
 use mdtablefix::wrap::wrap_text;
 use rstest::rstest;
-use unicode_width::UnicodeWidthStr;
 
-use super::*;
+use super::{
+    code_span_assertions::{assert_no_line_exceeds_width, assert_no_md038_code_span},
+    process_stream,
+};
 
 #[rstest]
 #[case(
@@ -49,7 +51,12 @@ fn test_wrap_spanning_code_span_nested_blockquote_prefixes_do_not_merge() {
     let input = lines_vec!["> Outer (`open", ">> Inner continues` text.",];
     let output = wrap_text(&input, 80);
     assert!(output.len() >= 2);
-    assert!(output[0].starts_with("> Outer"));
+    assert!(
+        output
+            .first()
+            .expect("expected wrapped text")
+            .starts_with("> Outer")
+    );
     assert!(
         output.iter().any(|line| line.starts_with(">>")),
         "nested blockquote prefix must be preserved: {output:?}"
@@ -78,7 +85,12 @@ fn test_wrap_spanning_code_span_footnote_definition() {
     ];
     let output = process_stream(&input);
     assert!(output.len() >= 2);
-    assert!(output[0].starts_with("[^note]: "));
+    assert!(
+        output
+            .first()
+            .expect("expected wrapped text")
+            .starts_with("[^note]: ")
+    );
     let rendered = output.join("\n");
     assert!(rendered.contains("`powershell -Command`"));
     assert!(rendered.contains("`bash`"));
@@ -90,7 +102,12 @@ fn test_wrap_joins_unclosed_span_continuation() {
     let input = lines_vec!["- `open", " span` closes."];
     let output = wrap_text(&input, 80);
     assert_eq!(output.len(), 1);
-    assert!(output[0].contains("`open span`"));
+    assert!(
+        output
+            .first()
+            .expect("expected wrapped text")
+            .contains("`open span`")
+    );
 }
 
 #[test]
@@ -101,9 +118,11 @@ fn test_wrap_preserves_hard_break_when_buffered_span_closes() {
     // and the next pass then re-read it as part of the item and indented it.
     let input = lines_vec!["- `foo", "bar` continues.  ", "next"];
     let output = wrap_text(&input, 80);
-    assert_eq!(output.len(), 2);
-    assert_eq!(output[0], "- `foo bar` continues.  ");
-    assert_eq!(output[1], "  next");
+    assert_eq!(
+        output,
+        ["- `foo bar` continues.  ", "  next"],
+        "hard break must retain the list indent"
+    );
     assert_eq!(wrap_text(&output, 80), output, "wrap is not a fixed point");
 }
 
@@ -125,7 +144,7 @@ fn test_wrap_pending_cleared_after_span_closes_on_continuation() {
     // instead of extending the pending prefix buffer.
     let input = lines_vec!["- `foo", "  bar`", "baz"];
     let output = wrap_text(&input, 80);
-    assert_eq!(output, vec!["- `foo bar`".to_string(), "  baz".to_string()],);
+    assert_eq!(output, vec!["- `foo bar`".to_owned(), "  baz".to_owned()],);
     assert_eq!(wrap_text(&output, 80), output, "wrap is not a fixed point");
 }
 
@@ -248,8 +267,18 @@ fn test_wrap_verbatim_width_guard_keeps_hard_break_on_continuation() {
     let output = wrap_text(&input, 80);
 
     assert_eq!(output, input);
-    assert!(!output[0].ends_with("  "));
-    assert!(output[1].ends_with("  "));
+    assert!(
+        !output
+            .first()
+            .expect("expected wrapped text")
+            .ends_with("  ")
+    );
+    assert!(
+        output
+            .get(1)
+            .expect("expected a continuation")
+            .ends_with("  ")
+    );
     assert_no_line_exceeds_width(&output, 80);
 }
 
@@ -325,67 +354,9 @@ fn test_wrap_partial_join_then_verbatim() {
     assert_eq!(
         output,
         vec![
-            "- `Api::call( first: FirstType, second: SecondType,".to_string(),
-            "  third: ThirdType, fourth: FourthType)`".to_string(),
+            "- `Api::call( first: FirstType, second: SecondType,".to_owned(),
+            "  third: ThirdType, fourth: FourthType)`".to_owned(),
         ]
     );
     assert_no_line_exceeds_width(&output, 80);
-}
-
-#[track_caller]
-fn assert_no_md038_code_span(rendered: &str) {
-    let mut remaining = rendered;
-    while let Some(open_index) = remaining.find('`') {
-        let fence_len = backtick_run_len(&remaining[open_index..]);
-        let after_open = &remaining[open_index + fence_len..];
-        let Some(close_index) = matching_backtick_run_index(after_open, fence_len) else {
-            break;
-        };
-        let code = &after_open[..close_index];
-        let trimmed_code = code.trim_matches(' ');
-        let leading_spaces = code.len() - code.trim_start_matches(' ').len();
-        let trailing_spaces = code.len() - code.trim_end_matches(' ').len();
-        let allows_edge_spaces = leading_spaces == 1
-            && trailing_spaces == 1
-            && trimmed_code.starts_with('`')
-            && trimmed_code.ends_with('`');
-        assert!(
-            code.is_empty()
-                || allows_edge_spaces
-                || (!code.starts_with(' ') && !code.ends_with(' ')),
-            "code span has leading or trailing space: {code:?} in {rendered:?}"
-        );
-        remaining = &after_open[close_index + fence_len..];
-    }
-}
-
-fn matching_backtick_run_index(text: &str, fence_len: usize) -> Option<usize> {
-    let mut search = 0;
-    while let Some(relative_index) = text[search..].find('`') {
-        let run_start = search + relative_index;
-        let run_len = backtick_run_len(&text[run_start..]);
-        if run_len == fence_len {
-            return Some(run_start);
-        }
-        search = run_start + run_len;
-    }
-    None
-}
-
-fn backtick_run_len(text: &str) -> usize {
-    text.as_bytes()
-        .iter()
-        .take_while(|byte| **byte == b'`')
-        .count()
-}
-
-#[track_caller]
-fn assert_no_line_exceeds_width(output: &[String], width: usize) {
-    for line in output {
-        let line_width = UnicodeWidthStr::width(line.as_str());
-        assert!(
-            line_width <= width,
-            "line exceeds {width} columns with width {line_width}: {line:?}"
-        );
-    }
 }

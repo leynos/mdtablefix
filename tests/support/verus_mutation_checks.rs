@@ -58,9 +58,8 @@ pub(super) fn assert_gate_verdict(expectation: GateExpectation) -> Result<()> {
     let output = make_command(target, &runner)
         .output()
         .with_context(|| format!("run make {target} with fake prover-tools"))?;
-    assert_eq!(
-        output.status.success(),
-        should_succeed,
+    ensure!(
+        output.status.success() == should_succeed,
         "{target} in mode {mode}: {}",
         String::from_utf8_lossy(&output.stderr),
     );
@@ -102,9 +101,8 @@ fn mutation_gate_requires_output_classification_failure(
     let output = make_command("verus-mutation", &runner)
         .output()
         .context("run make verus-mutation with fake prover-tools")?;
-    assert_eq!(
-        output.status.success(),
-        should_succeed,
+    ensure!(
+        output.status.success() == should_succeed,
         "mutation mode {mode}: {}",
         String::from_utf8_lossy(&output.stderr),
     );

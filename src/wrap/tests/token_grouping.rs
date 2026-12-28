@@ -54,7 +54,10 @@ use super::super::{inline::determine_token_span, tokenize::segment_inline};
 fn determine_token_span_groups_related_tokens(#[case] input: &str, #[case] expected_group: &str) {
     let tokens = segment_inline(input);
     let (end, width) = determine_token_span(&tokens, 0);
-    let grouped = tokens[..end].join("");
+    let grouped = tokens
+        .get(..end)
+        .expect("token span must be in bounds")
+        .join("");
     assert_eq!(grouped, expected_group);
     assert_eq!(width, unicode_width::UnicodeWidthStr::width(expected_group));
 }
@@ -70,7 +73,10 @@ fn determine_token_span_groups_citation_openers(
 ) {
     let tokens = segment_inline(input);
     let (end, width) = determine_token_span(&tokens, start);
-    let grouped = tokens[start..end].join("");
+    let grouped = tokens
+        .get(start..end)
+        .expect("token span must be in bounds")
+        .join("");
     assert_eq!(grouped, expected_group);
     assert_eq!(width, unicode_width::UnicodeWidthStr::width(expected_group));
 }
@@ -86,7 +92,10 @@ fn determine_token_span_does_not_overcouple_citation_tokens(
 ) {
     let tokens = segment_inline(input);
     let (end, width) = determine_token_span(&tokens, start);
-    let grouped = tokens[start..end].join("");
+    let grouped = tokens
+        .get(start..end)
+        .expect("token span must be in bounds")
+        .join("");
     assert_eq!(grouped, expected_group);
     assert_eq!(width, unicode_width::UnicodeWidthStr::width(expected_group));
 }
@@ -96,7 +105,10 @@ fn determine_token_span_keeps_space_before_code_as_a_break() {
     let tokens = segment_inline("word `code`");
     let (end, width) = determine_token_span(&tokens, 1);
 
-    assert_eq!(tokens[1..end], [" "]);
+    assert_eq!(
+        tokens.get(1..end).expect("token span must be in bounds"),
+        [" "]
+    );
     assert_eq!(width, 1);
 }
 

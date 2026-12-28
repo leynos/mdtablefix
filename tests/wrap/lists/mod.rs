@@ -97,7 +97,7 @@ fn test_wrap_opening_paren_before_inline_code() {
     let output = process_stream(&input);
     for window in output.windows(2) {
         assert!(
-            !window[0].ends_with('('),
+            window.first().is_some_and(|line| !line.ends_with('(')),
             "opening parenthesis must not be stranded at line end: {output:?}"
         );
     }
@@ -184,10 +184,10 @@ fn test_wrap_future_attribute_punctuation() {
     assert_eq!(
         output,
         vec![
-            "- Test function (`#[awt]`) or a specific `#[future]` argument".to_string(),
+            "- Test function (`#[awt]`) or a specific `#[future]` argument".to_owned(),
             "  (`#[future(awt)]`), tells `rstest` to automatically insert `.await` calls for"
-                .to_string(),
-            "  those futures.".to_string(),
+                .to_owned(),
+            "  those futures.".to_owned(),
         ]
     );
 }
@@ -226,7 +226,11 @@ fn test_wrap_bullet_backslash_terminated_code_span_idempotent() {
         );
     });
     assert_eq!(wrap_text(&output, WRAP_COLS), output);
-    assert_wrapped_list_item(&output[2..4], "- ", 2);
+    assert_wrapped_list_item(
+        output.get(2..4).expect("second item occupies two lines"),
+        "- ",
+        2,
+    );
     assert!(
         output
             .iter()

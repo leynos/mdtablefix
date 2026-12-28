@@ -210,7 +210,7 @@ fn is_non_definition_prefix_line(line: &str) -> bool {
 /// Fence delimiters and fenced content are literal code, and definition lines
 /// are rewritten by their own pass; rewriting either here would either corrupt
 /// code or duplicate work.
-fn is_literal_or_definition(fence: FenceObservation, is_definition_line: bool) -> bool {
+const fn is_literal_or_definition(fence: FenceObservation, is_definition_line: bool) -> bool {
     fence.is_fence_marker || fence.is_in_fence || is_definition_line
 }
 

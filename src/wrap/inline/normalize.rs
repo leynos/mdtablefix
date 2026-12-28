@@ -16,31 +16,32 @@ use super::{is_trailing_punct, looks_like_footnote_ref};
 pub(in crate::wrap::inline) fn normalize_footnote_ref_spacing(
     tokens: &[String],
 ) -> Cow<'_, [String]> {
-    let Some(first_match) =
-        (0..tokens.len()).find(|index| matches_footnote_ref_spacing(tokens, *index))
+    let Some((prefix, mut remaining)) = tokens
+        .windows(3)
+        .position(matches_footnote_ref_spacing)
+        .and_then(|index| tokens.split_at_checked(index))
     else {
         return Cow::Borrowed(tokens);
     };
 
     let mut normalized = Vec::with_capacity(tokens.len());
-    normalized.extend_from_slice(&tokens[..first_match]);
-    let mut index = first_match;
-
-    while index < tokens.len() {
-        if matches_footnote_ref_spacing(tokens, index) {
-            normalized.push(tokens[index].clone());
-            normalized.push(tokens[index + 2].clone());
-            index += 3;
+    normalized.extend_from_slice(prefix);
+    while let Some((first, tail)) = remaining.split_first() {
+        normalized.push(first.clone());
+        if let [_, reference, rest @ ..] = tail
+            && matches_footnote_ref_spacing(remaining)
+        {
+            normalized.push(reference.clone());
+            remaining = rest;
         } else {
-            normalized.push(tokens[index].clone());
-            index += 1;
+            remaining = tail;
         }
     }
 
     Cow::Owned(normalized)
 }
 
-/// Returns whether the three-token window at `index` is a punctuated token, a
+/// Returns whether the first three-token window is a punctuated token, a
 /// whitespace run, and a footnote reference.
 ///
 /// Definitions such as `[^label]:` stay untouched, and an already attached
@@ -51,13 +52,14 @@ pub(in crate::wrap::inline) fn normalize_footnote_ref_spacing(
 /// Forwarding an observer here would therefore emit `FootnoteRefChecked` twice
 /// per token for the whole document, describing window probes rather than
 /// classification outcomes, so the probes deliberately pass `&mut None`.
-fn matches_footnote_ref_spacing(tokens: &[String], index: usize) -> bool {
-    tokens.get(index..index + 3).is_some_and(|window| {
-        !looks_like_footnote_ref(&window[0], &mut None)
-            && window[0].chars().last().is_some_and(is_trailing_punct)
-            && window[1].chars().all(char::is_whitespace)
-            && looks_like_footnote_ref(&window[2], &mut None)
-    })
+fn matches_footnote_ref_spacing(tokens: &[String]) -> bool {
+    let [punctuated, spacing, reference, ..] = tokens else {
+        return false;
+    };
+    !looks_like_footnote_ref(punctuated, &mut None)
+        && punctuated.chars().last().is_some_and(is_trailing_punct)
+        && spacing.chars().all(char::is_whitespace)
+        && looks_like_footnote_ref(reference, &mut None)
 }
 
 #[cfg(test)]
@@ -132,14 +134,14 @@ mod tests {
     }
 
     fn should_remove_spacing(tokens: &[String], index: usize) -> bool {
-        let Some(window) = tokens.get(index..index + 3) else {
+        let Some([first, middle, last]) = tokens.get(index..index + 3) else {
             return false;
         };
 
-        !looks_like_footnote_ref(&window[0], &mut None)
-            && window[0].chars().last().is_some_and(is_trailing_punct)
-            && window[1].chars().all(char::is_whitespace)
-            && looks_like_footnote_ref(&window[2], &mut None)
+        !looks_like_footnote_ref(first, &mut None)
+            && first.chars().last().is_some_and(is_trailing_punct)
+            && middle.chars().all(char::is_whitespace)
+            && looks_like_footnote_ref(last, &mut None)
     }
 
     fn removed_spacing_count(tokens: &[String]) -> usize {

@@ -37,6 +37,16 @@ verified_kernel_function! {
     { (with_snapshot(limit), without_snapshot(limit)) }
 }
 
+verified_kernel_function! {
+    /// Read the first element of a non-empty slice.
+    #[expect(clippy::indexing_slicing, reason = "the precondition requires a non-empty slice")]
+    fn first(values: &[usize]) -> usize;
+    requires(values.len() > 0);
+    ensures(out => out == values[0]);
+    { values[0] }
+}
+
 fn main() {
+    assert_eq!(first(&[7]), 7, "the verified lookup must preserve the first value");
     let _: fn(usize) -> (usize, usize) = both;
 }

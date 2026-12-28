@@ -22,13 +22,17 @@ fn prose_prefix_strategy() -> BoxedStrategy<String> {
 }
 
 fn has_adjacent_line_date_split(output: &[String], date: &str) -> bool {
-    output.windows(2).any(|lines| {
-        (1..date.len()).any(|split| {
-            let prefix_part = &date[..split];
-            let suffix_part = &date[split..];
-            lines[0].ends_with(prefix_part) && lines[1].trim_start().starts_with(suffix_part)
+    output
+        .iter()
+        .zip(output.iter().skip(1))
+        .any(|(left, right)| {
+            date.char_indices().skip(1).any(|(split, _)| {
+                date.split_at_checked(split)
+                    .is_some_and(|(prefix, suffix)| {
+                        left.ends_with(prefix) && right.trim_start().starts_with(suffix)
+                    })
+            })
         })
-    })
 }
 
 proptest! {
@@ -95,11 +99,9 @@ proptest! {
     ) {
         let input = format!("Plan around {month} {year} carefully.");
         let target = format!("{month} {year}");
-        let Some(year_start) = input.find(&year) else {
-            prop_assert!(false, "generated year must appear in the input");
-            unreachable!("prop_assert! returns before this point");
-        };
-        let width = input[..year_start].chars().count();
+        let (before_year, _) = input.split_once(&year)
+            .ok_or_else(|| TestCaseError::fail("generated year must appear in the input"))?;
+        let width = before_year.chars().count();
         let output = wrap_text(std::slice::from_ref(&input), width);
         prop_assert!(output.iter().all(|line| !line.contains(&target)));
         prop_assert_eq!(output.join(" "), input);

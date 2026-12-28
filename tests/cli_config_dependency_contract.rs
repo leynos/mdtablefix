@@ -167,9 +167,9 @@ fn the_library_reaches_no_binary_only_source() -> Result<()> {
         "the walk reached only {} sources, so it is not following declarations",
         reached.len()
     );
-    let root =
+    let utf8_root =
         Utf8Path::from_path(&root).context("the repository root is not representable as UTF-8")?;
-    ensure_none_is_binary_only(root, &reached)
+    ensure_none_is_binary_only(utf8_root, &reached)
 }
 
 /// Fails when any of the `reached` sources is one of the binary-only files.
@@ -201,20 +201,21 @@ fn the_walk_follows_both_declaration_spellings() -> Result<()> {
         "}\n",
     );
 
-    assert_eq!(
-        module_graph::declared_targets(source, declaring)?,
-        vec![
-            vec![
-                Utf8PathBuf::from("src/example/config.rs"),
-                Utf8PathBuf::from("src/example/config/mod.rs")
+    let actual = module_graph::declared_targets(source, declaring)?;
+    ensure!(
+        actual
+            == vec![
+                vec![
+                    Utf8PathBuf::from("src/example/config.rs"),
+                    Utf8PathBuf::from("src/example/config/mod.rs")
+                ],
+                vec![Utf8PathBuf::from("src/config.rs")],
+                vec![
+                    Utf8PathBuf::from("src/example/inline/nested.rs"),
+                    Utf8PathBuf::from("src/example/inline/nested/mod.rs"),
+                ],
             ],
-            vec![Utf8PathBuf::from("src/config.rs")],
-            vec![
-                Utf8PathBuf::from("src/example/inline/nested.rs"),
-                Utf8PathBuf::from("src/example/inline/nested/mod.rs"),
-            ],
-        ],
-        "an implicit, a path-qualified and an inline-nested declaration must each resolve"
+        "implicit, path-qualified and inline-nested declarations must each resolve, got {actual:?}"
     );
 
     Ok(())

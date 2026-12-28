@@ -150,13 +150,16 @@ impl FenceTracker {
         );
         self.state = next;
 
-        if let Some(features) = features {
-            Self::report_fence_marker(before, next, features);
-            true
-        } else {
-            Self::report_implicit_close(before, next, depth);
-            false
-        }
+        features.map_or_else(
+            || {
+                Self::report_implicit_close(before, next, depth);
+                false
+            },
+            |marker| {
+                Self::report_fence_marker(before, next, marker);
+                true
+            },
+        )
     }
 
     /// Emit the `implicit_close` event when the line's depth dropped below the
@@ -327,5 +330,5 @@ impl FenceTracker {
 }
 
 #[cfg(test)]
-#[path = "fence_property_tests.rs"]
+#[path = "../fence_property_tests.rs"]
 mod property_tests;

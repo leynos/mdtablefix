@@ -27,7 +27,10 @@ ensures(result => result == crate::setext_spec::needs_space_after(prefix@));
 {
     match prefix.len() {
         0 => false,
-        length => !is_unicode_whitespace(prefix[length - 1]),
+        length => matches!(
+            super::predicates::char_at(prefix, length - 1),
+            Some(ch) if !is_unicode_whitespace(ch)
+        ),
     }
 }
 }
@@ -49,7 +52,9 @@ while (index < suffix.len()) invariant(
     original.len() + suffix@.len() <= usize::MAX,
     result@ == original + suffix@.subrange(0, index as int),
 ) decreases(suffix@.len() - index) {
-    result.push(suffix[index]);
+    if let Some(ch) = super::predicates::char_at(suffix, index) {
+        result.push(ch);
+    }
     index += 1;
 }
 proof_loop {
@@ -122,7 +127,7 @@ before {
         result.push('#');
     }
     result.push(' '); // Mandatory ATX separator.
-    let result = append_chars(result, text);
+    result = append_chars(result, text);
 }
 proof_after {
     crate::setext_spec::lemma_complete_heading_classifies(prefix@, level as int, text@);

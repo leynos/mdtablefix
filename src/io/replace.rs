@@ -89,22 +89,22 @@ fn report_line_endings(counts: LineEndingCounts, operation: &str, path: &str) {
     );
 }
 
-/// Opens a directory capability for the parent of `path`.
+/// Opens a directory capability for the parent of `original`.
 ///
 /// This is the library's only ambient filesystem entry point; every later
 /// operation runs through the returned capability. The file name is returned
 /// separately so callers address the target relative to that capability.
-fn open_parent(path: &Path) -> io::Result<(Dir, Utf8PathBuf)> {
-    let path = Utf8Path::from_path(path).ok_or_else(|| {
+fn open_parent(original: &Path) -> io::Result<(Dir, Utf8PathBuf)> {
+    let path = Utf8Path::from_path(original).ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("path is not valid UTF-8: {}", path.display()),
+            format!("path is not valid UTF-8: {}", original.display()),
         )
     })?;
     let parent = path
         .parent()
         .filter(|parent| !parent.as_str().is_empty())
-        .unwrap_or(Utf8Path::new("."));
+        .unwrap_or_else(|| Utf8Path::new("."));
     let name = path.file_name().ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::InvalidInput,

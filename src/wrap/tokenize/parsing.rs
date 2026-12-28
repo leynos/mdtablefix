@@ -29,9 +29,8 @@ pub(super) fn parse_link_or_image(
     if let Some(text_end) = find_footnote_end(text, idx, observer)
         && is_standalone_footnote_label(text, text_end)
     {
-        if let (Some(observer), Some(token)) = (observer.as_deref_mut(), text.get(start..text_end))
-        {
-            observer.observe(Event::FootnoteReferenceParsed { token });
+        if let (Some(sink), Some(token)) = (observer.as_deref_mut(), text.get(start..text_end)) {
+            sink.observe(Event::FootnoteReferenceParsed { token });
         }
         return (collect_range(text, start, text_end), text_end);
     }
@@ -49,11 +48,9 @@ pub(super) fn parse_link_or_image(
         .is_some_and(|rest| rest.starts_with('('))
     {
         if let Some(url_end) = parse_link_url(text, text_end) {
-            if let (Some(observer), Some(token)) =
-                (observer.as_deref_mut(), text.get(start..url_end))
-            {
+            if let (Some(sink), Some(token)) = (observer.as_deref_mut(), text.get(start..url_end)) {
                 let is_image = text.get(start..).is_some_and(|rest| rest.starts_with('!'));
-                observer.observe(Event::LinkOrImageParsed { token, is_image });
+                sink.observe(Event::LinkOrImageParsed { token, is_image });
             }
             return (collect_range(text, start, url_end), url_end);
         }
@@ -107,8 +104,8 @@ fn find_footnote_end(text: &str, idx: usize, observer: &mut ObserverHandle<'_>) 
         report_footnote_end_not_found(observer, idx, "unterminated_bracket");
         return None;
     };
-    if let (Some(observer), Some(token)) = (observer.as_deref_mut(), text.get(idx..end)) {
-        observer.observe(Event::FootnoteLabelRecognized {
+    if let (Some(sink), Some(token)) = (observer.as_deref_mut(), text.get(idx..end)) {
+        sink.observe(Event::FootnoteLabelRecognized {
             start: idx,
             end,
             token,
@@ -159,8 +156,8 @@ fn report_footnote_end_not_found(
     start: usize,
     reason: &'static str,
 ) {
-    if let Some(observer) = observer.as_deref_mut() {
-        observer.observe(Event::FootnoteEndNotFound { start, reason });
+    if let Some(sink) = observer.as_deref_mut() {
+        sink.observe(Event::FootnoteEndNotFound { start, reason });
     }
 }
 
@@ -271,7 +268,7 @@ pub(super) fn looks_like_image_start(text: &str, idx: usize, ch: char) -> bool {
 /// assert!(is_trailing_punctuation('('));
 /// assert!(!is_trailing_punctuation('a'));
 /// ```
-pub(super) fn is_trailing_punctuation(c: char) -> bool {
+pub(super) const fn is_trailing_punctuation(c: char) -> bool {
     matches!(
         c,
         '.' | ',' | ';' | ':' | '!' | '?' | '(' | ')' | ']' | '"' | '\''

@@ -110,7 +110,7 @@ fn test_cli_yaml_frontmatter_stdin(
         .write_stdin(input)
         .assert()
         .success()
-        .stdout(expected.to_string());
+        .stdout(expected.to_owned());
 }
 
 /// In-place file modification cases for YAML frontmatter handling.
@@ -187,12 +187,9 @@ fn test_cli_yaml_frontmatter_with_breaks() {
     // Frontmatter delimiters should be preserved
     let lines: Vec<&str> = output.lines().collect();
     assert!(
-        lines.len() >= 3,
-        "expected at least 3 lines in output: {output}"
+        lines.starts_with(&["---", "title: Example", "---"]),
+        "frontmatter must retain its title and both delimiters: {output}"
     );
-    assert_eq!(lines[0], "---");
-    assert_eq!(lines[1], "title: Example");
-    assert_eq!(lines[2], "---");
     // The later --- should be converted to underscores (thematic break)
     let later_dashes = lines.iter().position(|l| l.starts_with("___"));
     assert!(

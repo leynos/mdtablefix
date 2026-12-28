@@ -54,12 +54,12 @@ fn in_place_failure_leaves_original_byte_identical() {
 /// A table whose rewrite is far larger than the file-size cap the write-failure
 /// test imposes on the child.
 #[cfg(unix)]
-fn large_table() -> String {
+fn large_table() -> Result<String, std::fmt::Error> {
     let mut text = String::from("|Name|Value|\n|--|--|\n");
     for row in 0..200 {
-        let _ = writeln!(text, "|name-{row}|value-{row}|");
+        writeln!(text, "|name-{row}|value-{row}|")?;
     }
-    text
+    Ok(text)
 }
 
 #[cfg(unix)]
@@ -67,7 +67,7 @@ fn large_table() -> String {
 fn in_place_write_failure_leaves_original_byte_identical() {
     let dir = tempdir().expect("create temporary directory");
     let target = dir.path().join("sample.md");
-    let original = large_table();
+    let original = large_table().expect("format the oversized table fixture");
     fs::write(&target, &original).expect("write fixture");
     // `ulimit -f` caps regular-file writes for the shell and everything it
     // execs; the ignored `SIGXFSZ` turns the overrun into `EFBIG` rather than

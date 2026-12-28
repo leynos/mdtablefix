@@ -87,7 +87,7 @@ struct MatchedLine<'a> {
 
 impl<'a> MatchedLine<'a> {
     /// Pairs a matched line with its captures.
-    fn new(text: &'a str, caps: &'a Captures<'a>) -> Self { Self { text, caps } }
+    const fn new(text: &'a str, caps: &'a Captures<'a>) -> Self { Self { text, caps } }
 
     /// Reads the separator between the item number and the item text.
     ///
@@ -137,7 +137,7 @@ fn replace_footnote_line(line: &str, number: usize) -> String {
         .replace(line, |caps: &Captures| {
             let matched = caps.get(0).map_or("", |whole| whole.as_str());
             let matched_line = MatchedLine::new(line, caps);
-            rewrite_footnote_line(&matched_line, number).unwrap_or_else(|| matched.to_string())
+            rewrite_footnote_line(&matched_line, number).unwrap_or_else(|| matched.to_owned())
         })
         .to_string()
 }

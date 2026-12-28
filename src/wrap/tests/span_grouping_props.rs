@@ -60,7 +60,13 @@ fn grouped_spans(tokens: &[String]) -> Vec<String> {
     let mut index = 0;
     while index < tokens.len() {
         let (end, _) = determine_token_span(tokens, index);
-        spans.push(tokens[index..end].join(""));
+        assert!(end > index, "grouping must advance past token {index}");
+        spans.push(
+            tokens
+                .get(index..end)
+                .expect("token span must be in bounds")
+                .join(""),
+        );
         index = end;
     }
     spans
@@ -78,7 +84,7 @@ proptest! {
         while index < tokens.len() {
             let (end, width) = determine_token_span(&tokens, index);
             prop_assert!(end > index, "span must advance at least one token");
-            let grouped = tokens[index..end].join("");
+            let grouped = tokens.get(index..end).expect("token span must be in bounds").join("");
             prop_assert_eq!(width, UnicodeWidthStr::width(grouped.as_str()));
             index = end;
         }

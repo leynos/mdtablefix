@@ -19,7 +19,7 @@ proptest! {
         let line = format!("{prefix}{delimiter}{info}");
         let absorbed_marker_count = info.chars().take_while(|character| *character == marker).count();
         let expected_delimiter = marker.to_string().repeat(marker_length + absorbed_marker_count);
-        let expected_info = &info[absorbed_marker_count..];
+        let expected_info = info.get(absorbed_marker_count..).expect("absorbed markers are an ASCII prefix");
 
         let captures = is_fence(&line);
 

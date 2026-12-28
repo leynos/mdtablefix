@@ -166,7 +166,7 @@ fn looks_like_path(token: &str) -> bool {
 const fn is_wrapper(character: char) -> bool { matches!(character, '(' | '[' | '{' | '"' | '\'') }
 
 /// Recognises a drive-letter path while requiring a slash after the colon.
-fn is_windows_drive_path(token: &str) -> bool {
+const fn is_windows_drive_path(token: &str) -> bool {
     matches!(token.as_bytes(), [drive, b':', b'/' | b'\\', ..] if drive.is_ascii_alphabetic())
 }
 

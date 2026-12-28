@@ -26,7 +26,7 @@ pub(super) fn trailing_hard_break_marker_len(line: &str) -> usize {
         .rev()
         .take_while(|character| *character == '\\')
         .count()
-        % 2;
+        & 1;
     let marker = if marker_len == 1 { "backslash" } else { "none" };
     trace!(
         line_len = line.len(),

@@ -33,7 +33,13 @@ fn test_wrap_blockquote_nested() {
         .map(|l| l.trim_start_matches("> > "))
         .collect::<Vec<_>>()
         .join(" ");
-    assert_eq!(joined, input[0].trim_start_matches("> > "));
+    assert_eq!(
+        joined,
+        input
+            .first()
+            .expect("fixture contains a quoted line")
+            .trim_start_matches("> > ")
+    );
 }
 
 #[test]
@@ -49,7 +55,13 @@ fn test_wrap_blockquote_mixed_indentation() {
         .map(|l| l.trim_start_matches("> \t> \t"))
         .collect::<Vec<_>>()
         .join(" ");
-    assert_eq!(joined, input[0].trim_start_matches("> \t> \t"));
+    assert_eq!(
+        joined,
+        input
+            .first()
+            .expect("fixture contains a quoted line")
+            .trim_start_matches("> \t> \t")
+    );
 }
 
 #[test]
@@ -68,9 +80,13 @@ fn test_wrap_blockquote_with_blank_lines() {
         "> are preserved correctly.",
     ];
     let output = process_stream(&input);
-    assert_eq!(output[3], ">");
-    assert_wrapped_blockquote(&output[..3], "> ", 3);
-    assert_wrapped_blockquote(&output[4..], "> ", 3);
+    assert_eq!(
+        output.get(3).map(String::as_str),
+        Some(">"),
+        "the blank quote must separate the paragraphs"
+    );
+    assert_wrapped_blockquote(output.get(..3).expect("first wrapped paragraph"), "> ", 3);
+    assert_wrapped_blockquote(output.get(4..).expect("second wrapped paragraph"), "> ", 3);
 }
 
 #[test]
@@ -86,7 +102,13 @@ fn test_wrap_blockquote_extra_whitespace() {
         .map(|l| l.trim_start_matches(">    "))
         .collect::<Vec<_>>()
         .join(" ");
-    assert_eq!(joined, input[0].trim_start_matches(">    "));
+    assert_eq!(
+        joined,
+        input
+            .first()
+            .expect("fixture contains a quoted line")
+            .trim_start_matches(">    ")
+    );
 }
 
 #[test]
@@ -131,12 +153,15 @@ fn decreasing_depth_ends_a_nested_blockquote_fence() {
             "> enough to wrap.",
         ]
     );
-    let emitted_prose = output[2..]
+    let emitted_prose = output
         .iter()
+        .skip(2)
         .map(|line| line.strip_prefix("> ").expect("prose should remain quoted"))
         .collect::<Vec<_>>()
         .join(" ");
-    let source_prose = input[2]
+    let source_prose = input
+        .get(2)
+        .expect("source prose follows the fence body")
         .strip_prefix("> ")
         .expect("source prose should be quoted");
     assert_eq!(emitted_prose, source_prose);

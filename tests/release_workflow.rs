@@ -114,7 +114,9 @@ fn command(step: &Mapping) -> Result<&str> {
 fn assert_fragments_in_order(command: &str, fragments: &[&str]) -> Result<()> {
     let mut search_start = 0;
     for fragment in fragments {
-        let relative_index = command[search_start..]
+        let relative_index = command
+            .get(search_start..)
+            .context("invalid command fragment boundary")?
             .find(fragment)
             .with_context(|| format!("command should contain {fragment:?} in order"))?;
         search_start += relative_index + fragment.len();
@@ -268,8 +270,16 @@ fn assert_verify_precedes_create(prepare_steps: &[Value]) -> Result<()> {
     let verify_index = named_step_index(prepare_steps, "Verify release tag matches Cargo.toml")?;
     let create_index = named_step_index(prepare_steps, "Create the GitHub release when absent")?;
     ensure!(verify_index < create_index);
-    assert_verify_command(&prepare_steps[verify_index])?;
-    assert_create_command(&prepare_steps[create_index])
+    assert_verify_command(
+        prepare_steps
+            .get(verify_index)
+            .context("missing verification step")?,
+    )?;
+    assert_create_command(
+        prepare_steps
+            .get(create_index)
+            .context("missing creation step")?,
+    )
 }
 
 /// Checks the verify step compares the tag with the `Cargo.toml` version.

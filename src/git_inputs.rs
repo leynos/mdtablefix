@@ -213,10 +213,10 @@ fn guard(
 /// UTF-8.
 pub fn working_directory() -> anyhow::Result<Utf8PathBuf> {
     let directory = std::env::current_dir()?;
-    Utf8PathBuf::from_path_buf(directory).map_err(|directory| {
+    Utf8PathBuf::from_path_buf(directory).map_err(|invalid_path| {
         anyhow::anyhow!(
             "converting the working directory {} to a UTF-8 path",
-            directory.display()
+            invalid_path.display()
         )
     })
 }

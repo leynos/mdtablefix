@@ -310,7 +310,7 @@ proptest! {
         writer.wrap_with_prefix(&prefix, &continuation, &text);
 
         prop_assert!(!out.is_empty());
-        prop_assert!(out[0].starts_with(&prefix));
+        prop_assert!(out.first().is_some_and(|line| line.starts_with(&prefix)));
         for line in out.iter().skip(1) {
             prop_assert!(line.starts_with(&continuation));
         }

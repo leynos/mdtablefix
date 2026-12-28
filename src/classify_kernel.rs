@@ -17,6 +17,7 @@ mod predicates;
 pub(crate) mod setext;
 use predicates::{
     body_starts_with_pipe,
+    char_at,
     is_atx_heading,
     is_blank,
     is_blank_from,
@@ -93,7 +94,7 @@ impl ClassifyCtxKernel {
     /// Builds a context for a fenced region.
     #[must_use]
     #[cfg(test)]
-    pub(crate) fn in_fence(open_fence: OpenFence) -> Self {
+    pub(crate) const fn in_fence(open_fence: OpenFence) -> Self {
         Self {
             is_in_fence: true,
             open_fence: Some(open_fence),
@@ -292,10 +293,10 @@ while (cursor < chars.len() && continues_quote_prefix(chars, cursor, column, fue
 ) decreases(fuel) {
         let (indent_width, after_indent) = indentation_at(chars, cursor, column);
         cursor = after_indent + 1;
-        column = (column + indent_width + 1) % 4;
-        if cursor < chars.len() && chars[cursor] == ' ' {
+        column = tab_offset(column + indent_width + 1);
+        if cursor < chars.len() && matches!(char_at(chars, cursor), Some(' ')) {
             cursor += 1;
-            column = (column + 1) % 4;
+            column = tab_offset(column + 1);
         }
         fuel -= 1;
 }
@@ -321,7 +322,7 @@ requires(cursor <= chars@.len(), column < 4);
 ensures(result => result == crate::spec_has_quote_prefix(chars@, cursor as int, column as int));
 {
     let (indent_width, after_indent) = indentation_at(chars, cursor, column);
-    indent_width < 4 && after_indent < chars.len() && chars[after_indent] == '>'
+    indent_width < 4 && after_indent < chars.len() && matches!(char_at(chars, after_indent), Some('>'))
 }
 }
 verified_kernel_function! {
@@ -339,7 +340,7 @@ ensures(result => result == (
         && crate::spec_is_markdown_whitespace(chars@[cursor as int])
 ));
 {
-    cursor < chars.len() && width < 4 && matches!(chars[cursor], ' ' | '\t')
+    cursor < chars.len() && width < 4 && matches!(char_at(chars, cursor), Some(' ' | '\t'))
 }
 }
 
@@ -357,21 +358,32 @@ before {
     let mut width = 0;
     let mut cursor = start;
 }
-while (within_indent_run(chars, cursor, width)) invariant(
+while (cursor < chars.len() && within_indent_run(chars, cursor, width)) invariant(
     start <= cursor <= chars@.len(),
     column < 4,
     width <= 7,
     crate::spec_indentation_at(chars@, cursor as int, column as int, width as int)
         == crate::spec_indentation_at(chars@, start as int, column as int, 0),
 ) decreases(chars@.len() - cursor) {
-        if chars[cursor] == ' ' {
+        if matches!(char_at(chars, cursor), Some(' ')) {
             width += 1;
         } else {
-            width += 4 - ((column + width) % 4);
+            width += 4 - tab_offset(column + width);
         }
         cursor += 1;
 }
 after {
     (if width >= 4 { 4 } else { width }, cursor)
+}
+}
+
+verified_kernel_function! {
+/// Reduces the bounded indentation cursor to its position in a tab stop.
+/// The cursor sums a column below four and an indentation width at most seven.
+fn tab_offset(column: usize) -> usize;
+requires(column <= 10);
+ensures(result => result as int == column as int % 4);
+{
+    if column >= 8 { column - 8 } else if column >= 4 { column - 4 } else { column }
 }
 }

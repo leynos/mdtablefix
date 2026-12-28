@@ -91,9 +91,13 @@ pub(super) fn locate_fenced_block<'a>(
         .ok_or_else(|| "missing closing fence after body".to_owned())?;
 
     Ok(LocatedFenceBlock {
-        body_lines: &output_lines[body_start..closing_index],
+        body_lines: output_lines
+            .get(body_start..closing_index)
+            .ok_or_else(|| "fence body exceeds output".to_owned())?,
         closing_line,
-        opening_line: output_lines[opening_index],
+        opening_line: output_lines
+            .get(opening_index)
+            .ok_or_else(|| "opening fence exceeds output".to_owned())?,
     })
 }
 

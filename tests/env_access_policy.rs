@@ -128,6 +128,9 @@
 //! reverted.
 use anyhow::{Context, Result, bail, ensure};
 
+#[path = "env_access_policy/baseline.rs"]
+mod baseline;
+
 #[path = "support/make_reader.rs"]
 mod make_reader;
 
@@ -376,9 +379,9 @@ fn target_prerequisites(makefile: &str, target: &str) -> Option<Vec<String>> {
     let [declaration] = declarations.as_slice() else {
         return None;
     };
-    let rest = declaration[prefix.len()..].trim();
+    let arguments = declaration.strip_prefix(&prefix)?;
     // A `##` comment marks the documented target list; it is not a prerequisite.
-    let rest = rest.split("##").next().unwrap_or_default();
+    let rest = arguments.split("##").next().unwrap_or_default();
     Some(
         rest.split_whitespace()
             .map(str::to_owned)

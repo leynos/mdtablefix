@@ -38,7 +38,7 @@ fn distinctive_markdown() -> &'static str {
 const DISTINCTIVE_LABELS: [&str; 3] = ["qwlabel", "qwpath", "qwnote"];
 
 /// Wraps `text` as a single line through the public entry point.
-fn wrap_line(text: &str) -> Vec<String> { wrap_text(&[text.to_string()], 80) }
+fn wrap_line(text: &str) -> Vec<String> { wrap_text(&[text.to_owned()], 80) }
 
 /// A subscriber that enables every callsite and counts the events it receives.
 ///

@@ -18,7 +18,7 @@ fn snapshots_fragment_classified_event() {
     // The event reaches `tracing` only through the adapter, so the fragment is
     // built with a `TracingObserver` attached rather than the no-op observer.
     let mut observer = TracingObserver;
-    let fragment = InlineFragment::new_observed("plain".to_string(), &mut Some(&mut observer));
+    let fragment = InlineFragment::new_observed("plain".to_owned(), &mut Some(&mut observer));
     // Assert the observable classification the traced event mirrors; the
     // snapshot below is supplementary evidence of the emitted event shape.
     assert!(fragment.is_plain(), "a bare word must classify as Plain");
@@ -27,7 +27,7 @@ fn snapshots_fragment_classified_event() {
         captured.replace(normalize_event_lines(lines, "fragment classified"));
         (!captured.borrow().is_empty())
             .then_some(())
-            .ok_or_else(|| "expected fragment classification event".to_string())
+            .ok_or_else(|| "expected fragment classification event".to_owned())
     });
     let event = captured.into_inner();
 

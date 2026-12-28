@@ -304,8 +304,8 @@ pub(in crate::wrap::inline) fn determine_token_span_observed(
         return (start, 0);
     }
     if let Some((end, width)) = date_token_span(tokens, start, observer) {
-        if let Some(observer) = observer.as_deref_mut() {
-            observer.observe(Event::DateSequenceGrouped { start, end, width });
+        if let Some(sink) = observer.as_deref_mut() {
+            sink.observe(Event::DateSequenceGrouped { start, end, width });
         }
         return (end, width);
     }

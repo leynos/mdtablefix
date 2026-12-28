@@ -229,8 +229,12 @@ fn test_wrap_link_with_unbalanced_parens_is_not_split() {
 #[test]
 fn test_wrap_link_at_exact_wrap_boundary_is_not_split() {
     const WORD: &str = "Word ";
-    let prefix = WORD.repeat(WRAP_COLS / WORD.len());
-    assert_eq!(prefix.len() % WRAP_COLS, 0);
+    let prefix = WORD.repeat(
+        WRAP_COLS
+            .checked_div(WORD.len())
+            .expect("word must not be empty"),
+    );
+    assert_eq!(prefix.len(), WRAP_COLS, "prefix must fill exactly one line");
     let link = "[boundary](https://example.com/wrap-boundary-test)";
     let punct = ".";
     // Trailing text pushes total length well past WRAP_COLS so wrapping fires.

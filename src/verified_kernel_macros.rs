@@ -11,11 +11,14 @@
 // caller that names any other marker matches no arm, so the only trusted
 // boundary a kernel can declare is the one the verification ledger records.
 
+// Only verified bodies can carry a bounds expectation. Cargo checks that
+// the named lint fires, while Verus checks the actual access is in bounds.
 /// Emits the ordinary Rust form of a kernel function for Cargo builds.
 #[cfg(not(verus_keep_ghost))]
 macro_rules! verified_kernel_function {
     (
         $(#[doc = $doc:expr])*
+        $(#[expect(clippy::indexing_slicing, reason = $bounds:literal)])?
         $(#[must_use])?
         $visibility:vis fn $name:ident($($arguments:tt)*) -> $result:ty;
         $(requires($($precondition:tt)*);)?
@@ -25,6 +28,7 @@ macro_rules! verified_kernel_function {
         after { $($after:tt)* }
     ) => {
         $(#[doc = $doc])*
+        $(#[expect(clippy::indexing_slicing, reason = $bounds)])?
         #[must_use]
         $visibility fn $name($($arguments)*) -> $result {
             $($before)*
@@ -47,6 +51,7 @@ macro_rules! verified_kernel_function {
     };
     (
         $(#[doc = $doc:expr])*
+        $(#[expect(clippy::indexing_slicing, reason = $bounds:literal)])?
         $(#[must_use])?
         $visibility:vis fn $name:ident($($arguments:tt)*) -> $result:ty;
         $(requires($($precondition:tt)*);)?
@@ -54,6 +59,7 @@ macro_rules! verified_kernel_function {
         $body:block
     ) => {
         $(#[doc = $doc])*
+        $(#[expect(clippy::indexing_slicing, reason = $bounds)])?
         #[must_use]
         $visibility fn $name($($arguments)*) -> $result $body
     };
@@ -92,6 +98,7 @@ macro_rules! verified_loop_function {
     };
     (
         $(#[doc = $doc:expr])*
+        $(#[expect(clippy::indexing_slicing, reason = $bounds:literal)])?
         $(#[must_use])?
         $visibility:vis fn $name:ident($($arguments:tt)*) -> $result:ty;
         $(requires($($precondition:tt)*);)?
@@ -105,6 +112,7 @@ macro_rules! verified_loop_function {
         after { $($after:tt)* }
     ) => {
         $(#[doc = $doc])*
+        $(#[expect(clippy::indexing_slicing, reason = $bounds)])?
         #[must_use]
         $visibility fn $name($($arguments)*) -> $result {
             $($before)*
@@ -157,6 +165,7 @@ macro_rules! verified_loop_function {
     };
     (
         $(#[doc = $doc:expr])*
+        $(#[expect(clippy::indexing_slicing, reason = $bounds:literal)])?
         $(#[must_use])?
         $visibility:vis fn $name:ident($($arguments:tt)*) -> $result:ty;
         $(requires($($precondition:tt)*);)?
@@ -198,6 +207,7 @@ macro_rules! verified_loop_function {
 macro_rules! verified_kernel_function {
     (
         $(#[doc = $doc:expr])*
+        $(#[expect(clippy::indexing_slicing, reason = $bounds:literal)])?
         $(#[must_use])?
         $visibility:vis fn $name:ident($($arguments:tt)*) -> $result:ty;
         $(requires($($precondition:tt)*);)?
@@ -240,6 +250,7 @@ macro_rules! verified_kernel_function {
     };
     (
         $(#[doc = $doc:expr])*
+        $(#[expect(clippy::indexing_slicing, reason = $bounds:literal)])?
         $(#[must_use])?
         $visibility:vis fn $name:ident($($arguments:tt)*) -> $result:ty;
         $(requires($($precondition:tt)*);)?

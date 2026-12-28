@@ -25,7 +25,7 @@ fn snapshots_footnote_reference_parsed_event() {
         captured.replace(normalize_event_lines(lines, "footnote reference parsed"));
         (!captured.borrow().is_empty())
             .then_some(())
-            .ok_or_else(|| "expected footnote reference parsed event".to_string())
+            .ok_or_else(|| "expected footnote reference parsed event".to_owned())
     });
     let event = captured.into_inner();
 
@@ -48,7 +48,7 @@ fn snapshots_link_or_image_parsed_event() {
         captured.replace(normalize_event_lines(lines, "link or image parsed"));
         (!captured.borrow().is_empty())
             .then_some(())
-            .ok_or_else(|| "expected link or image parsed event".to_string())
+            .ok_or_else(|| "expected link or image parsed event".to_owned())
     });
     let event = captured.into_inner();
 

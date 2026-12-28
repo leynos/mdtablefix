@@ -146,12 +146,12 @@ fn line_break_parts(line: &str) -> (String, bool) {
     let is_trailing_spaces = line.ends_with("  ");
     let is_html_br = trimmed_end != text_without_html_breaks;
     let backslash_count = trimmed_end.chars().rev().take_while(|&c| c == '\\').count();
-    let is_backslash_escape = backslash_count % 2 == 1;
+    let is_backslash_escape = !backslash_count.is_multiple_of(2);
     let hard_break = is_trailing_spaces || is_html_br || is_backslash_escape;
     let text = text_without_html_breaks
         .trim_start()
         .trim_end_matches(' ')
-        .to_string();
+        .to_owned();
     (text, hard_break)
 }
 

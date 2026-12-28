@@ -102,7 +102,9 @@ pub fn assert_prepare_upload_publish_order(build_steps: &[Value]) -> Result<()> 
     let upload_index = named_step_index(build_steps, "Upload release artifact")?;
     let publish_index = named_step_index(build_steps, "Publish this target's release assets")?;
     ensure!(prepare_index < upload_index && upload_index < publish_index);
-    let upload = build_steps[upload_index]
+    let upload = build_steps
+        .get(upload_index)
+        .context("missing upload step")?
         .as_mapping()
         .context("upload step")?;
     ensure!(get_string(upload, "uses") == Some(UPLOAD_ACTION));

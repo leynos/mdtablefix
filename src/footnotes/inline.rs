@@ -126,8 +126,7 @@ pub(super) fn convert_inline(text: &str) -> String {
             let whole = caps.get(0);
             let matched = whole.map_or("", |mat| mat.as_str());
             let match_start = whole.map_or(0, |mat| mat.start());
-            rewrite_colon_footnote(caps, matched, match_start)
-                .unwrap_or_else(|| matched.to_string())
+            rewrite_colon_footnote(caps, matched, match_start).unwrap_or_else(|| matched.to_owned())
         })
         .into_owned()
 }

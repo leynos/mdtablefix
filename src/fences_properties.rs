@@ -28,8 +28,8 @@ fn fence_line_strategy() -> impl ProptestStrategy<Value = (String, String, char,
             }),
         ],
     )
-        .prop_map(|(indent, marker, marker_length, language)| {
-            let indent: String = indent.into_iter().collect();
+        .prop_map(|(whitespace, marker, marker_length, language)| {
+            let indent: String = whitespace.into_iter().collect();
             let marker_run: String = std::iter::repeat_n(marker, marker_length).collect();
             let line = format!("{indent}{marker_run}{language}");
             (line, indent, marker, marker_length, language)
@@ -84,12 +84,12 @@ proptest! {
 /// The production canonical break cannot become an orphan language specifier.
 #[test]
 fn canonical_break_stays_structural_before_a_fence() {
-    let break_line = crate::breaks::canonical_break().to_string();
+    let break_line = crate::breaks::canonical_break().to_owned();
     let input = vec![
         break_line,
-        "```".to_string(),
-        "body".to_string(),
-        "```".to_string(),
+        "```".to_owned(),
+        "body".to_owned(),
+        "```".to_owned(),
     ];
 
     assert_eq!(attach_orphan_specifiers(&input), input);

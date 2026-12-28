@@ -177,10 +177,9 @@ pub(crate) struct RunResult {
 /// code; it yields `None` only when the process was killed by a signal, which
 /// no matrix case reaches, and that case is named rather than numbered.
 fn status_text(status: ExitStatus) -> String {
-    match status.code() {
-        Some(code) => format!("code: {code}"),
-        None => "no exit code".to_string(),
-    }
+    status
+        .code()
+        .map_or_else(|| "no exit code".to_owned(), |code| format!("code: {code}"))
 }
 
 impl RunResult {
@@ -196,7 +195,7 @@ impl RunResult {
         let file = if case.mode.writes_file() {
             String::from_utf8_lossy(&self.file_content).into_owned()
         } else {
-            "<not applicable>\n".to_string()
+            "<not applicable>\n".to_owned()
         };
 
         format!(

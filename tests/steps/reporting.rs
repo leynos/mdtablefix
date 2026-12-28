@@ -75,15 +75,15 @@ fn create_file(state: &ReportingState, name: &str, content: &str) {
     state
         .files
         .get_or_insert_with(Vec::new)
-        .push(name.to_string());
+        .push(name.to_owned());
 }
 
 /// Captures the directory's entry names, bytes, and modification times.
 fn fingerprint(directory: &Path) -> Fingerprint {
     let mut entries: Fingerprint = fs::read_dir(directory)
         .expect("read the directory")
-        .map(|entry| {
-            let entry = entry.expect("read a directory entry");
+        .map(|result| {
+            let entry = result.expect("read a directory entry");
             (
                 entry.file_name().to_string_lossy().into_owned(),
                 fs::read(entry.path()).expect("read a fixture"),

@@ -172,7 +172,7 @@ fn typed_mode_flag(cli: &Cli) -> Option<&'static str> {
 /// value, rather than by the group. Keeping the tests together lets the
 /// diagnostic read as one sentence: it is only raised when a mode was typed
 /// *and* there is nothing for it to act on.
-fn has_no_input(cli: &Cli) -> bool { cli.files.is_empty() && !cli.git }
+const fn has_no_input(cli: &Cli) -> bool { cli.files.is_empty() && !cli.git }
 
 impl Cli {
     /// Parses and enforces the dependencies `clap` cannot express here.
@@ -236,7 +236,7 @@ impl Cli {
     /// including `--git=false` — and is enforced in
     /// [`Cli::parse_validated`] instead.
     #[must_use]
-    pub fn mode(&self) -> Mode {
+    pub const fn mode(&self) -> Mode {
         if self.in_place {
             Mode::InPlace
         } else if self.check {
@@ -251,13 +251,13 @@ impl Cli {
     }
 
     /// Whether the selection is the files Git reports.
-    pub fn selects_from_git(&self) -> bool { self.git }
+    pub const fn selects_from_git(&self) -> bool { self.git }
 
     /// Whether the selection also holds untracked files.
-    pub fn includes_untracked(&self) -> bool { self.include_untracked }
+    pub const fn includes_untracked(&self) -> bool { self.include_untracked }
 
     /// Whether conflicted files may be rewritten anyway.
-    pub fn allows_conflicted(&self) -> bool { self.allow_conflicted }
+    pub const fn allows_conflicted(&self) -> bool { self.allow_conflicted }
 
     /// The extensions the selection keeps.
     ///
@@ -286,7 +286,7 @@ fn process_lines(lines: &[String], opts: FormatOpts) -> Vec<String> {
 /// nor selects a line ending, so each boundary parses its document, reports the
 /// decision, and only then renders these lines with the style it chose.
 pub fn format_lines(content: &str, opts: FormatOpts) -> Vec<String> {
-    let lines: Vec<String> = content.lines().map(str::to_string).collect();
+    let lines: Vec<String> = content.lines().map(str::to_owned).collect();
     process_lines(&lines, opts)
 }
 

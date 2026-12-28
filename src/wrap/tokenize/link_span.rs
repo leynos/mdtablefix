@@ -20,7 +20,7 @@ fn starts_link_or_image(bytes: &[u8], start: usize) -> bool {
     if start >= bytes.len() || has_odd_backslash_escape_bytes(bytes, start) {
         return false;
     }
-    bytes[start] != b'[' || !bracket_follows_escaped_bang(bytes, start)
+    bytes.get(start) != Some(&b'[') || !bracket_follows_escaped_bang(bytes, start)
 }
 
 /// Return the complete source span for an inline link or image.
@@ -33,7 +33,7 @@ pub(crate) fn link_or_image_span(text: &str, start: usize) -> Option<Range<usize
         return None;
     }
 
-    let label_start = if text[start..].starts_with('!') {
+    let label_start = if text.get(start..)?.starts_with('!') {
         start + '!'.len_utf8()
     } else {
         start
@@ -53,6 +53,9 @@ mod tests {
     #[case::link("[label](destination)", 0, Some(0..20))]
     #[case::image("![alt](image(a).png)", 0, Some(0..20))]
     #[case::reference("[label]", 0, None)]
+    #[case::inside_scalar("é[a](b)", 1, None)]
+    #[case::after_scalar("é[a](b)", 2, Some(2..8))]
+    #[case::past_end("[a](b)", usize::MAX, None)]
     #[case::escaped_link(r"\[label](destination)", 1, None)]
     #[case::escaped_image(r"\![alt](destination)", 2, None)]
     #[case::escaped_open_paren(r"[label](destination\(part)", 0, Some(0..26))]
@@ -63,6 +66,10 @@ mod tests {
         #[case] start: usize,
         #[case] expected: Option<Range<usize>>,
     ) {
-        assert_eq!(link_or_image_span(input, start), expected);
+        assert_eq!(
+            link_or_image_span(input, start),
+            expected,
+            "wrong link span at byte {start} of {input:?}"
+        );
     }
 }

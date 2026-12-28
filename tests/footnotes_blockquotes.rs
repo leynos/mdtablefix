@@ -11,7 +11,7 @@ use rstest::rstest;
 
 /// Asserts the pinned output of one blockquoted footnote document.
 fn blockquote_snapshot(name: &str, lines: &[&str]) {
-    let input: Vec<String> = lines.iter().map(|line| (*line).to_string()).collect();
+    let input: Vec<String> = lines.iter().map(|line| (*line).to_owned()).collect();
     insta::with_settings!(
         {
             snapshot_path => "snapshots",

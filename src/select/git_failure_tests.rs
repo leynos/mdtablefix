@@ -12,7 +12,7 @@ use super::GitListError;
 #[test]
 fn a_spawn_diagnostic_includes_its_source() {
     let error = GitListError::Spawn {
-        command: "git ls-files".to_string(),
+        command: "git ls-files".to_owned(),
         source: io::Error::new(io::ErrorKind::PermissionDenied, "fixture"),
     };
 

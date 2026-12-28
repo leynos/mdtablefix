@@ -42,24 +42,14 @@ pub(in crate::wrap::inline) fn is_trailing_punctuation_token(token: &str) -> boo
 
 /// Returns whether `token` is a full or abbreviated English month name.
 pub(in crate::wrap::inline) fn is_month_name(token: &str) -> bool {
-    let token = strip_leading_openers(token);
-    month_names_for_len(token.len())
+    let stripped = strip_leading_openers(token);
+    month_names_for_len(stripped.len())
         .iter()
-        .any(|month| token.eq_ignore_ascii_case(month))
+        .any(|month| stripped.eq_ignore_ascii_case(month))
 }
 
 /// Strips all leading opener punctuation characters from `token`.
-fn strip_leading_openers(token: &str) -> &str {
-    let mut rest = token;
-    while let Some(ch) = rest.chars().next() {
-        if is_opening_punct(ch) {
-            rest = &rest[ch.len_utf8()..];
-        } else {
-            break;
-        }
-    }
-    rest
-}
+fn strip_leading_openers(token: &str) -> &str { token.trim_start_matches(is_opening_punct) }
 
 /// Select the month-name table matching the token's byte length.
 ///
@@ -80,19 +70,19 @@ fn month_names_for_len(len: usize) -> &'static [&'static str] {
 
 /// Returns whether `token` is an ordinal day number from 1st through 31st.
 pub(in crate::wrap::inline) fn is_ordinal_day(token: &str) -> bool {
-    let token = strip_leading_openers(token);
+    let stripped = strip_leading_openers(token);
     ["st", "nd", "rd", "th"]
         .iter()
-        .find_map(|suffix| token.strip_suffix(suffix))
+        .find_map(|suffix| stripped.strip_suffix(suffix))
         .is_some_and(is_day_number)
 }
 
 /// Returns whether `token` is a numeric day number from 1 through 31.
 pub(in crate::wrap::inline) fn is_numeric_day(token: &str) -> bool {
-    let token = strip_leading_openers(token);
-    token
+    let stripped = strip_leading_openers(token);
+    stripped
         .strip_suffix(',')
-        .unwrap_or(token)
+        .unwrap_or(stripped)
         .parse::<u8>()
         .is_ok_and(is_day)
 }
@@ -131,8 +121,8 @@ pub(in crate::wrap::inline) fn looks_like_footnote_ref(
         .strip_prefix("[^")
         .and_then(|label| label.strip_suffix(']'))
         .is_some_and(|label| !label.is_empty());
-    if let Some(observer) = observer.as_deref_mut() {
-        observer.observe(Event::FootnoteRefChecked { token, result });
+    if let Some(sink) = observer.as_deref_mut() {
+        sink.observe(Event::FootnoteRefChecked { token, result });
     }
     result
 }
@@ -180,7 +170,9 @@ pub(in crate::wrap::inline) fn ends_with_footnote_ref(
         return false;
     };
 
-    looks_like_footnote_ref(&token[start..], observer)
+    token
+        .get(start..)
+        .is_some_and(|suffix| looks_like_footnote_ref(suffix, observer))
 }
 
 /// Returns whether `token` contains only Unicode whitespace.
@@ -196,31 +188,12 @@ pub(in crate::wrap::inline) fn is_inline_code_token(token: &str) -> bool {
 /// Returns the substring beginning at the first Markdown link opener after any
 /// leading opener punctuation.
 pub(in crate::wrap::inline) fn link_text_after_leading_openers(text: &str) -> &str {
-    let mut rest = text;
-    while !rest.is_empty() {
-        if rest.starts_with('[') || rest.starts_with("![") {
-            return rest;
-        }
-        let Some(ch) = rest.chars().next() else {
-            break;
-        };
-        if is_opening_punct(ch) {
-            rest = &rest[ch.len_utf8()..];
-        } else {
-            break;
-        }
-    }
-    rest
+    text.trim_start_matches(|ch| ch != '[' && is_opening_punct(ch))
 }
 
 /// Strips one outer wrapper closing character from a link candidate when present.
 fn strip_outer_link_wrapper_suffix(text: &str) -> Option<&str> {
-    let last = text.chars().next_back()?;
-    if matches!(last, ')' | ']' | '）' | '］' | '」' | '』' | '》') {
-        Some(&text[..text.len() - last.len_utf8()])
-    } else {
-        None
-    }
+    text.strip_suffix([')', ']', '）', '］', '」', '』', '》'])
 }
 
 /// Returns whether rendered fragment text contains a Markdown link, including

@@ -105,7 +105,7 @@ impl ExitStatus {
 /// successful `--in-place` over drifting files yields [`ExitStatus::Success`],
 /// as does a bare invocation, whose contract is to print the formatted text.
 #[must_use]
-pub fn exit_status(mode: Mode, any_drift: bool, any_error: bool) -> ExitStatus {
+pub const fn exit_status(mode: Mode, any_drift: bool, any_error: bool) -> ExitStatus {
     if any_error {
         ExitStatus::Error
     } else if any_drift && mode.reports() {

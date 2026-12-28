@@ -33,6 +33,12 @@ fn cli_wrap_processes_positional_file() -> Result<(), Box<dyn std::error::Error>
         .clone();
     let text = String::from_utf8(output)?;
 
+    assert_wrapped_file(&text);
+    Ok(())
+}
+
+#[track_caller]
+fn assert_wrapped_file(text: &str) {
     assert!(text.lines().count() > 1, "expected the file to be wrapped");
     assert!(
         text.contains("漢字🙂"),
@@ -43,5 +49,4 @@ fn cli_wrap_processes_positional_file() -> Result<(), Box<dyn std::error::Error>
             .all(|line| UnicodeWidthStr::width(line) <= WRAP_COLS),
         "expected every output line to fit the fixed wrap width: {text}",
     );
-    Ok(())
 }

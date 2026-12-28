@@ -42,7 +42,7 @@ impl ItemStack {
     }
 
     /// Records a blank line, which ends any lazy paragraph continuation.
-    pub(super) fn blank(&mut self) { self.prev_text = false; }
+    pub(super) const fn blank(&mut self) { self.prev_text = false; }
 
     /// Places a non-blank, unquoted line and updates the open items.
     ///
@@ -94,9 +94,9 @@ fn is_paragraph_text(text: &str) -> bool {
 fn leading_width(line: &str) -> usize {
     line.chars()
         .take_while(|ch| ch.is_whitespace())
-        .fold(0, |column, ch| {
+        .fold(0usize, |column, ch| {
             if ch == '\t' {
-                column + 4 - column % 4
+                column + 4 - column.rem_euclid(4)
             } else {
                 column + 1
             }

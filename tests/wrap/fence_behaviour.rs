@@ -35,14 +35,16 @@ fn wrap_respects_fence_boundaries_in_paragraphs() {
         "expected exactly two fence markers"
     );
     assert!(
-        output.contains(&code_line.to_string()),
+        output.iter().any(|line| line == code_line),
         "expected code line to remain intact"
     );
 
-    let before_fence = &output[..fence_positions[0]];
-    assert!(before_fence.len() > 1, "prose before the fence should wrap");
+    let opening = fence_positions.first().expect("opening delimiter");
+    assert!(*opening > 1, "prose before the fence should wrap");
 
-    let after_fence = &output[fence_positions[1] + 1..];
+    let after_fence = output
+        .get(fence_positions.last().expect("closing delimiter") + 1..)
+        .expect("closing delimiter is in the output");
     assert!(
         after_fence.len() > 1,
         "prose after the fence should resume wrapping"
@@ -94,11 +96,11 @@ fn wrap_respects_fences_with_info_strings_and_whitespace() {
     );
 
     assert!(
-        output.contains(&rust_line.to_string()),
+        output.iter().any(|line| line == rust_line),
         "indented code lines should remain unchanged"
     );
     assert!(
-        output.contains(&json_line.to_string()),
+        output.iter().any(|line| line == json_line),
         "info string fences should keep their payload intact"
     );
 
@@ -190,7 +192,9 @@ fn wrap_does_not_close_on_shorter_closing_marker() {
         .iter()
         .rposition(|line| line.trim_start().starts_with("````"))
         .expect("closing fence should exist");
-    let post_fence = &output[closing_idx + 1..];
+    let post_fence = output
+        .get(closing_idx + 1..)
+        .expect("closing fence is in the output");
     assert!(
         post_fence.len() > 1,
         "paragraph after the fence should resume wrapping"

@@ -5,7 +5,7 @@
 //! chosen [`Mode`]. A closed pipe is an ordinary early exit here rather than an
 //! error, because the reader stopping says nothing about this run.
 //!
-//! Declared from `src/driver.rs` rather than from `src/main.rs`, so the
+//! Declared from `src/driver/mod.rs` rather than from `src/main.rs`, so the
 //! composition root stays a description of what a run *is* — parse, resolve the
 //! settings, select the inputs — and this module describes what a run *does*.
 //! That split is what keeps `src/main.rs` under its 400-line cap once the
@@ -47,7 +47,7 @@ pub(crate) fn open_file_parent(path: &Utf8Path) -> anyhow::Result<(Dir, Utf8Path
     let parent = path
         .parent()
         .filter(|parent| !parent.as_str().is_empty())
-        .unwrap_or(Utf8Path::new("."));
+        .unwrap_or_else(|| Utf8Path::new("."));
     let file_name = path
         .file_name()
         .with_context(|| format!("selecting file name from {path}"))?;
@@ -68,7 +68,7 @@ pub(crate) fn open_file_parent(path: &Utf8Path) -> anyhow::Result<(Dir, Utf8Path
 /// written back to a file on this path, so the mark cannot be lost.
 pub(crate) fn render_stdin_output(document: &SourceDocument<'_>, fixed: &[String]) -> String {
     if fixed.is_empty() {
-        document.ending().as_str().to_string()
+        document.ending().as_str().to_owned()
     } else {
         document.render(fixed)
     }
@@ -105,6 +105,23 @@ fn analyse_one(
         .with_context(|| format!("{} {}", mode.verb(), path))
 }
 
+/// Writes one CLI diagnostic or summary to standard error, including its newline.
+///
+/// For example, `write_diagnostic(format_args!("skipped {count} files"))` emits
+/// one line without adding a log level, timestamp or other tracing metadata.
+///
+/// # Panics
+///
+/// As with `eprintln!`, a failed diagnostic write terminates the run. Returning
+/// that failure through the stdout path could turn a closed diagnostic stream
+/// into a successful early exit and conceal an operational error.
+#[track_caller]
+pub(crate) fn write_diagnostic(message: std::fmt::Arguments<'_>) {
+    if let Err(error) = writeln!(io::stderr().lock(), "{message}") {
+        panic!("failed printing to stderr: {error}");
+    }
+}
+
 /// Writes `text` to standard output.
 ///
 /// Standard output is written through an explicit handle rather than `print!`,
@@ -123,7 +140,7 @@ fn is_broken_pipe(error: &anyhow::Error) -> bool {
     error.chain().any(|cause| {
         cause
             .downcast_ref::<io::Error>()
-            .is_some_and(|error| error.kind() == io::ErrorKind::BrokenPipe)
+            .is_some_and(|io_error| io_error.kind() == io::ErrorKind::BrokenPipe)
     })
 }
 
@@ -227,7 +244,7 @@ impl Tally {
                 stdout.write_all(payload.as_bytes())?;
             }
             Err(error) => {
-                eprintln!("{error:?}");
+                write_diagnostic(format_args!("{error:?}"));
                 self.errored += 1;
             }
         }
@@ -297,10 +314,10 @@ fn run_files(
     // report rather than print; the read-only modes keep standard output a
     // machine contract by putting it on standard error.
     if mode.reports() {
-        eprintln!(
+        write_diagnostic(format_args!(
             "{}",
             render_summary(tally.changed, tally.unchanged, tally.errored)
-        );
+        ));
     }
 
     Ok(exit_status(mode, tally.changed > 0, tally.errored > 0))

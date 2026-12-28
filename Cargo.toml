@@ -121,25 +121,86 @@ required-features = ["bench-internals"]
 # A lower group priority lets the explicit contract deny override its warning
 # level; Cargo does not use table order to resolve overlapping lint settings.
 pedantic = { level = "warn", priority = -1 }
-# Private helpers carry parsing and layout invariants that public API docs do
-# not expose. Check every workspace member so the proc-macro crate cannot
-# become an undocumented exception.
-missing_docs_in_private_items = "deny"
-# Enforce the environment-access policy in every target of every member.
-# See `clippy.toml` and `docs/adrs/0012-environment-seam-taxonomy.md`.
-disallowed_methods = "deny"
-# Keep `#[allow]` from silently defeating the deny above: a suppression must
-# be an `#[expect]` carrying a reason, so it warns once it stops applying.
+# Keep the environment seam from ADR 0012 and require explanations for
+# exceptions, including those emitted by test-macros for rstest fixtures.
 allow_attributes = "deny"
 allow_attributes_without_reason = "deny"
+blanket_clippy_restriction_lints = "deny"
+disallowed_methods = "deny"
+needless_pass_by_value = "deny"
+implicit_hasher = "deny"
+missing_assert_message = "deny"
+
+# Debugging leftovers
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+
+# Panic-prone operations
+unwrap_used = "deny"
+expect_used = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+integer_division = "deny"
+integer_division_remainder_used = "deny"
+panic_in_result_fn = "deny"
+unreachable = "deny"
+
+# Byte order
+host_endian_bytes = "deny"
+little_endian_bytes = "deny"
+big_endian_bytes = "deny"
+
+# Idioms
+let_underscore_must_use = "deny"
+or_fun_call = "deny"
+option_if_let_else = "deny"
+self_named_module_files = "deny"
+shadow_reuse = "deny"
+shadow_same = "deny"
+shadow_unrelated = "deny"
+str_to_string = "deny"
+string_lit_as_bytes = "deny"
+try_err = "deny"
+unneeded_field_pattern = "deny"
+use_self = "deny"
+
+# Numeric conversions and arithmetic
+float_arithmetic = "deny"
+cast_possible_truncation = "deny"
+cast_possible_wrap = "deny"
+cast_precision_loss = "deny"
+lossy_float_literal = "deny"
+
+# API contracts
+missing_const_for_fn = "deny"
+must_use_candidate = "deny"
+unused_async = "deny"
+missing_docs_in_private_items = "deny"
+
+# Error handling
+missing_panics_doc = "deny"
+error_impl_error = "deny"
+result_large_err = "deny"
 
 [workspace.lints.rust]
-# Deny undocumented public items, as the documentation-presence rule (DG-003)
-# requires; the clippy table above already covers private ones.
+unknown_lints = "deny"
+renamed_and_removed_lints = "deny"
+unsafe_code = "forbid"
 missing_docs = "deny"
-# Production kernels select Verus contracts only while the pinned verifier
-# compiles their shared source. Cargo must recognise that verifier cfg.
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(verus_keep_ghost)"] }
+# Cargo and rustc supply feature, test and platform names. Only the Verus
+# kernels and Dylint need custom names here. Neither Kani nor Netsuke's
+# runtime selector is used by this workspace.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(verus_keep_ghost)", "cfg(dylint_lib, values(any()))"] }
+
+[workspace.lints.rustdoc]
+missing_crate_level_docs = "deny"
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "deny"
+bare_urls = "deny"
+invalid_html_tags = "deny"
+invalid_codeblock_attributes = "deny"
+unescaped_backticks = "deny"
 
 [lints]
 workspace = true

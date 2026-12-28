@@ -111,7 +111,7 @@ impl Standalone {
         match self {
             Self::NormalisedBreak => format!("{:?}", "_".repeat(THEMATIC_BREAK_LEN)),
             Self::Literal(expected) => format!("{expected:?}"),
-            Self::DelimiterRow => "a table delimiter row".to_string(),
+            Self::DelimiterRow => "a table delimiter row".to_owned(),
             Self::Row(cell) => format!("a table row carrying {cell:?}"),
         }
     }
@@ -318,7 +318,7 @@ fn format_once(
     name: &str,
     text: &[u8],
     flags: &[&str],
-) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+) -> anyhow::Result<Vec<u8>> {
     let path = directory.path().join(name);
     fs::write(&path, text)?;
 
@@ -338,7 +338,7 @@ fn format_once(
 fn output_lines(bytes: &[u8]) -> Vec<String> {
     String::from_utf8_lossy(bytes)
         .lines()
-        .map(str::to_string)
+        .map(str::to_owned)
         .collect()
 }
 
@@ -346,7 +346,7 @@ fn output_lines(bytes: &[u8]) -> Vec<String> {
 mod corpus_contract;
 
 #[test]
-fn every_corpus_case_is_a_fixed_point() -> Result<(), Box<dyn std::error::Error>> {
+fn every_corpus_case_is_a_fixed_point() -> anyhow::Result<()> {
     for case in CASES {
         let original = fs::read(corpus_path(case.fixture))?;
         let directory = TempDir::new()?;
@@ -354,9 +354,8 @@ fn every_corpus_case_is_a_fixed_point() -> Result<(), Box<dyn std::error::Error>
         let once = format_once(&directory, case.fixture, &original, case.flags)?;
         let twice = format_once(&directory, case.fixture, &once, case.flags)?;
 
-        assert_eq!(
-            String::from_utf8_lossy(&twice),
-            String::from_utf8_lossy(&once),
+        anyhow::ensure!(
+            twice == once,
             "case {} is not a fixed point under {:?}",
             case.id,
             case.flags,
@@ -364,7 +363,7 @@ fn every_corpus_case_is_a_fixed_point() -> Result<(), Box<dyn std::error::Error>
 
         let lines = output_lines(&once);
         for expectation in case.expects {
-            assert!(
+            anyhow::ensure!(
                 expectation.holds(&lines),
                 "case {} lost {}; output was {lines:?}",
                 case.id,

@@ -34,7 +34,7 @@ fn basic_formatting() {
 /// owns its text; only breaks outside every item borrow the shared static.
 #[test]
 fn a_break_inside_a_wide_item_is_owned() {
-    let input = vec!["10. item".to_string(), "    ***".to_string()];
+    let input = ["10. item", "    ***"].map(str::to_owned);
     let output = format_breaks(&input);
 
     assert!(

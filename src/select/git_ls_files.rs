@@ -181,10 +181,10 @@ impl GitLsFiles {
     pub fn resolve_git_dir(&self, dir: &Utf8Path) -> Result<Utf8PathBuf, GitListError> {
         let output = self.run(Operation::RevParse, &[REV_PARSE, ABSOLUTE_GIT_DIR], dir)?;
 
-        let reported = std::str::from_utf8(&output.stdout).map_err(|_| GitListError::NoGitDir {
+        let stdout = std::str::from_utf8(&output.stdout).map_err(|_| GitListError::NoGitDir {
             command: self.label(Operation::RevParse),
         })?;
-        let reported = without_line_terminator(reported);
+        let reported = without_line_terminator(stdout);
         if reported.is_empty() {
             return Err(GitListError::NoGitDir {
                 command: self.label(Operation::RevParse),
@@ -314,7 +314,7 @@ impl GitLsFiles {
 ///
 /// Two values, and no third: a run that could not classify its outcome would
 /// make the field grow with the errors it might carry.
-fn outcome_label<T, E>(result: &Result<T, E>) -> &'static str {
+const fn outcome_label<T, E>(result: &Result<T, E>) -> &'static str {
     if result.is_ok() { "success" } else { "error" }
 }
 
@@ -335,10 +335,9 @@ fn outcome_label<T, E>(result: &Result<T, E>) -> &'static str {
 /// because only one of them is reachable through a Git built for this
 /// platform.
 fn without_line_terminator(reported: &str) -> &str {
-    match reported.strip_suffix('\n') {
-        Some(line) => line.strip_suffix('\r').unwrap_or(line),
-        None => reported,
-    }
+    reported
+        .strip_suffix('\n')
+        .map_or(reported, |line| line.strip_suffix('\r').unwrap_or(line))
 }
 
 #[cfg(test)]

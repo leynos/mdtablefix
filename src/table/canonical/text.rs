@@ -23,6 +23,7 @@ verified_loop_function! {
     ///
     /// `escape_payload("a|b")` returns `"a\\|b"`. Each iteration preserves the
     /// escaped prefix and advances one payload character.
+    #[expect(clippy::indexing_slicing, reason = "Verus proves the loop bounds both reads by the character count")]
     pub(super) fn escape_payload(payload: &str) -> String;
     ensures(out =>
         out@ == escape(payload@),
@@ -98,6 +99,7 @@ verified_loop_function! {
     ///
     /// For `[' ', ' ', 'a']` over `0..3`, the result is `2`. The index stays
     /// within the caller's range while each skipped character is a space.
+    #[expect(clippy::indexing_slicing, reason = "Verus proves the cursor is below end, bounded by the slice length")]
     fn skip_leading_spaces(chars: &[char], from: usize, end: usize) -> usize;
     requires(
         from <= end <= chars@.len(),
@@ -136,6 +138,7 @@ verified_loop_function! {
     ///
     /// For `['a', ' ', ' ']` over `0..3`, the result is `1`. The end moves
     /// only while the last character is layout padding.
+    #[expect(clippy::indexing_slicing, reason = "Verus proves end is positive and bounded by the slice length before subtraction")]
     fn skip_trailing_spaces(chars: &[char], start: usize, upto: usize) -> usize;
     requires(
         start <= upto <= chars@.len(),
@@ -243,6 +246,7 @@ verified_loop_function! {
     ///
     /// The range `1..3` of `['a', 'b', 'c']` produces `"bc"`. The output is
     /// exactly the part of the range already visited by the loop.
+    #[expect(clippy::indexing_slicing, reason = "Verus proves the cursor is below end, bounded by the slice length")]
     fn collect_range(chars: &[char], start: usize, end: usize) -> String;
     requires(
         start <= end <= chars@.len(),

@@ -27,7 +27,7 @@ mod select;
 
 use command::Cli;
 use config::Settings;
-use driver::{ExitStatus, Inputs, Mode, exit_status};
+use driver::{ExitStatus, Inputs, Mode, exit_status, write_diagnostic};
 // The document-boundary helpers moved into `driver` with the rest of the run,
 // but the tests that pin their behaviour live here and name them through
 // `super`, so the composition root keeps a binding for them.
@@ -66,14 +66,14 @@ fn select_from_git(settings: &Settings, mode: Mode) -> Option<(Inputs, ConflictG
     let working_directory = match git_inputs::working_directory() {
         Ok(working_directory) => working_directory,
         Err(error) => {
-            eprintln!("{error:?}");
+            write_diagnostic(format_args!("{error:?}"));
             return None;
         }
     };
     match git_inputs::resolve(settings, mode, &working_directory) {
         Ok(selection) => {
             if let Some(warning) = selection.skipped_warning() {
-                eprintln!("{warning}");
+                write_diagnostic(format_args!("{warning}"));
             }
             report_selection(&selection);
             Some((selection.inputs, selection.guard))
@@ -81,7 +81,7 @@ fn select_from_git(settings: &Settings, mode: Mode) -> Option<(Inputs, ConflictG
         Err(error) => {
             // One deliberate line: this tool's own wording, with the underlying
             // reason relayed beside it. See `GitInputsError::diagnostic`.
-            eprintln!("mdtablefix: {}", error.diagnostic());
+            write_diagnostic(format_args!("mdtablefix: {}", error.diagnostic()));
             None
         }
     }
@@ -103,7 +103,7 @@ fn select_inputs(settings: &Settings, mode: Mode) -> Option<(Inputs, ConflictGua
     match Inputs::resolve(settings.files.clone()) {
         Ok(inputs) => Some((inputs, ConflictGuard::unguarded())),
         Err(error) => {
-            eprintln!("{error:?}");
+            write_diagnostic(format_args!("{error:?}"));
             None
         }
     }
@@ -134,7 +134,7 @@ fn run() -> anyhow::Result<ExitStatus> {
             // the status match every other operational failure. Configuration
             // is resolved here, before any file is touched, so a bad file
             // cannot half-format a tree.
-            eprintln!("mdtablefix: {error}");
+            write_diagnostic(format_args!("mdtablefix: {error}"));
             return Ok(failed_run(mode));
         }
     };
@@ -204,7 +204,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(status) => status.code(),
         Err(error) => {
-            eprintln!("{error:?}");
+            write_diagnostic(format_args!("{error:?}"));
             ExitStatus::Error.code()
         }
     }

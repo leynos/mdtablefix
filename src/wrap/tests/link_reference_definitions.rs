@@ -35,7 +35,11 @@ fn wrap_text_reflows_paragraph_after_link_reference_title() {
     ];
     let wrapped = wrap_text(&input, 40);
 
-    assert_eq!(&wrapped[0..2], &input[0..2]);
+    assert_eq!(
+        wrapped.get(..2),
+        input.get(..2),
+        "definition and title should survive wrapping"
+    );
     assert!(wrapped.len() > 3);
     assert!(wrapped.iter().all(|line| line.len() <= 40));
 }
@@ -50,8 +54,16 @@ fn wrap_text_treats_title_after_blank_line_as_prose() {
     ];
     let wrapped = wrap_text(&input, 40);
 
-    assert_eq!(wrapped[0], input[0]);
-    assert_eq!(wrapped[1], "");
+    assert_eq!(
+        wrapped.first(),
+        input.first(),
+        "reference should survive wrapping"
+    );
+    assert_eq!(
+        wrapped.get(1).map(String::as_str),
+        Some(""),
+        "blank separator should survive wrapping"
+    );
     assert!(wrapped.len() > 3);
 }
 
@@ -78,7 +90,11 @@ fn wrap_text_reflows_prose_after_bare_link_reference_definition() {
     ];
     let wrapped = wrap_text(&input, 20);
 
-    assert_eq!(wrapped[0], input[0]);
+    assert_eq!(
+        wrapped.first(),
+        input.first(),
+        "reference should survive wrapping"
+    );
     assert!(wrapped.len() > 2);
     for line in wrapped.iter().skip(1) {
         assert!(line.len() <= 20);
@@ -94,7 +110,11 @@ fn wrap_text_reflows_indented_list_after_label_only_reference() {
     let input = vec!["[foo]:".to_owned(), item.to_owned()];
     let wrapped = wrap_text(&input, 36);
 
-    assert_eq!(wrapped[0], input[0]);
+    assert_eq!(
+        wrapped.first(),
+        input.first(),
+        "reference should survive wrapping"
+    );
     assert!(wrapped.len() > 2);
     for line in wrapped.iter().skip(1) {
         assert!(line.len() <= 36);

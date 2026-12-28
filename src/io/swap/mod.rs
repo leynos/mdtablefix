@@ -60,7 +60,7 @@ pub(super) fn write_and_swap(
 /// is the destination prepared, so the window in which it is writable is as
 /// short as the platform allows; [`prepare_destination`] holds what only
 /// Windows needs before the rename can be attempted at all, and
-/// [`restore_destination`] undoes it when the swap does not complete.
+/// [`undo_preparation`] undoes it when the swap does not complete.
 ///
 /// `expected` is compared twice, and the two comparisons are not the same one.
 /// The first is made here, after the temporary file is written and before the
@@ -113,6 +113,7 @@ fn swap_into_place(
 /// Shared by the two ways a swap stops short of the rename — a target that
 /// moved on, and a rename that failed — so the rollback cannot differ between
 /// them.
+#[cfg(windows)]
 fn undo_preparation(directory: &Dir, path: &Utf8Path, prepared: Option<Permissions>) {
     if let Some(original) = prepared {
         restore_destination(directory, path, &original);
@@ -127,10 +128,10 @@ fn undo_preparation(directory: &Dir, path: &Utf8Path, prepared: Option<Permissio
 /// must not be told it succeeded, or that the condition failed, when the
 /// question could not be put.
 fn holds_expected(directory: &Dir, path: &Utf8Path, expected: Option<&str>) -> io::Result<bool> {
-    let Some(expected) = expected else {
+    let Some(original) = expected else {
         return Ok(true);
     };
-    if directory.read_to_string(path)? == expected {
+    if directory.read_to_string(path)? == original {
         trace!("target still holds the text it was read as");
         Ok(true)
     } else {
@@ -176,7 +177,7 @@ fn prepare_destination(
     clippy::unnecessary_wraps,
     reason = "the signature must match the Windows preparation, which can fail"
 )]
-fn prepare_destination(
+const fn prepare_destination(
     _directory: &Dir,
     _path: &Utf8Path,
     _permissions: &Permissions,
@@ -204,7 +205,7 @@ fn restore_destination(directory: &Dir, path: &Utf8Path, original: &Permissions)
 
 /// The rollback of a preparation that no platform other than Windows makes.
 #[cfg(not(windows))]
-fn restore_destination(_directory: &Dir, _path: &Utf8Path, _original: &Permissions) {}
+const fn undo_preparation(_directory: &Dir, _path: &Utf8Path, _prepared: Option<Permissions>) {}
 
 /// Renames `temp_path` over `path`.
 ///

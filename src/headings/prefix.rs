@@ -10,7 +10,7 @@
 //! slice. Nothing here decides whether a heading is converted; the caller owns
 //! that admission and this module only measures what the decision needs.
 
-use crate::{classify::quote_depth, wrap::leading_indent};
+use crate::wrap::leading_indent;
 
 /// Returns the indentation width of a line's content, in columns.
 ///
@@ -70,22 +70,11 @@ pub(super) fn shared_prefix_len(a: &str, b: &str) -> usize {
 /// indentation may differ between the text and underline; the classifier
 /// independently rejects indented code.
 pub(super) fn has_unmatched_prefix(line: &str, underline: &str) -> bool {
-    let line_prefix = prefix_of_indent_or_quote(line);
-    let underline_prefix = prefix_of_indent_or_quote(underline);
-    let line_depth = quote_depth(&line[..line_prefix]);
-    let underline_depth = quote_depth(&underline[..underline_prefix]);
-    line_depth != underline_depth
-}
-
-/// Returns the byte length of leading indentation and blockquote markers.
-fn prefix_of_indent_or_quote(text: &str) -> usize {
-    let mut last = 0;
-    for (idx, ch) in text.char_indices() {
-        if ch.is_whitespace() || ch == '>' {
-            last = idx + ch.len_utf8();
-            continue;
-        }
-        break;
-    }
-    last
+    let depth = |text: &str| {
+        text.chars()
+            .take_while(|ch| ch.is_whitespace() || *ch == '>')
+            .filter(|ch| *ch == '>')
+            .count()
+    };
+    depth(line) != depth(underline)
 }

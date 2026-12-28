@@ -174,9 +174,15 @@ fn in_place_retries_past_a_stale_temporary_file() {
         2,
         "only the target and the stale file may remain: {names:?}"
     );
-    assert_eq!(names[0], "sample.md", "unexpected entries: {names:?}");
+    assert_eq!(
+        names.first().map(String::as_str),
+        Some("sample.md"),
+        "unexpected entries: {names:?}"
+    );
     assert!(
-        names[1].starts_with("sample.md.mdtablefix-") && names[1].ends_with("-0.tmp"),
+        names.get(1).is_some_and(
+            |name| name.starts_with("sample.md.mdtablefix-") && name.ends_with("-0.tmp")
+        ),
         "the stale file must survive untouched: {names:?}"
     );
 }

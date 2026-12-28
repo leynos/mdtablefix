@@ -57,7 +57,7 @@ pub fn run_guard(scan_dir: &Utf8Path, rg: Option<&str>) -> io::Result<std::proce
     let mut cmd = Command::new(script_path());
     cmd.arg(scan_dir).current_dir(scan_dir);
     match rg {
-        Some(rg) => cmd.env("RG", rg),
+        Some(command) => cmd.env("RG", command),
         None => cmd.env_remove("RG"),
     };
     cmd.output()

@@ -105,11 +105,11 @@ proptest! {
         rows in prop::collection::vec(prop::collection::vec(cell_text_strategy(), 0..4), 0..2),
         max_cols in 0usize..5,
     ) {
-        let rows = rows
+        let parsed_rows = rows
             .iter()
             .map(|row| row.iter().map(|text| plain_cell(text)).collect::<Vec<_>>())
             .collect::<Vec<_>>();
-        let (_, sep_row_idx) = detect_separator(None, &rows, max_cols);
+        let (_, sep_row_idx) = detect_separator(None, &parsed_rows, max_cols);
 
         prop_assert_eq!(sep_row_idx, None);
     }

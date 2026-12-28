@@ -10,31 +10,31 @@ use rstest::rstest;
 /// Markdown.
 #[rstest]
 #[case(vec![
-    "## Verification".to_string(),
+    "## Verification".to_owned(),
     String::new(),
-    "```bash".to_string(),
-    "set -o pipefail".to_string(),
-    "make check-fmt 2>&1 | tee /tmp/fmt.log".to_string(),
-    "make lint 2>&1 | tee /tmp/lint.log".to_string(),
-    "make test 2>&1 | tee /tmp/test.log".to_string(),
-    "```".to_string(),
+    "```bash".to_owned(),
+    "set -o pipefail".to_owned(),
+    "make check-fmt 2>&1 | tee /tmp/fmt.log".to_owned(),
+    "make lint 2>&1 | tee /tmp/lint.log".to_owned(),
+    "make test 2>&1 | tee /tmp/test.log".to_owned(),
+    "```".to_owned(),
 ])]
 #[case(vec![
-    "## Verification".to_string(),
-    "```bash".to_string(),
-    "set -o pipefail".to_string(),
-    "make check-fmt 2>&1 | tee /tmp/fmt.log".to_string(),
-    "make lint 2>&1 | tee /tmp/lint.log".to_string(),
-    "make test 2>&1 | tee /tmp/test.log".to_string(),
-    "```".to_string(),
+    "## Verification".to_owned(),
+    "```bash".to_owned(),
+    "set -o pipefail".to_owned(),
+    "make check-fmt 2>&1 | tee /tmp/fmt.log".to_owned(),
+    "make lint 2>&1 | tee /tmp/lint.log".to_owned(),
+    "make test 2>&1 | tee /tmp/test.log".to_owned(),
+    "```".to_owned(),
 ])]
 #[case(vec![
-    "## Verification".to_string(),
+    "## Verification".to_owned(),
     String::new(),
-    "    set -o pipefail".to_string(),
-    "    make check-fmt 2>&1 | tee /tmp/fmt.log".to_string(),
-    "    make lint 2>&1 | tee /tmp/lint.log".to_string(),
-    "    make test 2>&1 | tee /tmp/test.log".to_string(),
+    "    set -o pipefail".to_owned(),
+    "    make check-fmt 2>&1 | tee /tmp/fmt.log".to_owned(),
+    "    make lint 2>&1 | tee /tmp/lint.log".to_owned(),
+    "    make test 2>&1 | tee /tmp/test.log".to_owned(),
 ])]
 fn wrap_text_preserves_shell_block_after_heading(#[case] input: Vec<String>) {
     assert_eq!(wrap_text(&input, 80), input);

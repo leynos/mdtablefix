@@ -32,10 +32,10 @@ fn new_buffer_with_code_emphasis() -> ProcessBuffer {
     }
 }
 
-fn owned(lines: &[&str]) -> Vec<String> { lines.iter().map(|l| (*l).to_string()).collect() }
+fn owned(lines: &[&str]) -> Vec<String> { lines.iter().map(|l| (*l).to_owned()).collect() }
 
 fn handle_line(buffer: &mut ProcessBuffer, line: &str) -> Option<String> {
-    buffer.handle_table_line(line.to_string())
+    buffer.handle_table_line(line.to_owned())
 }
 
 #[rstest]
@@ -71,7 +71,7 @@ fn quoted_table_row_does_not_enter_table_mode(
     #[case] line: &str,
     #[from(new_buffer)] mut buffer: ProcessBuffer,
 ) {
-    assert_eq!(handle_line(&mut buffer, line), Some(line.to_string()));
+    assert_eq!(handle_line(&mut buffer, line), Some(line.to_owned()));
     assert!(!buffer.in_table);
     assert!(buffer.buf.is_empty(), "unexpected: {:?}", buffer.buf);
 }
@@ -87,7 +87,7 @@ fn indented_code_block_line_does_not_enter_table_mode(
     // stay verbatim rather than entering table mode and being reflowed.
     let passthrough = handle_line(&mut buffer, line);
 
-    assert_eq!(passthrough, Some(line.to_string()));
+    assert_eq!(passthrough, Some(line.to_owned()));
     assert!(!buffer.in_table);
     assert!(buffer.buf.is_empty(), "unexpected: {:?}", buffer.buf);
 }
@@ -121,7 +121,7 @@ fn block_prefixed_pipe_line_flushes_table(
 
     let passthrough = handle_line(&mut buffer, block_line);
 
-    assert_eq!(passthrough, Some(block_line.to_string()));
+    assert_eq!(passthrough, Some(block_line.to_owned()));
     assert!(!buffer.in_table, "block boundary should leave table mode");
     assert!(buffer.buf.is_empty(), "buffer should be flushed");
     // The flushed table reaches `out`; the block line itself is left for the
@@ -146,7 +146,7 @@ fn thematic_break_after_table_flushes_table(
 
     let passthrough = handle_line(&mut buffer, break_line);
 
-    assert_eq!(passthrough, Some(break_line.to_string()));
+    assert_eq!(passthrough, Some(break_line.to_owned()));
     assert!(!buffer.in_table, "thematic break should end table mode");
     assert!(buffer.buf.is_empty(), "buffer should be flushed");
     assert_eq!(
@@ -165,7 +165,7 @@ fn canonical_break_after_table_flushes_table(#[from(new_buffer)] mut buffer: Pro
 
     let passthrough = handle_line(&mut buffer, break_line);
 
-    assert_eq!(passthrough, Some(break_line.to_string()));
+    assert_eq!(passthrough, Some(break_line.to_owned()));
     assert!(!buffer.in_table);
     assert!(buffer.buf.is_empty(), "unexpected: {:?}", buffer.buf);
 }
@@ -291,7 +291,7 @@ fn table_continuation_then_block_line_splits_correctly() {
     // A block-prefixed line bearing a pipe ends the table run.
     assert_eq!(
         handle_line(&mut buffer, "- note | x"),
-        Some("- note | x".to_string())
+        Some("- note | x".to_owned())
     );
 
     assert!(!buffer.in_table);
@@ -311,7 +311,7 @@ fn table_followed_by_indented_pipe_line_flushes_table() {
     assert!(handle_line(&mut buffer, "| 1 | 2 |").is_none());
     assert_eq!(
         handle_line(&mut buffer, "    | indented | code |"),
-        Some("    | indented | code |".to_string())
+        Some("    | indented | code |".to_owned())
     );
 
     assert!(!buffer.in_table);

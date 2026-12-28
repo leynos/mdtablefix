@@ -101,6 +101,12 @@ fn test_cli_wrap_preserves_inline_code_span_with_quotes() -> Result<(), Box<dyn 
     let assertion = run_cli_with_stdin(&["--wrap"], input)?;
     let success = assertion.success();
     let output = String::from_utf8_lossy(&success.get_output().stdout);
+    assert_quoted_spans(&output);
+    Ok(())
+}
+
+#[track_caller]
+fn assert_quoted_spans(output: &str) {
     assert!(
         output.contains("user@example.com"),
         "email literal must remain intact after wrapping"
@@ -113,5 +119,38 @@ fn test_cli_wrap_preserves_inline_code_span_with_quotes() -> Result<(), Box<dyn 
         output.contains("`When the user logs in with valid credentials`"),
         "second inline code span must remain intact"
     );
-    Ok(())
+}
+
+#[track_caller]
+pub(super) fn assert_step_definitions(output: &str) {
+    for snippet in [
+        "`tests/steps/`",
+        "`tests/steps/authentication_steps.rs`",
+        "`tests/steps/catalog_steps.rs`",
+    ] {
+        assert!(
+            output.contains(snippet),
+            "missing inline code span: {snippet}"
+        );
+    }
+}
+
+#[track_caller]
+pub(super) fn assert_atomic_escaped_span(output: &str) {
+    let span = r"`Ensure the manifest exists or pass \`--file\` with the correct path.`";
+    // A contiguous, single-line match proves the span was never split across a
+    // line break during wrapping.
+    assert!(
+        output.lines().any(|line| line.contains(span)),
+        "escaped-backtick code span must stay atomic on one line: {output}",
+    );
+    // The list item is long enough to force wrapping onto several lines.
+    assert!(
+        output.lines().count() > 1,
+        "expected the list item to wrap onto multiple lines: {output}",
+    );
+    assert!(
+        output.lines().all(|line| line.len() <= 80),
+        "every wrapped line must fit the default width: {output}",
+    );
 }

@@ -1,14 +1,14 @@
 //! The formatting switches the command line exposes, and their into-options
 //! mapping.
 //!
-//! Kept beside `src/command.rs` rather than inside it because the eight
+//! Kept beside `src/command/mod.rs` rather than inside it because the eight
 //! switches plus their optional-`=<BOOL>` attributes are long enough to take
 //! that file past the cap `AGENTS.md` sets. Nothing here parses an argument or
 //! touches a document: the struct is a clap `Args` group flattened into `Cli`
 //! and the conversion turns it into the library's `Options`, so the split is
 //! by line count rather than by responsibility.
 //!
-//! Declared only from `src/command.rs`, and therefore reachable only from the
+//! Declared only from `src/command/mod.rs`, and therefore reachable only from the
 //! binary: `src/lib.rs` never names it. `SWITCH_VALUE` and
 //! `HIDE_SWITCH_DEFAULT` are `pub(super)` because `Cli`'s own `--git`,
 //! `--include-untracked` and `--allow-conflicted` switches declare the same

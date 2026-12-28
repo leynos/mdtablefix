@@ -36,7 +36,7 @@ fn corpus_case_ids_and_fixtures_are_unique_and_present() {
         })
         .collect();
     let recorded: std::collections::BTreeSet<String> =
-        CASES.iter().map(|case| case.fixture.to_string()).collect();
+        CASES.iter().map(|case| case.fixture.to_owned()).collect();
 
     assert_eq!(
         on_disk, recorded,

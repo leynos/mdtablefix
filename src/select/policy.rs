@@ -21,7 +21,7 @@ pub struct CandidatePath(String);
 impl CandidatePath {
     /// Creates a candidate from the spelling supplied by an adapter.
     #[must_use]
-    pub fn new(path: String) -> Self { Self(path) }
+    pub const fn new(path: String) -> Self { Self(path) }
 
     /// Returns the candidate's stable, adapter-supplied spelling.
     #[must_use]
@@ -46,7 +46,7 @@ pub struct FileIdentity(String);
 impl FileIdentity {
     /// Creates an identity from an adapter's canonical name.
     #[must_use]
-    pub fn from_canonical_name(name: String) -> Self { Self(name) }
+    pub const fn from_canonical_name(name: String) -> Self { Self(name) }
 
     /// Returns the canonical spelling retained for this identity.
     #[cfg(test)]
@@ -103,7 +103,7 @@ pub struct ProbeFailure {
 impl ProbeFailure {
     /// Records an unreadable candidate without exposing an adapter error type.
     #[must_use]
-    pub fn unreadable(path: CandidatePath, detail: String) -> Self {
+    pub const fn unreadable(path: CandidatePath, detail: String) -> Self {
         Self {
             path,
             kind: ProbeFailureKind::Unreadable,

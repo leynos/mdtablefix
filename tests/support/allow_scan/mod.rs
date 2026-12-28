@@ -157,7 +157,7 @@ impl AttributeCollector {
     fn collect_from_tokens(&mut self, tokens: TokenStream, reachable: bool) {
         let trees: Vec<TokenTree> = tokens.into_iter().collect();
         let mut index = 0;
-        while index < trees.len() {
+        while let Some(tree) = trees.get(index) {
             if let Some(finding) = forwarded_attribute_at(&trees, index, reachable) {
                 self.structural.push(finding);
                 index += 1;
@@ -172,7 +172,7 @@ impl AttributeCollector {
                 index = after;
                 continue;
             }
-            if let TokenTree::Group(group) = &trees[index] {
+            if let TokenTree::Group(group) = tree {
                 self.collect_from_tokens(group.stream(), reachable);
             }
             index += 1;

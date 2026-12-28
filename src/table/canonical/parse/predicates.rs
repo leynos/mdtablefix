@@ -12,6 +12,7 @@ verified_kernel_function! {
     ///
     /// The characters `['\\', '|']` at `0..2` form an escape. The bounds
     /// guard precedes inspection of the second character.
+    #[expect(clippy::indexing_slicing, reason = "Verus proves the precondition bounds the cursor and the guard bounds lookahead")]
     pub(super) fn is_pipe_escape(chars: &[char], index: usize, end: usize) -> bool;
     requires(
         index < end <= chars@.len(),
@@ -30,6 +31,7 @@ verified_kernel_function! {
     /// For `['|', 'a', '|']` with start one, the final pipe is structural.
     /// A backslash immediately before it makes it payload, including when
     /// that backslash follows another backslash.
+    #[expect(clippy::indexing_slicing, reason = "Verus proves short-circuit guards establish one or two available characters")]
     pub(super) fn has_trailing_border(chars: &[char], start: usize) -> bool;
     requires(
         start <= chars@.len(),

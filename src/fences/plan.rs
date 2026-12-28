@@ -185,12 +185,12 @@ verified_kernel_function! {
 pub fn absorb(block: Block, line: Option<LineFeatures>) -> Block;
 ensures(result => result@ == crate::spec_absorb(block@, line@));
 {
+    let Some(features) = line else {
+        return block;
+    };
     Block {
         opening: block.opening,
-        conflicts: block.conflicts || match line {
-            Some(features) => compression_changes_region(block.opening, features),
-            None => false,
-        },
+        conflicts: block.conflicts || compression_changes_region(block.opening, features),
     }
 }
 }
@@ -210,22 +210,20 @@ pub fn plan_step(block: Option<Block>, line: LineFacts) -> Step;
 ensures(result => result == crate::spec_plan_step(block@, line@));
 {
     if line.was_in_fence {
-        match block {
-            Some(open) => {
-                let extended = absorb(open, line.features);
-                if line.features.is_some() && !line.is_in_fence {
-                    Step::Close(extended, Release::Matched)
-                } else {
-                    Step::Extend(extended)
-                }
-            }
-            None => Step::Skip,
+        let Some(open) = block else {
+            return Step::Skip;
+        };
+        let extended = absorb(open, line.features);
+        if line.features.is_some() && !line.is_in_fence {
+            Step::Close(extended, Release::Matched)
+        } else {
+            Step::Extend(extended)
         }
     } else {
-        match open_block(line) {
-            Some(fresh) => Step::Restart(fresh),
-            None => Step::Skip,
-        }
+        let Some(fresh) = open_block(line) else {
+            return Step::Skip;
+        };
+        Step::Restart(fresh)
     }
 }
 }

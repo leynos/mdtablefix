@@ -62,13 +62,13 @@ const CASES: &[LineEndingCase] = &[
     },
 ];
 
-/// Assert the formatter output for `case`, naming the case on failure.
-fn assert_case_output(case: &LineEndingCase, actual: &[u8]) {
-    let actual = String::from_utf8(actual.to_vec()).expect("formatter output is not UTF-8");
+/// Compare raw output bytes so that CRLF and LF remain distinguishable.
+#[track_caller]
+fn assert_output(name: &str, expected: &str, actual: &[u8]) {
     assert_eq!(
-        actual, case.expected,
-        "case `{}` produced the wrong bytes",
-        case.name
+        actual,
+        expected.as_bytes(),
+        "case `{name}` produced the wrong bytes"
     );
 }
 
@@ -76,15 +76,15 @@ fn assert_case_output(case: &LineEndingCase, actual: &[u8]) {
 fn stdout_preserves_the_majority_line_ending() -> Result<(), Box<dyn std::error::Error>> {
     let dir = tempdir().expect("failed to create temporary directory");
     for case in CASES {
-        let path = dir.path().join(format!("{}.md", case.name));
-        fs::write(&path, case.input).expect("failed to write fixture");
-        let path = path.to_str().expect("fixture path is not valid UTF-8");
+        let fixture = dir.path().join(format!("{}.md", case.name));
+        fs::write(&fixture, case.input).expect("failed to write fixture");
+        let path = fixture.to_str().expect("fixture path is not valid UTF-8");
         let output = run_cli_with_args(&[path])?
             .success()
             .get_output()
             .stdout
             .clone();
-        assert_case_output(case, &output);
+        assert_output(case.name, case.expected, &output);
     }
     Ok(())
 }
@@ -93,12 +93,12 @@ fn stdout_preserves_the_majority_line_ending() -> Result<(), Box<dyn std::error:
 fn in_place_preserves_the_majority_line_ending() -> Result<(), Box<dyn std::error::Error>> {
     let dir = tempdir().expect("failed to create temporary directory");
     for case in CASES {
-        let path = dir.path().join(format!("in-place-{}.md", case.name));
-        fs::write(&path, case.input).expect("failed to write fixture");
-        let path = path.to_str().expect("fixture path is not valid UTF-8");
+        let fixture = dir.path().join(format!("in-place-{}.md", case.name));
+        fs::write(&fixture, case.input).expect("failed to write fixture");
+        let path = fixture.to_str().expect("fixture path is not valid UTF-8");
         run_cli_with_args(&["--in-place", path])?.success();
         let actual = fs::read(path).expect("failed to read rewritten fixture");
-        assert_case_output(case, &actual);
+        assert_output(case.name, case.expected, &actual);
     }
     Ok(())
 }
@@ -111,7 +111,7 @@ fn stdin_preserves_the_majority_line_ending() -> Result<(), Box<dyn std::error::
             .get_output()
             .stdout
             .clone();
-        assert_case_output(case, &output);
+        assert_output(case.name, case.expected, &output);
     }
     Ok(())
 }
@@ -130,34 +130,20 @@ fn wrapped_prose_keeps_its_carriage_return_endings() -> Result<(), Box<dyn std::
     );
 
     let dir = tempdir().expect("failed to create temporary directory");
-    let path = dir.path().join("wrapped.md");
-    fs::write(&path, INPUT).expect("failed to write fixture");
-    let path = path.to_str().expect("fixture path is not valid UTF-8");
+    let fixture = dir.path().join("wrapped.md");
+    fs::write(&fixture, INPUT).expect("failed to write fixture");
+    let path = fixture.to_str().expect("fixture path is not valid UTF-8");
 
     let output = run_cli_with_args(&["--wrap", path])?
         .success()
         .get_output()
         .stdout
         .clone();
-    assert_case_output(
-        &LineEndingCase {
-            name: "wrapped_prose_stdout",
-            input: INPUT,
-            expected: EXPECTED,
-        },
-        &output,
-    );
+    assert_output("wrapped_prose_stdout", EXPECTED, &output);
 
     run_cli_with_args(&["--wrap", "--in-place", path])?.success();
     let actual = fs::read(path).expect("failed to read rewritten fixture");
-    assert_case_output(
-        &LineEndingCase {
-            name: "wrapped_prose_in_place",
-            input: INPUT,
-            expected: EXPECTED,
-        },
-        &actual,
-    );
+    assert_output("wrapped_prose_in_place", EXPECTED, &actual);
     Ok(())
 }
 
@@ -171,34 +157,20 @@ fn fenced_code_block_endings_decide_the_majority() -> Result<(), Box<dyn std::er
     const EXPECTED: &str = "Before.\r\n\r\n```\r\na\r\nb\r\nc\r\nd\r\n```\r\nAfter.\r\n";
 
     let dir = tempdir().expect("failed to create temporary directory");
-    let path = dir.path().join("fenced.md");
-    fs::write(&path, INPUT).expect("failed to write fixture");
-    let path = path.to_str().expect("fixture path is not valid UTF-8");
+    let fixture = dir.path().join("fenced.md");
+    fs::write(&fixture, INPUT).expect("failed to write fixture");
+    let path = fixture.to_str().expect("fixture path is not valid UTF-8");
 
     let output = run_cli_with_args(&[path])?
         .success()
         .get_output()
         .stdout
         .clone();
-    assert_case_output(
-        &LineEndingCase {
-            name: "fenced_code_block_stdout",
-            input: INPUT,
-            expected: EXPECTED,
-        },
-        &output,
-    );
+    assert_output("fenced_code_block_stdout", EXPECTED, &output);
 
     run_cli_with_args(&["--in-place", path])?.success();
     let actual = fs::read(path).expect("failed to read rewritten fixture");
-    assert_case_output(
-        &LineEndingCase {
-            name: "fenced_code_block_in_place",
-            input: INPUT,
-            expected: EXPECTED,
-        },
-        &actual,
-    );
+    assert_output("fenced_code_block_in_place", EXPECTED, &actual);
     Ok(())
 }
 
@@ -225,47 +197,34 @@ fn multiple_files_each_keep_their_own_line_endings() -> Result<(), Box<dyn std::
         .get_output()
         .stdout
         .clone();
-    assert_eq!(
-        String::from_utf8(output)?,
-        format!("{CRLF_EXPECTED}{LF_EXPECTED}"),
-        "multi-file standard output mixed the detected styles"
+    assert_output(
+        "multi-file standard output",
+        &format!("{CRLF_EXPECTED}{LF_EXPECTED}"),
+        &output,
     );
 
     run_cli_with_args(&["--in-place", lf, crlf])?.success();
-    assert_eq!(
-        fs::read(&lf_path).expect("failed to read rewritten fixture"),
-        LF_EXPECTED.as_bytes(),
-        "in-place rewriting converted the LF file"
-    );
-    assert_eq!(
-        fs::read(&crlf_path).expect("failed to read rewritten fixture"),
-        CRLF_EXPECTED.as_bytes(),
-        "in-place rewriting converted the CRLF file"
-    );
+    assert_output("in-place LF file", LF_EXPECTED, &fs::read(&lf_path)?);
+    assert_output("in-place CRLF file", CRLF_EXPECTED, &fs::read(&crlf_path)?);
     Ok(())
 }
 
 #[rstest]
 fn empty_file_produces_empty_output() -> Result<(), Box<dyn std::error::Error>> {
     let dir = tempdir().expect("failed to create temporary directory");
-    let path = dir.path().join("empty.md");
-    fs::write(&path, "").expect("failed to write fixture");
-    let path = path.to_str().expect("fixture path is not valid UTF-8");
+    let fixture = dir.path().join("empty.md");
+    fs::write(&fixture, "").expect("failed to write fixture");
+    let path = fixture.to_str().expect("fixture path is not valid UTF-8");
 
     let output = run_cli_with_args(&[path])?
         .success()
         .get_output()
         .stdout
         .clone();
-    assert!(output.is_empty(), "empty file printed {output:?}");
+    assert_output("empty file stdout", "", &output);
 
     run_cli_with_args(&["--in-place", path])?.success();
-    assert!(
-        fs::read(path)
-            .expect("failed to read rewritten fixture")
-            .is_empty(),
-        "in-place rewriting an empty file wrote bytes"
-    );
+    assert_output("empty file in place", "", &fs::read(path)?);
     Ok(())
 }
 
@@ -278,6 +237,6 @@ fn empty_stdin_prints_one_line_feed() -> Result<(), Box<dyn std::error::Error>> 
         .get_output()
         .stdout
         .clone();
-    assert_eq!(String::from_utf8(output)?, "\n");
+    assert_output("empty stdin", "\n", &output);
     Ok(())
 }

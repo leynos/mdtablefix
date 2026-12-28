@@ -164,16 +164,16 @@ pub(crate) fn parse_open_code_span(text: &str) -> Option<(usize, &str)> {
 ///
 /// An odd number of preceding backslashes means the byte is escaped.
 pub(crate) fn has_odd_backslash_escape_bytes(bytes: &[u8], mut idx: usize) -> bool {
-    let mut count = 0;
+    let mut odd = false;
     while idx > 0 {
         idx -= 1;
         if bytes.get(idx) == Some(&BACKSLASH_BYTE) {
-            count += 1;
+            odd = !odd;
         } else {
             break;
         }
     }
-    count % 2 == 1
+    odd
 }
 
 /// Check whether a `[` at `idx` follows an escaped `!` (i.e. "\\![").

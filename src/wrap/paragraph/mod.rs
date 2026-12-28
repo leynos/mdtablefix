@@ -109,7 +109,7 @@ impl ParagraphState {
     /// buffered segment, and never panics.
     pub(super) fn note_indent(&mut self, line: &str) {
         if self.buf.is_empty() {
-            let indent = crate::textproc::leading_indent(line).to_string();
+            let indent = crate::textproc::leading_indent(line).to_owned();
             let had_continuation_indent = self.continuation_indent.is_some();
             self.indent = self.continuation_indent.take().unwrap_or(indent);
             trace!(
@@ -162,7 +162,7 @@ impl<'a> ParagraphWriter<'a> {
     /// The returned writer borrows `out` for subsequent emission. `width` is
     /// interpreted in Unicode display columns, and the constructor never
     /// panics.
-    pub(super) fn new(out: &'a mut Vec<String>, width: usize) -> Self { Self { out, width } }
+    pub(super) const fn new(out: &'a mut Vec<String>, width: usize) -> Self { Self { out, width } }
 
     /// Wraps `text` with `prefix` on the first line and `continuation_prefix`
     /// on later lines.
@@ -176,7 +176,7 @@ impl<'a> ParagraphWriter<'a> {
         let available = self.width.saturating_sub(prefix_width).max(1);
         let lines = wrap_preserving_code(text, available);
         if lines.is_empty() {
-            self.out.push(prefix.to_string());
+            self.out.push(prefix.to_owned());
             return;
         }
 
@@ -217,7 +217,7 @@ impl<'a> ParagraphWriter<'a> {
 
         let lines = wrap_preserving_code(line.rest, available);
         if lines.is_empty() {
-            self.out.push(prefix.to_string());
+            self.out.push(prefix.to_owned());
             return;
         }
 
@@ -251,7 +251,7 @@ impl<'a> ParagraphWriter<'a> {
         }
         self.out.push(first_line);
 
-        let mut continuation_line = continuation.to_string();
+        let mut continuation_line = continuation.to_owned();
         if hard_break && !continuation_line.ends_with("  ") {
             continuation_line.push_str("  ");
         }
@@ -289,7 +289,7 @@ impl<'a> ParagraphWriter<'a> {
     pub(super) fn push_verbatim(&mut self, state: &mut ParagraphState, line: &str) {
         self.flush_paragraph(state);
         state.continuation_indent = None;
-        self.out.push(line.to_string());
+        self.out.push(line.to_owned());
     }
 
     /// Flushes any active paragraph and wraps `prefix_line`.

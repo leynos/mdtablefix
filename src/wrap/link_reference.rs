@@ -138,26 +138,11 @@ fn is_bullet_marker(trimmed: &str) -> bool {
 /// The marker must end in `.` or `)` and be followed by whitespace; this keeps
 /// URLs and ordinary prose from being treated as list continuations.
 fn is_ordered_list_marker(trimmed: &str) -> bool {
-    let mut end_idx = 0;
-    for (idx, ch) in trimmed.char_indices() {
-        if ch.is_ascii_digit() || matches!(ch, '.' | ')') {
-            end_idx = idx + ch.len_utf8();
-        } else {
-            break;
-        }
-    }
-
-    if end_idx == 0 || !matches!(trimmed.as_bytes()[end_idx - 1], b'.' | b')') {
-        return false;
-    }
-
-    let number = &trimmed[..end_idx - 1];
-    !number.is_empty()
-        && number.bytes().all(|byte| byte.is_ascii_digit())
-        && trimmed[end_idx..]
-            .chars()
-            .next()
-            .is_some_and(char::is_whitespace)
+    let suffix = trimmed.trim_start_matches(|ch: char| ch.is_ascii_digit());
+    let mut chars = suffix.chars();
+    suffix.len() < trimmed.len()
+        && matches!(chars.next(), Some('.' | ')'))
+        && chars.next().is_some_and(char::is_whitespace)
 }
 
 /// Outcome of observing one line while awaiting a standalone title.
@@ -183,7 +168,7 @@ pub(crate) enum LinkTitleWindow {
 
 impl LinkTitleWindow {
     /// Closes the window after leaving fenced code or other interrupting context.
-    pub(crate) fn observe_fence_context(&mut self) { *self = Self::Closed; }
+    pub(crate) const fn observe_fence_context(&mut self) { *self = Self::Closed; }
 
     /// Opens the continuation window required by a link reference definition.
     pub(crate) fn observe_definition(&mut self, line: &str, matcher: LinkReferenceMatcher) {
@@ -195,10 +180,12 @@ impl LinkTitleWindow {
     }
 
     /// Opens the window after emitting a bare link reference definition.
-    pub(super) fn observe_bare_definition(&mut self) { *self = Self::AwaitingStandaloneTitle; }
+    pub(super) const fn observe_bare_definition(&mut self) {
+        *self = Self::AwaitingStandaloneTitle;
+    }
 
     /// Opens the window after emitting a label-only link reference definition.
-    pub(super) fn observe_bare_label(&mut self) { *self = Self::AwaitingUrlContinuation; }
+    pub(super) const fn observe_bare_label(&mut self) { *self = Self::AwaitingUrlContinuation; }
 
     /// Inspects the next line when a standalone title may follow.
     ///
@@ -268,6 +255,26 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+
+    #[rstest]
+    #[case("12. item", true)]
+    #[case("0)\titem", true)]
+    #[case("2.\u{2003}字", true)]
+    #[case("2.字", false)]
+    #[case("２. item", false)]
+    #[case("1.) item", false)]
+    #[case(") item", false)]
+    #[case("1.", false)]
+    fn ordered_list_markers_require_digits_delimiter_and_space(
+        #[case] line: &str,
+        #[case] expected: bool,
+    ) {
+        assert_eq!(
+            is_ordered_list_marker(line),
+            expected,
+            "unexpected ordered-list classification for {line:?}"
+        );
+    }
 
     #[rstest(
         line,

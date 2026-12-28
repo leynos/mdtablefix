@@ -79,7 +79,7 @@ fn test_wrap_checkbox_prefixes(#[case] prefix: &str) {
         "expected wrapping to occur for: {prefix}{body}"
     );
     assert!(
-        output[0].starts_with(prefix),
+        output.first().is_some_and(|line| line.starts_with(prefix)),
         "prefix mutated in first line for: {prefix}{body}"
     );
     let indent = prefix.chars().count();
@@ -133,7 +133,7 @@ fn test_wrap_non_task_markers_do_not_expand_prefix(#[case] prefix: &str, #[case]
         "expected wrapping to occur for: {prefix}{body}"
     );
     assert!(
-        output[0].starts_with(prefix),
+        output.first().is_some_and(|line| line.starts_with(prefix)),
         "prefix should be retained for: {prefix}{body}"
     );
     for (i, line) in output.iter().enumerate().skip(1) {

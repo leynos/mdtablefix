@@ -63,10 +63,7 @@ const CORPUS: &[(&str, &str)] = &[
 /// `\r` each terminate a line, and a non-empty unterminated tail is one line.
 fn token_count(text: &str) -> usize {
     let line_feeds = text.matches('\n').count();
-    let lone_carriage_returns = text
-        .match_indices('\r')
-        .filter(|(index, _)| !text[index + 1..].starts_with('\n'))
-        .count();
+    let lone_carriage_returns = text.matches('\r').count() - text.matches("\r\n").count();
     let unterminated =
         usize::from(!text.is_empty() && !text.ends_with('\n') && !text.ends_with('\r'));
     line_feeds + lone_carriage_returns + unterminated
@@ -105,7 +102,7 @@ fn related_texts() -> impl Strategy<Value = (String, String)> {
             // pair rather than only on a drifting one.
             0 => document.clone(),
             1 => document.replace('\n', "\r\n"),
-            2 => document.trim_end_matches('\n').to_string(),
+            2 => document.trim_end_matches('\n').to_owned(),
             3 => format!("{document}extra line\n"),
             4 => document.replace("prose words here", "prose"),
             _ => document.replacen('\n', "\r\n", 1),

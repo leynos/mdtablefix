@@ -44,8 +44,11 @@ fn in_place_writes_the_formatted_text() -> anyhow::Result<()> {
     )
     .expect("analyse fixture");
 
-    assert_eq!(payload, "");
-    assert_eq!(read(&directory, "ragged.md")?, ALIGNED);
+    anyhow::ensure!(payload.is_empty(), "expected no payload, got {payload:?}");
+    anyhow::ensure!(
+        read(&directory, "ragged.md")? == ALIGNED,
+        "in-place output must match the aligned table"
+    );
     Ok(())
 }
 
@@ -70,9 +73,12 @@ fn in_place_formats_an_unmarked_file_without_reading_repository_state() -> anyho
     )
     .expect("an unmarked file does not query repository state");
 
-    assert!(report.is_changed);
-    assert_eq!(payload, "");
-    assert_eq!(read(&directory, "ragged.md")?, ALIGNED);
+    anyhow::ensure!(report.is_changed, "a ragged table must report drift");
+    anyhow::ensure!(payload.is_empty(), "expected no payload, got {payload:?}");
+    anyhow::ensure!(
+        read(&directory, "ragged.md")? == ALIGNED,
+        "in-place output must match the aligned table"
+    );
     Ok(())
 }
 
@@ -100,12 +106,14 @@ fn in_place_replaces_a_drifting_file() -> anyhow::Result<()> {
     .expect("analyse fixture");
 
     let after = fs::metadata(&target).expect("read the metadata after the write");
-    assert_ne!(
-        before.ino(),
-        after.ino(),
+    anyhow::ensure!(
+        before.ino() != after.ino(),
         "a drifting file must be replaced through a temporary"
     );
-    assert_eq!(read(&directory, "ragged.md")?, ALIGNED);
+    anyhow::ensure!(
+        read(&directory, "ragged.md")? == ALIGNED,
+        "in-place output must match the aligned table"
+    );
     Ok(())
 }
 
@@ -136,23 +144,18 @@ fn in_place_declines_a_file_that_changed_under_it() -> anyhow::Result<()> {
     )
     .expect_err("a file that changed under the run must not be overwritten");
 
-    assert!(
+    anyhow::ensure!(
         error
             .to_string()
             .contains("changed while it was being formatted"),
         "the error must say why the file was left alone: {error}"
     );
-    assert_eq!(
-        read(&directory, "ragged.md")?,
-        INTRUDER,
+    anyhow::ensure!(
+        read(&directory, "ragged.md")? == INTRUDER,
         "the other writer's text must survive the run"
     );
-    assert_eq!(
-        directory
-            .read_dir(".")
-            .expect("read the fixture directory")
-            .count(),
-        1,
+    anyhow::ensure!(
+        directory.read_dir(".")?.count() == 1,
         "a declined write must leave no temporary file behind"
     );
     Ok(())
@@ -182,26 +185,26 @@ fn in_place_leaves_a_clean_file_untouched() -> anyhow::Result<()> {
     .expect("analyse fixture");
 
     let after = fs::metadata(&target).expect("read the metadata after the analysis");
-    assert_eq!(payload, "");
-    assert!(
+    anyhow::ensure!(payload.is_empty(), "expected no payload, got {payload:?}");
+    anyhow::ensure!(
         !report.is_changed,
         "the fixture is the formatter's own output"
     );
-    assert_eq!(
-        before.ino(),
-        after.ino(),
+    anyhow::ensure!(
+        before.ino() == after.ino(),
         "a clean file must not be replaced by a temporary"
     );
-    assert_eq!(
-        before.mtime(),
-        after.mtime(),
+    anyhow::ensure!(
+        before.mtime() == after.mtime(),
         "a clean file's modification time must not move"
     );
-    assert_eq!(
-        before.mtime_nsec(),
-        after.mtime_nsec(),
+    anyhow::ensure!(
+        before.mtime_nsec() == after.mtime_nsec(),
         "a clean file's modification time must not move"
     );
-    assert_eq!(read(&directory, "clean.md")?, ALIGNED);
+    anyhow::ensure!(
+        read(&directory, "clean.md")? == ALIGNED,
+        "clean content must remain byte-identical"
+    );
     Ok(())
 }

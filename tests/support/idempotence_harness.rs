@@ -43,7 +43,7 @@ pub const BREAK_SPELLINGS: &[&str] = &["---", "***", "___", "- - -", "* * *", "_
 ///
 /// Each one is a block start under the formatter's grammar. Fence markers are
 /// absent because the fence tracker skips them before the Setext pass runs;
-/// they are covered by the payload table in `src/headings.rs`. HTML blocks are
+/// they are covered by the payload table in `src/headings/mod.rs`. HTML blocks are
 /// outside the formatter's grammar and are not screened at all.
 pub const NON_PARAGRAPH_STARTERS: &[&str] = &[
     "## atx heading",
@@ -124,7 +124,7 @@ fn ambient_variable(name: &str) -> Option<String> { std::env::var(name).ok() }
 /// generated case at all while still reporting success.
 fn parse_case_count(value: Option<&str>) -> u32 {
     value
-        .and_then(|value| value.parse::<u32>().ok())
+        .and_then(|raw| raw.parse::<u32>().ok())
         .filter(|cases| *cases > 0)
         .unwrap_or(DEFAULT_CASES)
 }
@@ -217,7 +217,7 @@ pub fn adjacency_strategy() -> impl Strategy<Value = Adjacency> {
                 (
                     format!("{title}\n-----\n{break_line}"),
                     Shape::Converting,
-                    break_line.to_string(),
+                    break_line.to_owned(),
                 )
             },
         ),
@@ -225,7 +225,7 @@ pub fn adjacency_strategy() -> impl Strategy<Value = Adjacency> {
             (
                 format!("{starter}\n---"),
                 Shape::BlockStart,
-                "---".to_string(),
+                "---".to_owned(),
             )
         }),
         // A delimiter row alone, which the table pass has no header row to
@@ -235,14 +235,14 @@ pub fn adjacency_strategy() -> impl Strategy<Value = Adjacency> {
             (
                 format!("{row}\n---"),
                 Shape::TableDelimiterRow,
-                "---".to_string(),
+                "---".to_owned(),
             )
         }),
         2 => proptest::sample::select(TABLE_DELIMITER_ROWS).prop_map(|row| {
             (
                 format!("| a | b |\n{row}\n---"),
                 Shape::TableDelimiterRow,
-                "---".to_string(),
+                "---".to_owned(),
             )
         }),
         // All three above in one chain, so a verdict that holds for one pair in
@@ -255,7 +255,7 @@ pub fn adjacency_strategy() -> impl Strategy<Value = Adjacency> {
                 (
                     format!("{title}\n-----\n***\n| a | b |\n{row}\n---"),
                     Shape::CombinedAdjacency,
-                    "---".to_string(),
+                    "---".to_owned(),
                 )
             },
         ),
@@ -263,12 +263,12 @@ pub fn adjacency_strategy() -> impl Strategy<Value = Adjacency> {
 
     (fragment, prop::option::of(prose_strategy())).prop_map(
         |((document, shape, break_line), tail)| {
-            let document = match tail {
-                Some(tail) => format!("{document}\n{tail}\n"),
-                None => format!("{document}\n"),
-            };
+            let complete = tail.map_or_else(
+                || format!("{document}\n"),
+                |prose| format!("{document}\n{prose}\n"),
+            );
 
-            (document, shape, break_line)
+            (complete, shape, break_line)
         },
     )
 }

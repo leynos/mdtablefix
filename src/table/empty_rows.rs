@@ -16,7 +16,7 @@ use super::{is_pipe_only, reflow_table};
 /// Without a delimiter row, or with an empty header, there is no layout to
 /// copy, and the lines are passed to [`reflow_table`] as they are.
 pub(crate) fn reflow_generated_rows(lines: &[String]) -> Vec<String> {
-    let (empty, filled): (Vec<_>, Vec<_>) = lines
+    let (empty, indexed_filled): (Vec<_>, Vec<_>) = lines
         .iter()
         .enumerate()
         .partition(|(_, line)| is_pipe_only(line));
@@ -25,7 +25,10 @@ pub(crate) fn reflow_generated_rows(lines: &[String]) -> Vec<String> {
     if empty.is_empty() || empty.iter().any(|(index, _)| *index < 2) {
         return reflow_table(lines);
     }
-    let filled: Vec<String> = filled.into_iter().map(|(_, line)| line.clone()).collect();
+    let filled: Vec<String> = indexed_filled
+        .into_iter()
+        .map(|(_, line)| line.clone())
+        .collect();
     let mut out = reflow_table(&filled);
     let Some(blank) = out
         .get(1)

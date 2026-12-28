@@ -42,7 +42,7 @@ use spacing::{
 use span_state::{SpanStateUpdate, update_span_state};
 
 #[cfg(test)]
-#[path = "continuation_tests.rs"]
+#[path = "../continuation_tests.rs"]
 mod tests;
 
 /// Joins `text` onto the active pending-prefix buffer and reacts to the
@@ -233,18 +233,19 @@ fn reopen_pending_span(
     split_at: usize,
     new_len: usize,
 ) -> bool {
-    emit_pending_prefix_segment(writer, pending, split_at);
-    let pending_rest = format!(
-        "{ticks}{tail}",
-        ticks = "`".repeat(new_len),
-        tail = &pending.rest[split_at + new_len..],
-    );
-    let opener_at_eol = pending_rest[new_len..].trim().is_empty();
-    let pending_rest = if opener_at_eol {
-        "`".repeat(new_len)
-    } else {
-        pending_rest
+    let Some((closed, reopened)) = pending.rest.split_at_checked(split_at) else {
+        return false;
     };
+    let Some(tail) = reopened.get(new_len..) else {
+        return false;
+    };
+    let opener_at_eol = tail.trim().is_empty();
+    let mut pending_rest = "`".repeat(new_len);
+    if !opener_at_eol {
+        pending_rest.push_str(tail);
+    }
+    let flushed = closed.to_owned();
+    emit_pending_prefix_segment(writer, pending, &flushed);
     pending.rest = pending_rest;
     pending.synthetic_join_spaces = pending
         .synthetic_join_spaces
@@ -276,13 +277,8 @@ fn reopen_pending_span(
 fn emit_pending_prefix_segment(
     writer: &mut ParagraphWriter<'_>,
     pending: &mut PendingPrefix,
-    split_at: usize,
+    flushed: &str,
 ) {
-    if split_at == 0 {
-        return;
-    }
-
-    let flushed = pending.rest[..split_at].to_string();
     if flushed.is_empty() {
         return;
     }
@@ -291,7 +287,7 @@ fn emit_pending_prefix_segment(
     let prefix = pending_prefix_for_next_segment(pending);
     let prefix_line = PrefixLine {
         prefix: Cow::Owned(prefix),
-        rest: flushed.as_str(),
+        rest: flushed,
         repeat_prefix: pending.repeat_prefix,
         outer_prefix: pending.outer_prefix.as_deref().map(Cow::Borrowed),
     };

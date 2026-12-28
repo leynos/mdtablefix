@@ -65,8 +65,8 @@ fn run_in_os(directory: &Path, args: &[OsString]) -> std::process::Output {
 /// directory, so report lines name the files as the user wrote them rather
 /// than by an absolute path the temporary directory invented.
 fn run_in(directory: &Path, args: &[&str]) -> std::process::Output {
-    let args: Vec<OsString> = args.iter().map(OsString::from).collect();
-    run_in_os(directory, &args)
+    let os_args: Vec<OsString> = args.iter().map(OsString::from).collect();
+    run_in_os(directory, &os_args)
 }
 
 /// The captured standard output as text.
@@ -89,8 +89,8 @@ type Snapshot = Vec<(String, u64, Option<SystemTime>)>;
 fn snapshot(directory: &Path) -> Snapshot {
     let mut entries: Snapshot = fs::read_dir(directory)
         .expect("read directory")
-        .map(|entry| {
-            let entry = entry.expect("read directory entry");
+        .map(|result| {
+            let entry = result.expect("read directory entry");
             let metadata = entry.metadata().expect("read metadata");
             (
                 entry.file_name().to_string_lossy().into_owned(),

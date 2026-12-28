@@ -20,12 +20,20 @@ fn test_cli_wrap_option() -> Result<(), Box<dyn std::error::Error>> {
     let assertion = run_cli_with_stdin(&["--wrap"], &format!("{input}\n"))?;
     let success = assertion.success();
     let text = String::from_utf8_lossy(&success.get_output().stdout);
+    assert_wrapped_prose(&text);
+    Ok(())
+}
+
+#[track_caller]
+fn assert_wrapped_prose(text: &str) {
     assert!(
         text.lines().count() > 1,
         "expected wrapped output on multiple lines"
     );
-    assert!(text.lines().all(|l| l.len() <= 80));
-    Ok(())
+    assert!(
+        text.lines().all(|line| line.len() <= 80),
+        "wrapped line exceeds 80 bytes: {text}"
+    );
 }
 
 #[test]
@@ -90,12 +98,21 @@ fn test_cli_wrap_reflows_markdown(
     let assertion = run_cli_with_stdin(&["--wrap"], &input)?;
     let success = assertion.success();
     let output = String::from_utf8_lossy(&success.get_output().stdout);
+    assert_reflowed_lines(&output, expected_lines);
+    Ok(())
+}
+
+#[track_caller]
+fn assert_reflowed_lines(output: &str, expected_lines: &[&str]) {
     assert!(
         output.ends_with('\n'),
         "expected wrapped output to retain trailing newline",
     );
-    assert_eq!(output.lines().collect::<Vec<_>>(), expected_lines);
-    Ok(())
+    assert_eq!(
+        output.lines().collect::<Vec<_>>(),
+        expected_lines,
+        "unexpected reflow"
+    );
 }
 
 #[rstest]
@@ -123,6 +140,12 @@ fn test_cli_wrap_keeps_inline_citation_links_attached(
     let assertion = run_cli_with_stdin(&["--wrap"], &format!("{paragraph}\n"))?;
     let success = assertion.success();
     let output = String::from_utf8_lossy(&success.get_output().stdout);
+    assert_attached_citation(&output, expected_citation);
+    Ok(())
+}
+
+#[track_caller]
+fn assert_attached_citation(output: &str, expected_citation: &str) {
     let lines = output.lines().collect::<Vec<_>>();
     let link_starts = citation_link_starts(expected_citation);
 
@@ -147,7 +170,6 @@ fn test_cli_wrap_keeps_inline_citation_links_attached(
         lines.iter().all(|line| line.trim() != ")("),
         "adjacent citation punctuation must not be orphaned: {lines:?}",
     );
-    Ok(())
 }
 
 /// Verifies a bare bracket reference survives `--wrap` whole, and that the
@@ -182,6 +204,12 @@ fn test_cli_wrap_keeps_bracket_reference_whole(
     let second = run_cli_with_stdin(&["--wrap"], &first_output)?;
     let second_output = String::from_utf8_lossy(&second.success().get_output().stdout).into_owned();
 
+    assert_stable_reference(&first_output, &second_output, reference);
+    Ok(())
+}
+
+#[track_caller]
+fn assert_stable_reference(first_output: &str, second_output: &str, reference: &str) {
     assert_eq!(
         second_output, first_output,
         "wrapping must be a fixed point for {reference:?}",
@@ -195,7 +223,6 @@ fn test_cli_wrap_keeps_bracket_reference_whole(
         lines.iter().all(|line| !line.ends_with('[')),
         "opening bracket must not be stranded in {first_output}",
     );
-    Ok(())
 }
 
 /// Extracts link-start markers from `expected_citation`.
@@ -207,12 +234,11 @@ fn test_cli_wrap_keeps_bracket_reference_whole(
 fn citation_link_starts(expected_citation: &str) -> Vec<String> {
     let mut markers = Vec::new();
     let mut remaining = expected_citation;
-    while let Some(start) = remaining.find('[') {
-        let after_start = &remaining[start..];
-        if let Some(end) = after_start.find("](") {
-            markers.push(after_start[..end + 2].to_owned());
+    while let Some((_, after_start)) = remaining.split_once('[') {
+        if let Some((label, _)) = after_start.split_once("](") {
+            markers.push(format!("[{label}]("));
         }
-        remaining = &after_start[1..];
+        remaining = after_start;
     }
     markers
 }
@@ -262,14 +288,18 @@ fn combined_flags_preserve_generated_fenced_bodies() {
             } else {
                 &block.info_suffix
             };
-            prop_assert!(
-                opening_without_indent.ends_with(expected_info_suffix),
-                "opening fence info string changed after combined flags:\ninput:\n{}\noutput:\n{}",
-                block.input,
-                output
-            );
-            let marker_len = opening_without_indent.len() - expected_info_suffix.len();
-            let output_marker = &opening_without_indent[..marker_len];
+            let output_marker = opening_without_indent
+                .strip_suffix(expected_info_suffix)
+                .ok_or_else(|| {
+                    TestCaseError::fail(format!(
+                        concat!(
+                            "opening fence info string changed after combined flags:",
+                            "\ninput:\n{}\noutput:\n{}"
+                        ),
+                        block.input, output
+                    ))
+                })?;
+            let marker_len = output_marker.len();
             let marker_char = output_marker
                 .chars()
                 .next()
@@ -327,16 +357,7 @@ fn test_cli_wrap_preserves_step_definitions_guidance() -> Result<(), Box<dyn std
     let assertion = run_cli_with_stdin(&["--wrap"], input)?;
     let success = assertion.success();
     let output = String::from_utf8_lossy(&success.get_output().stdout);
-    for snippet in [
-        "`tests/steps/`",
-        "`tests/steps/authentication_steps.rs`",
-        "`tests/steps/catalog_steps.rs`",
-    ] {
-        assert!(
-            output.contains(snippet),
-            "missing inline code span: {snippet}"
-        );
-    }
+    preservation::assert_step_definitions(&output);
     Ok(())
 }
 
@@ -354,21 +375,6 @@ fn test_cli_wrap_keeps_escaped_backtick_code_span_atomic_in_list_item()
     let success = assertion.success();
     let output = String::from_utf8_lossy(&success.get_output().stdout);
 
-    let span = r"`Ensure the manifest exists or pass \`--file\` with the correct path.`";
-    // A contiguous, single-line match proves the span was never split across a
-    // line break during wrapping.
-    assert!(
-        output.lines().any(|line| line.contains(span)),
-        "escaped-backtick code span must stay atomic on one line: {output}",
-    );
-    // The list item is long enough to force wrapping onto several lines.
-    assert!(
-        output.lines().count() > 1,
-        "expected the list item to wrap onto multiple lines: {output}",
-    );
-    assert!(
-        output.lines().all(|line| line.len() <= 80),
-        "every wrapped line must fit the default width: {output}",
-    );
+    preservation::assert_atomic_escaped_span(&output);
     Ok(())
 }

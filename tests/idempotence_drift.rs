@@ -60,7 +60,7 @@ fn format_once(
     name: &str,
     text: &[u8],
     flags: &[&str],
-) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+) -> anyhow::Result<Vec<u8>> {
     let path = directory.path().join(name);
     fs::write(&path, text)?;
 
@@ -130,11 +130,7 @@ fn data_files(root: &Path) -> Vec<PathBuf> {
 ///
 /// Returns the number of files checked. Files that cannot be read, or that are
 /// not UTF-8, are skipped rather than failing the check.
-fn assert_no_drift(
-    files: &[PathBuf],
-    flags: &[&str],
-    description: &str,
-) -> Result<usize, Box<dyn std::error::Error>> {
+fn assert_no_drift(files: &[PathBuf], flags: &[&str], description: &str) -> anyhow::Result<usize> {
     let directory = TempDir::new()?;
     let mut checked = 0_usize;
     for file in files {
@@ -146,16 +142,15 @@ fn assert_no_drift(
         }
         let name = file
             .file_name()
-            .expect("a file has a name")
+            .ok_or_else(|| anyhow::anyhow!("missing file name in {}", file.display()))?
             .to_string_lossy()
             .into_owned();
 
         let once = format_once(&directory, &name, &original, flags)?;
         let twice = format_once(&directory, &name, &once, flags)?;
 
-        assert_eq!(
-            String::from_utf8_lossy(&twice),
-            String::from_utf8_lossy(&once),
+        anyhow::ensure!(
+            twice == once,
             "{} is not a fixed point under {description}",
             file.display(),
         );
@@ -166,12 +161,12 @@ fn assert_no_drift(
 }
 
 #[test]
-fn repository_documents_do_not_drift_on_a_second_pass() -> Result<(), Box<dyn std::error::Error>> {
+fn repository_documents_do_not_drift_on_a_second_pass() -> anyhow::Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut files = data_files(&root.join("tests").join("data"));
     files.extend(markdown_files(&root.join("docs")));
-    assert!(!files.is_empty(), "found no files to check for drift");
-    assert!(
+    anyhow::ensure!(!files.is_empty(), "found no files to check for drift");
+    anyhow::ensure!(
         files
             .iter()
             .any(|path| path.ends_with("docs/developers-guide.md")),
@@ -180,7 +175,7 @@ fn repository_documents_do_not_drift_on_a_second_pass() -> Result<(), Box<dyn st
 
     let checked = assert_no_drift(&files, FULL, "the full flag set")?;
 
-    assert!(
+    anyhow::ensure!(
         checked > 100,
         "expected the whole corpus, checked {checked}"
     );
@@ -195,11 +190,11 @@ fn repository_documents_do_not_drift_on_a_second_pass() -> Result<(), Box<dyn st
 /// reproduction: before the delimiter-row guard, the second pass restructured
 /// the table above the row and the output never settled.
 #[test]
-fn repository_fixtures_do_not_drift_under_headings() -> Result<(), Box<dyn std::error::Error>> {
+fn repository_fixtures_do_not_drift_under_headings() -> anyhow::Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let files = data_files(&root.join("tests").join("data"));
-    assert!(!files.is_empty(), "found no fixtures to check for drift");
-    assert!(
+    anyhow::ensure!(!files.is_empty(), "found no fixtures to check for drift");
+    anyhow::ensure!(
         files
             .iter()
             .any(|path| path.ends_with("tests/data/idempotence/T1_delimiter_then_break.dat")),
@@ -212,7 +207,7 @@ fn repository_fixtures_do_not_drift_under_headings() -> Result<(), Box<dyn std::
         "the `make fmt` flag set with --headings",
     )?;
 
-    assert!(
+    anyhow::ensure!(
         checked > 100,
         "expected the whole fixture corpus, checked {checked}"
     );
@@ -225,12 +220,11 @@ fn repository_fixtures_do_not_drift_under_headings() -> Result<(), Box<dyn std::
 /// the shortened cell on the first pass so a check-after-fix gate sees the
 /// output as clean without requiring a second rewrite.
 #[test]
-fn repository_fixtures_do_not_drift_under_code_emphasis() -> Result<(), Box<dyn std::error::Error>>
-{
+fn repository_fixtures_do_not_drift_under_code_emphasis() -> anyhow::Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let files = data_files(&root.join("tests").join("data"));
-    assert!(!files.is_empty(), "found no fixtures to check for drift");
-    assert!(
+    anyhow::ensure!(!files.is_empty(), "found no fixtures to check for drift");
+    anyhow::ensure!(
         files
             .iter()
             .any(|path| path.ends_with("tests/data/cli-matrix/table-prose.dat")),
@@ -243,7 +237,7 @@ fn repository_fixtures_do_not_drift_under_code_emphasis() -> Result<(), Box<dyn 
         "the `make fmt` flag set with --code-emphasis",
     )?;
 
-    assert!(
+    anyhow::ensure!(
         checked > 100,
         "expected the whole fixture corpus, checked {checked}"
     );

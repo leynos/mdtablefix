@@ -57,7 +57,7 @@ impl<'a> SourceDocument<'a> {
     ///         document
     ///             .body()
     ///             .lines()
-    ///             .map(str::to_string)
+    ///             .map(str::to_owned)
     ///             .collect::<Vec<_>>()
     ///             .as_slice()
     ///     ),
@@ -66,10 +66,9 @@ impl<'a> SourceDocument<'a> {
     /// ```
     #[must_use]
     pub fn parse(content: &'a str) -> Self {
-        let (has_byte_order_mark, body) = match content.strip_prefix(BYTE_ORDER_MARK) {
-            Some(body) => (true, body),
-            None => (false, content),
-        };
+        let (has_byte_order_mark, body) = content
+            .strip_prefix(BYTE_ORDER_MARK)
+            .map_or((false, content), |body| (true, body));
         Self {
             has_byte_order_mark,
             body,
@@ -117,12 +116,12 @@ impl<'a> SourceDocument<'a> {
     /// let document = SourceDocument::parse("a\r\nb\r\n");
     ///
     /// assert_eq!(document.ending().as_str(), "\r\n");
-    /// assert_eq!(document.render(&["x".to_string()]), "x\r\n");
+    /// assert_eq!(document.render(&["x".to_owned()]), "x\r\n");
     /// assert_eq!(document.render(&[]), "");
     ///
     /// let marked = SourceDocument::parse("\u{FEFF}a\n");
     ///
-    /// assert_eq!(marked.render(&["x".to_string()]), "\u{FEFF}x\n");
+    /// assert_eq!(marked.render(&["x".to_owned()]), "\u{FEFF}x\n");
     /// assert_eq!(marked.render(&[]), "\u{FEFF}");
     /// ```
     #[must_use]
@@ -146,7 +145,7 @@ mod tests {
 
     use super::SourceDocument;
 
-    fn lines(text: &str) -> Vec<String> { text.lines().map(str::to_string).collect() }
+    fn lines(text: &str) -> Vec<String> { text.lines().map(str::to_owned).collect() }
 
     #[test]
     fn parse_splits_the_byte_order_mark_from_the_body() {
@@ -188,7 +187,7 @@ mod tests {
         let document = SourceDocument::parse("a\r\nb\r\n");
 
         assert_eq!(
-            document.render(&["x".to_string(), "y".to_string()]),
+            document.render(&["x".to_owned(), "y".to_owned()]),
             "x\r\ny\r\n"
         );
     }
@@ -197,7 +196,7 @@ mod tests {
     fn render_restores_the_byte_order_mark() {
         let document = SourceDocument::parse("\u{FEFF}alpha\n");
 
-        assert_eq!(document.render(&["x".to_string()]), "\u{FEFF}x\n");
+        assert_eq!(document.render(&["x".to_owned()]), "\u{FEFF}x\n");
     }
 
     #[test]

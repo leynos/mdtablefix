@@ -40,7 +40,7 @@ static THEMATIC_BREAK_LINE: std::sync::LazyLock<String> = std::sync::LazyLock::n
 
 /// Whether a tracked prior line holds paragraph text a later line can continue.
 /// A list item marker line counts: it starts its item's paragraph.
-fn holds_paragraph_text(class: LineClass) -> bool {
+const fn holds_paragraph_text(class: LineClass) -> bool {
     matches!(class, LineClass::ParagraphText | LineClass::ListItem)
 }
 
@@ -67,7 +67,7 @@ impl BreakLineState {
     /// Forgets context at a fenced-code boundary.
     ///
     /// The matcher is pass configuration, so it survives the reset.
-    fn reset(&mut self) {
+    const fn reset(&mut self) {
         self.previous = None;
         self.lists.reset();
     }
@@ -172,8 +172,7 @@ pub fn format_breaks(lines: &[String]) -> Vec<Cow<'_, str>> {
         }
 
         let first_pass = classify_line_with_body(line, &ClassifyCtx::default());
-        let prefix_len = line.len() - first_pass.body.len();
-        let prefix = &line[..prefix_len];
+        let prefix = line.strip_suffix(first_pass.body).unwrap_or_default();
         let depth = quote_depth(prefix);
         let context = state.context(line, &first_pass, depth);
         let classified = if context == ClassifyCtx::default() {
@@ -225,7 +224,7 @@ fn item_break<'line>(
     context: &ClassifyCtx,
 ) -> Option<&'line str> {
     is_canonical_break_line(&placement.relative, context)
-        .then(|| &line[..line.len() - line.trim_start().len()])
+        .then(|| crate::textproc::leading_indent(line))
 }
 
 /// Reports whether a break's prefix is structural and must precede the canonical line.
