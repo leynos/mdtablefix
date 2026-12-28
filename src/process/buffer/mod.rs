@@ -72,8 +72,8 @@ enum TableRun {
 
 /// Candidate table lines with the first line required at construction.
 ///
-/// This type is private to [`TableRun`]. Its only non-consuming mutation is
-/// append, so an active run cannot represent an empty candidate buffer.
+/// The buffer module uses [`Self::new`] and [`Self::push`] to preserve the
+/// non-empty invariant of the underlying vector until release.
 #[derive(Debug, Eq, PartialEq)]
 struct NonEmptyTableLines(Vec<String>);
 
