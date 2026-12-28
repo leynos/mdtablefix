@@ -40,7 +40,7 @@ fn attaches_orphan_specifier_unit() {
 
 #[test]
 fn keeps_language_like_content_inside_a_fence() {
-    let input = lines_vec!["```rust", "Rust", "```"];
+    let input = lines_vec!["```rust", "", "Rust", "```"];
     let out = attach_orphan_specifiers(&input);
 
     assert_eq!(
