@@ -4,9 +4,10 @@
 //! needs the extent of the block and the non-interrupting type 7 condition.
 
 use super::{BlockquotePrefix, FenceTracker, block::BULLET_RE, leading_indent};
-use crate::list_interrupt::starts_html_block;
+use crate::html::extent::TableExtent;
 
 mod end;
+mod items;
 use end::End;
 
 /// A complete tag on its own line. Quoted values may contain angle brackets.
@@ -23,57 +24,45 @@ static COMPLETE_TAG: std::sync::LazyLock<regex::Regex> = lazy_regex!(
 
 /// End condition and enclosing quote depth of the active block, if any.
 #[derive(Default)]
-pub(super) struct HtmlBlock(Option<(End, usize, usize)>);
+pub(super) struct HtmlBlock {
+    /// Closure and container of the active HTML block.
+    active: Option<(End, usize, usize)>,
+    /// List indentation survives intervening blank lines.
+    items: items::Items,
+}
 
 impl HtmlBlock {
     /// Leaving the opening quote ends its block before processing the new line.
     pub(super) fn continues(&mut self, line: &str, depth: usize) -> bool {
-        let Some((end, opening_depth, column)) = &self.0 else {
+        let Some((end, opening_depth, column)) = &self.active else {
             return false;
         };
         if end.ends_before(line, depth, (*opening_depth, *column)) {
-            self.0 = None;
+            self.active = None;
             return false;
         }
         if end.closes(line) {
-            self.0 = None;
+            self.active = None;
         }
         true
     }
 
     /// Open only outside fences. A type 7 tag cannot interrupt ordinary prose.
     pub(super) fn opens(&mut self, line: &str, depth: usize, allow_complete_tag: bool) -> bool {
-        if !line.contains('<') {
-            return false;
-        }
-        let (line, column) = item_body(line);
+        let (line, column, marker) = self.items.observe(line, depth);
         let text = line.trim_start_matches(' ');
         if line.len() - text.len() > 3 || !text.starts_with('<') {
             return false;
         }
-        let at_block_boundary = allow_complete_tag || column > 0;
+        let at_block_boundary = allow_complete_tag || marker;
         let Some(end) = End::for_opener(text, at_block_boundary) else {
             return false;
         };
         if !end.closes(text) {
-            self.0 = Some((end, depth, column));
+            self.active = Some((end, depth, column));
         }
         true
     }
-}
-
-/// Strip nested item markers and retain the indentation needed to stay inside.
-fn item_body(mut line: &str) -> (&str, usize) {
-    let mut column = 0;
-    while let Some(prefix) = BULLET_RE.captures(line).and_then(|caps| caps.get(1)) {
-        column += prefix
-            .as_str()
-            .chars()
-            .map(|ch| if ch == '\t' { 4 } else { 1 })
-            .sum::<usize>();
-        line = line.get(prefix.end()..).unwrap_or_default();
-    }
-    (line, column)
 }
 
 /// Recognize raw-text ranges before Markdown transformations can alter them.
@@ -83,6 +72,10 @@ pub(crate) struct LiteralTracker {
     fences: FenceTracker,
     /// Reuse wrapping's closure and container rules.
     block: HtmlBlock,
+    /// Preserve the existing converter's ownership of table tags and cells.
+    tables: TableExtent,
+    /// Complete tags cannot interrupt an existing paragraph.
+    in_prose: bool,
 }
 
 /// Markdown fences remain available for dedicated fence processing.
@@ -92,7 +85,9 @@ pub(crate) enum LiteralLine {
     Markdown,
     /// Fenced code owns the line.
     Fence,
-    /// Raw HTML owns the line.
+    /// A new HTML region begins after any Markdown prefix.
+    Opener,
+    /// HTML owns this continuation line.
     Raw,
 }
 
@@ -106,18 +101,19 @@ impl LiteralTracker {
             return LiteralLine::Raw;
         }
         if self.fences.observe_line(line) || self.fences.in_fence(depth) {
+            self.in_prose = false;
+            self.tables = TableExtent::default();
             return LiteralLine::Fence;
         }
-        if !inner.contains('<') {
+        if self.tables.contains(line) {
+            self.in_prose = false;
             return LiteralLine::Markdown;
         }
-        let (body, _) = item_body(inner);
-        let text = body.trim_start_matches(' ');
-        let raw_opener =
-            starts_html_block(text) && matches!(End::for_interrupting_tag(text), End::Raw);
-        if raw_opener && self.block.opens(inner, depth, false) {
-            LiteralLine::Raw
+        if self.block.opens(inner, depth, !self.in_prose) {
+            self.in_prose = false;
+            LiteralLine::Opener
         } else {
+            self.in_prose = !inner.trim().is_empty();
             LiteralLine::Markdown
         }
     }

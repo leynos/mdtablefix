@@ -121,3 +121,63 @@ fn cli_keeps_raw_content_across_passes(#[case] flags: &[&str]) {
         .success()
         .stdout(source);
 }
+
+#[rstest]
+#[case::wide_item("10. item\n\n    <pre>\n    ***\n    </pre>\n")]
+#[case::nested("- parent\n  - item\n\n    <pre>\n    ***\n    </pre>\n")]
+#[case::comment("<!--\n| a | b |\n|---|---|\n| x | y |\n-->\n")]
+#[case::declaration("<!DOCTYPE html\nwait...\n>\n")]
+#[case::processing("<?php\nwait...\n?>\n")]
+#[case::cdata("<![CDATA[\nwait...\n]]>\n")]
+#[case::block("<div>\nwait...\n</div>\n")]
+#[case::complete("<custom-tag>\nwait...\n</custom-tag>\n")]
+fn html_boundaries_survive_all_passes(#[case] source: &'static str) {
+    for flags in [&["--wrap"][..], &["--wrap", "--breaks", "--ellipsis"][..]] {
+        let once = Command::cargo_bin("mdtablefix")
+            .expect("the mdtablefix binary builds")
+            .args(flags)
+            .write_stdin(source)
+            .assert()
+            .success()
+            .stdout(source);
+        Command::cargo_bin("mdtablefix")
+            .expect("the mdtablefix binary builds")
+            .args(flags)
+            .write_stdin(once.get_output().stdout.clone())
+            .assert()
+            .success()
+            .stdout(source);
+    }
+}
+
+#[test]
+fn html_openers_keep_their_list_marker_visible() {
+    Command::cargo_bin("mdtablefix")
+        .expect("the mdtablefix binary builds")
+        .args(["--wrap", "--renumber"])
+        .write_stdin("1. first\n9. <pre>\n   code\n   </pre>\n7. last\n")
+        .assert()
+        .success()
+        .stdout("1. first\n2. <pre>\n   code\n   </pre>\n3. last\n");
+}
+
+#[test]
+fn standalone_tables_still_convert_after_protected_html() {
+    let source = "<!-- keep -->\n<table>\n<tr><th>Name</th><th>Value</th></tr>\n<tr><td>A</\
+                  td><td>B</td></tr>\n</table>\n";
+    let result = Command::cargo_bin("mdtablefix")
+        .expect("the mdtablefix binary builds")
+        .arg("--wrap")
+        .write_stdin(source)
+        .assert()
+        .success();
+    let text = String::from_utf8_lossy(&result.get_output().stdout);
+    assert!(
+        text.starts_with("<!-- keep -->\n|"),
+        "expected a converted table after the comment: {text}"
+    );
+    assert!(
+        text.contains("Name") && text.contains("Value"),
+        "preserve both headings: {text}"
+    );
+}

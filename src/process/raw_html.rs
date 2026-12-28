@@ -14,12 +14,14 @@ pub(super) fn preserve(
     let mut tracker = LiteralTracker::default();
     let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
     for (index, line) in lines.iter().enumerate() {
-        if tracker.observe(line) == LiteralLine::Raw {
-            if let Some(last) = ranges.last_mut().filter(|last| last.end == index) {
-                last.end += 1;
-            } else {
-                ranges.push(index..index + 1);
+        match tracker.observe(line) {
+            LiteralLine::Opener => ranges.push(index..index + 1),
+            LiteralLine::Raw => {
+                if let Some(last) = ranges.last_mut() {
+                    last.end += 1;
+                }
             }
+            LiteralLine::Markdown | LiteralLine::Fence => {}
         }
     }
     if ranges.is_empty() {
@@ -31,10 +33,14 @@ pub(super) fn preserve(
     let mut pending = 0;
     for range in ranges {
         masked.extend(lines.iter().take(range.start).skip(pending).cloned());
-        let marker = format!("<!--{prefix}raw-{}-->", range.start);
+        let Some((container, _)) = lines.get(range.start).and_then(|line| line.split_once('<'))
+        else {
+            return lines.to_vec();
+        };
+        let marker = format!("!--{prefix}raw-{}-->", range.start);
         pending = range.end;
         regions.insert(marker.clone(), range);
-        masked.push(marker);
+        masked.push(format!("{container}<{marker}"));
     }
     masked.extend(lines.iter().skip(pending).cloned());
     restore(lines, transform(&masked), regions, &prefix)
@@ -49,17 +55,24 @@ fn restore(
 ) -> Vec<String> {
     let mut restored = Vec::with_capacity(lines.len());
     for line in transformed {
-        if let Some(range) = regions.remove(&line) {
-            let Some(region) = lines.get(range) else {
-                return lines.to_vec();
-            };
-            restored.extend_from_slice(region);
-        } else if line.contains(prefix) {
-            // A transform changed or duplicated a marker. Never leak it.
-            return lines.to_vec();
-        } else {
+        if !line.contains(prefix) {
             restored.push(line);
+            continue;
         }
+        let Some((container, marker)) = line.split_once('<') else {
+            return lines.to_vec();
+        };
+        let Some(region) = regions.remove(marker).and_then(|range| lines.get(range)) else {
+            return lines.to_vec();
+        };
+        let Some((opener, body)) = region.split_first() else {
+            return lines.to_vec();
+        };
+        let Some((_, tag)) = opener.split_once('<') else {
+            return lines.to_vec();
+        };
+        restored.push(format!("{container}<{tag}"));
+        restored.extend_from_slice(body);
     }
     if regions.is_empty() {
         restored

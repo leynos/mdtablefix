@@ -14,6 +14,7 @@ use regex::Regex;
 use tracing::debug;
 
 use crate::wrap::FenceTracker;
+pub(crate) mod extent;
 
 /// Matches an HTML `<table>` tag at the start of a Markdown block, ignoring case.
 static TABLE_START_RE: LazyLock<Regex> = lazy_regex!(
@@ -267,8 +268,7 @@ impl HtmlTableState {
     fn push_html_line(&mut self, line: &str, out: &mut Vec<String>) {
         let trimmed = line.trim_start();
         let previous_depth = self.depth;
-        let start_count = TABLE_TAG_RE.find_iter(trimmed).count();
-        let end_count = TABLE_END_RE.find_iter(trimmed).count();
+        let (start_count, end_count) = extent::tag_counts(trimmed);
         self.buf.push(line.to_owned());
         self.depth += start_count;
         if end_count > 0 {

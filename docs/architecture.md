@@ -641,15 +641,17 @@ An HTML opener takes precedence over a possible Setext pair. List markers
 establish a content column for the block. A non-blank outdent ends that
 container before the next line is classified.
 
-For wrapping requests, `process::raw_html` replaces contiguous raw-text regions
-with standalone comments before processing the document. Its `LiteralTracker`
-shares the wrapper's raw-tag, fence and container rules with the break
-formatter. The marker uses the table protection prefix allocator to exclude
-collisions with source text. Only this adapter restores raw regions. A missing,
-altered or duplicated marker discards the transformed result. Keeping a single
-document invocation avoids resetting the footnote map on either side of a raw
-block. The marker represents a block boundary, so the raw region's list markers
-do not participate in renumbering.
+For wrapping requests, `process::raw_html` replaces individual HTML blocks with
+standalone comments before processing the document. Its `LiteralTracker` shares
+the wrapper's raw-tag, fence and container rules with the break formatter. The
+marker uses the table protection prefix allocator to exclude collisions with
+source text. Only this adapter restores raw regions. A missing, altered or
+duplicated marker discards the transformed result. Keeping a single document
+invocation avoids resetting the footnote map on either side of a raw block. The
+placeholder retains the Markdown prefix, so list numbering sees each item and
+restoration retains its new marker. The list content column survives blank
+lines and nested items. HTML tables outside protected blocks remain visible to
+the converter, including their cell markup.
 
 The preservation invariant is that each protected input line reaches the
 verbatim writer once, in order. The decision depends on regular expressions,
