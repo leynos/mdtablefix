@@ -1,4 +1,13 @@
-//! Explicit buffering state for HTML table conversion.
+//! Buffer one contiguous HTML table candidate until its outermost close.
+//!
+//! [`HtmlTableState`] keeps the inactive `Outside` case separate from
+//! `Inside { buf, depth }`, where the buffered source lines and positive
+//! [`NonZeroUsize`] nesting depth travel together. The HTML conversion helpers
+//! in the parent module feed lines to this state and convert a completed block
+//! through the parent's table renderer. An interrupted or unfinished block is
+//! returned verbatim by `flush_raw`, preserving source text when conversion
+//! cannot safely finish. The state recognizes tag counts per line and does not
+//! order same-line opening and closing tags.
 
 use std::num::NonZeroUsize;
 
