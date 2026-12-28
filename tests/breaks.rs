@@ -316,3 +316,24 @@ fn breaks_issue_572_cli_keeps_the_break_in_the_item() {
         .success()
         .stdout(expected);
 }
+
+/// Exercise the production stack and rendering adapters around the proof.
+#[rstest]
+#[case("2. Second item", "   ***", "   ")]
+#[case("2. Second item", "      ***", "      ")]
+#[case("-   Bar", "  ***", "")]
+#[case("> > Quoted text", "> > ***", "> > ")]
+fn break_placement_survives_reclassification(
+    #[case] opening: &str,
+    #[case] source: &str,
+    #[case] prefix: &str,
+) {
+    let input = [opening.to_owned(), String::new(), source.to_owned()];
+    let once = formatted(&input);
+    assert_eq!(
+        once,
+        [opening.to_owned(), String::new(), indented_break(prefix)],
+        "the break should retain only its structural prefix under {opening:?}"
+    );
+    assert_eq!(formatted(&once), once, "the emitted break must be stable");
+}

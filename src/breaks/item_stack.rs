@@ -35,7 +35,11 @@ impl ItemStack {
     /// stays open across the fence and closes only when a line leaves it.
     pub(super) fn close_outdented(&mut self, line: &str) {
         let indent = leading_width(line);
-        while self.columns.last().is_some_and(|&column| column > indent) {
+        while self
+            .columns
+            .last()
+            .is_some_and(|&column| !super::containment::contains_block(column, indent))
+        {
             self.columns.pop();
         }
         self.prev_text = false;
@@ -54,7 +58,11 @@ impl ItemStack {
         let text = line.trim_start();
         let lazy = self.prev_text && is_paragraph_text(text);
         if !lazy {
-            while self.columns.last().is_some_and(|&column| column > indent) {
+            while self
+                .columns
+                .last()
+                .is_some_and(|&column| !super::containment::contains_block(column, indent))
+            {
                 self.columns.pop();
             }
         }

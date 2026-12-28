@@ -97,7 +97,7 @@ proof fn lemma_parts_congruent(a: Seq<char>, b: Seq<char>, end: int,
 
 /// Composes outer indentation with nested quote scanning across a shared prefix.
 /// For example, `  > x` and `  > #` both have body start four and are nonliteral.
-proof fn lemma_line_parts_congruent(a: Seq<char>, b: Seq<char>, end: int)
+pub proof fn lemma_line_parts_congruent(a: Seq<char>, b: Seq<char>, end: int)
     requires
         0 <= end < a.len(), end < b.len(),
         forall|i: int| 0 <= i < end ==> a[i] == b[i],

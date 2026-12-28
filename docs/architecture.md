@@ -173,6 +173,13 @@ wrapping, so line breaking is computed from the glyphs the reader will see. See
 for details. The function then returns the updated stream for writing to disk
 or further manipulation.
 
+The break pass owns the list-item stack. Its private containment kernel lives in
+`src/breaks/containment.rs` and is included through `classify_kernel` so Cargo
+and Verus share the same decisions. Only the break pass uses it. The stack
+supplies the active content column for an unquoted break. Quoted breaks instead
+retain the classifier's structural prefix. Root breaks borrow the canonical
+line. The [verification ledger](verification.md) describes the proof boundary.
+
 ## Table reflow pipeline
 
 `reflow_table` aligns Markdown tables in four stages:
