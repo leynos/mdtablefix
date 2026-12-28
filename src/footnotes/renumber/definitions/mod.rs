@@ -76,6 +76,15 @@ pub(super) struct DefinitionUpdates {
     pub(super) is_definition_line: Vec<bool>,
 }
 
+/// A skipped source row and the decision made when it was visited.
+#[derive(Debug, PartialEq, Eq)]
+enum SkippedCandidate {
+    /// The trailing-list policy excluded this row.
+    Policy(usize),
+    /// The candidate preceded the first known mapping.
+    NoMapping(usize),
+}
+
 /// Mutable state shared by the definition scan and candidate finalisation.
 ///
 /// The vectors are kept aligned with source rows so later passes can update
@@ -93,6 +102,8 @@ struct DefinitionScanState<'a> {
     is_definition_line: Vec<bool>,
     /// Numeric-list candidates held until explicit mappings are assigned.
     numeric_candidates: Vec<NumericCandidate>,
+    /// Capture the reason before later rows change the mapping.
+    skipped: Vec<SkippedCandidate>,
 }
 
 /// Returns the exclusive end row of the definition segment that begins at
@@ -229,22 +240,35 @@ fn collect_scan_updates(lines: &[String], state: &mut DefinitionScanState<'_>) {
         }
 
         if !state.numeric_list_conversion.allows_row(index) {
-            trace!(
-                index,
-                numeric_list_conversion = ?state.numeric_list_conversion,
-                "skipping numeric footnote candidate conversion"
-            );
+            state.skipped.push(SkippedCandidate::Policy(index));
             continue;
         }
         if state.mapping.is_empty() && state.definitions.is_empty() {
-            trace!(
-                index,
-                "skipping numeric footnote candidate before any reference mapping exists"
-            );
+            state.skipped.push(SkippedCandidate::NoMapping(index));
             continue;
         }
         if let Some(candidate) = numeric_candidate_from_line(line, index) {
             state.numeric_candidates.push(candidate);
+        }
+    }
+}
+
+/// Report decisions in source order without replaying the scan.
+///
+/// For example, an early missing mapping stays a skip even if a later
+/// definition supplied that mapping.
+fn log_skipped_candidates(state: &DefinitionScanState<'_>) {
+    for skip in &state.skipped {
+        match *skip {
+            SkippedCandidate::Policy(index) => trace!(
+                index,
+                numeric_list_conversion = ?state.numeric_list_conversion,
+                "skipping numeric footnote candidate conversion"
+            ),
+            SkippedCandidate::NoMapping(index) => trace!(
+                index,
+                "skipping numeric footnote candidate before any reference mapping exists"
+            ),
         }
     }
 }
@@ -307,8 +331,10 @@ pub(super) fn collect_definition_updates(
         definitions: Vec::new(),
         is_definition_line: vec![false; lines.len()],
         numeric_candidates: Vec::new(),
+        skipped: Vec::new(),
     };
     collect_scan_updates(lines, &mut state);
+    log_skipped_candidates(&state);
     finalize_numeric_candidates(&mut state);
 
     DefinitionUpdates {

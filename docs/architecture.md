@@ -362,6 +362,11 @@ The definition scan represents trailing-list promotion with one
 `NumericListConversion` policy: no candidate range, an eligible range, or a
 range suppressed by an existing footnote block. A suppressed state therefore
 always names a real candidate range, and scan traces report the policy variant.
+The definition scan records skipped row indices and their reasons in source
+order. After collection, `log_skipped_candidates` reports those decisions
+before promotion. It uses the policy from the scan and never reconstructs an
+earlier decision from the final mapping.
+
 Trailing numeric lists are converted into definitions when the document already
 contains at least one footnote reference or definition, ensuring unrelated
 lists are left untouched. The definitions are then sorted numerically, at the
