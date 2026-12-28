@@ -322,14 +322,18 @@ fn is_lone_single_cell(output_rows: &[Vec<String>], has_separator: bool) -> bool
 }
 
 /// Calculates column widths and formats the final table output.
-fn calculate_and_format(parsed: &ParsedTable, indent: &str) -> Option<Vec<String>> {
+fn calculate_and_format(
+    parsed: &ParsedTable,
+    indent: &str,
+    empty_rows: usize,
+) -> Option<Vec<String>> {
     let mut widths = crate::reflow::calculate_widths(&parsed.output_rows, parsed.max_cols);
     if parsed.sep_cells.is_some() {
         for width in &mut widths {
             *width = (*width).max(3);
         }
     }
-    if !budget::admits(parsed, &widths, indent) {
+    if !budget::admits(parsed, &widths, indent, empty_rows) {
         return None;
     }
     let out = crate::reflow::format_rows(&parsed.output_rows, &widths, indent);
@@ -364,7 +368,7 @@ fn calculate_and_format(parsed: &ParsedTable, indent: &str) -> Option<Vec<String
 #[must_use]
 pub fn reflow_table(lines: &[String]) -> Vec<String> {
     parse_candidate(lines)
-        .and_then(|(parsed, indent)| calculate_and_format(&parsed, &indent))
+        .and_then(|(parsed, indent)| calculate_and_format(&parsed, &indent, 0))
         .unwrap_or_else(|| lines.to_vec())
 }
 

@@ -200,9 +200,11 @@ padding, the private `table::budget` module charges each row its indentation,
 borders, a separator and the full display width per column. It also charges
 twice the cell payload bytes because every literal pipe can gain one escape
 byte. This deliberately conservative bound includes the delimiter row and uses
-checked arithmetic. The HTML adapter checks the combined size again before
-duplicating blank rows. The canonical renderer and its separate round-trip
-contract are unchanged.
+checked arithmetic. Generated tables charge the full layout for every empty
+body row before formatting the filled rows. The adapter interleaves blanks with
+the admitted rows in one pass. A refused layout preserves the generated lines
+unchanged. The canonical renderer and its separate round-trip contract are
+unchanged.
 
 The parse stage converts `Cell` values to strings only after structural row
 recovery. Formatting then uses `emitted_cell_width`, which measures the escaped

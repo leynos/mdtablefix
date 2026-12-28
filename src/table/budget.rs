@@ -10,11 +10,17 @@ const MAX_RENDERED_BYTES: usize = 64 * 1024 * 1024;
 /// Column widths already include the separator minimum. Charging their full
 /// sum for padding overestimates non-empty cells but avoids rendering any row
 /// just to measure it. For example, a width of ten costs at most ten spaces.
-pub(super) fn admits(parsed: &ParsedTable, widths: &[usize], indent: &str) -> bool {
+pub(super) fn admits(
+    parsed: &ParsedTable,
+    widths: &[usize],
+    indent: &str,
+    empty_rows: usize,
+) -> bool {
     let Some(rows) = parsed
         .output_rows
         .len()
         .checked_add(usize::from(parsed.sep_cells.is_some()))
+        .and_then(|rows| rows.checked_add(empty_rows))
     else {
         return false;
     };
@@ -100,14 +106,17 @@ mod tests {
         }
     }
 
-    #[test]
-    fn generated_empty_rows_count_towards_the_limit() {
+    #[rstest]
+    #[case::empty_rows_alone(0, 8192)]
+    #[case::estimate_exceeds_limit_before_actual_size(0, 8176)]
+    #[case::filled_rows_already_over_limit(8192, 1)]
+    fn generated_empty_rows_count_towards_the_limit(#[case] filled: usize, #[case] empty: usize) {
         let mut lines = vec![format!("|{}|B|", "a".repeat(8192)), "|---|---|".to_owned()];
-        lines.extend(std::iter::repeat_n("| | |".to_owned(), 8192));
-        assert_eq!(
-            crate::table::reflow_generated_rows(&lines),
-            lines,
-            "empty rows must not bypass the layout budget"
+        lines.extend(std::iter::repeat_n("|x|y|".to_owned(), filled));
+        lines.extend(std::iter::repeat_n("|  |  |".to_owned(), empty));
+        assert!(
+            crate::table::reflow_generated_rows(&lines) == lines,
+            "refusal must preserve all {filled} filled and {empty} empty body rows"
         );
     }
 }
