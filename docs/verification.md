@@ -506,24 +506,28 @@ unexamined assumption.
   what fails is the witness that the hypothesis is satisfiable by a real
   normalization. A contract whose weakening left the tree verifying would be a
   comment rather than a specification, which is why both gates exist.
-- **The classifier kernel's fence recognizer cannot currently disagree, but is
-  not tied to the fence kernel by any proof.**
-  `src/classify_kernel_predicates.rs:120` declares `is_fence_marker`, and the
-  same module's `is_closing_fence` implements the closing rule independently of
-  `FENCE_RE` and of `LineFeatures`; `is_closing_fence` has no blockquote-depth
-  rule, and `OpenFence` carries only a marker and a run length. It cannot
-  disagree with the shared kernel in production today because
-  `ClassifyCtxKernel::in_fence` is `#[cfg(test)]`-only and
-  `LineClass::FenceMarker` has no production consumer. It is a drift hazard,
-  not an active inconsistency. The classifier scans scalar slices before
-  reduction to tracker features and treats four columns of indentation as
-  literal code. Its closing predicate assumes the same quote depth and an
-  already admitted structural line. Only tests construct this context. A
-  production caller would first have to discharge both guards, including
-  implicit closure when leaving a quote, or use the tracker directly. The
-  differential corpus in `src/classify_kernel_tests.rs` checks matching depths,
-  deeper markers, implicit exits and the ASCII-only blank tail. Agreement
-  outside the shared domain is not assumed.
+- **The classifier and tracker recognize fences independently.**
+  The production classifier uses `is_fence_marker` in
+  `src/classify_kernel_predicates.rs` to recognize openers. This affects lazy
+  continuation in `src/breaks/item_stack.rs`. When list-item content classifies
+  as `LineClass::FenceMarker`, it fails the paragraph-text check. Only tests
+  construct the closing context with `ClassifyCtxKernel::in_fence`. Its
+  `OpenFence` carries a marker and run length but no quote depth.
+
+  Comparing `is_closing_fence` with the tracker requires the opening quote
+  depth and agreement on the start of the marker run after stripping quote
+  prefixes and indentation. The differential corpus in
+  `src/classify_kernel_tests.rs` uses repeated `>` prefixes and zero to two
+  ASCII spaces before the marker. Four columns of indentation introduce literal
+  code in the scalar grammar. A non-breaking space before the marker can also
+  separate the parsers. In `> \u{a0}~~~` (using Rust escape notation), the
+  tracker's Unicode whitespace matching admits the marker at depth one, while
+  the scalar parser leaves the non-breaking space in the body. After the
+  marker, only ASCII spaces and tabs qualify as a blank closing tail. A
+  production caller must check the prefix and depth guards, handle implicit
+  closure when leaving a quote, or delegate to the tracker. The differential
+  tests establish examples of agreement and divergence. A general refinement
+  proof remains open.
 - **Two fence regexes exist.** The recognizers read a delimiter differently.
   `src/fences/mod.rs` uses a bounded info-string grammar and a Unicode-aware
   `\s` tail:

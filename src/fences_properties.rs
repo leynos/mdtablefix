@@ -111,3 +111,39 @@ fn rewriting_is_narrower_than_structural_recognition(#[case] line: &str, #[case]
         "the renderer must only rewrite supported info strings for {line:?}"
     );
 }
+
+#[test]
+fn compress_fences_preserves_a_rewritable_literal_with_a_unicode_tail() {
+    use crate::wrap::{Region, classify_regions};
+
+    let interior = "~~~\u{a0}";
+    assert_eq!(
+        rewrite_marker(interior, Strategy::Compress).as_deref(),
+        Some("```"),
+        "the renderer alone would change this line"
+    );
+    let input = ["~~~rust", interior, "payload", "~~~", "after"].map(String::from);
+    let regions = classify_regions(&input);
+    assert_eq!(
+        regions,
+        [
+            Region::Delim,
+            Region::Literal,
+            Region::Literal,
+            Region::Delim,
+            Region::Prose
+        ],
+        "the non-breaking space prevents closure until the bare marker"
+    );
+    let output = crate::compress_fences(&input);
+    assert_eq!(
+        output.get(1).map(String::as_str),
+        Some(interior),
+        "compression must leave the interior line byte-for-byte unchanged"
+    );
+    assert_eq!(
+        classify_regions(&output),
+        regions,
+        "compression must preserve the source regions"
+    );
+}

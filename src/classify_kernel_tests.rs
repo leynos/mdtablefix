@@ -172,3 +172,23 @@ proptest! {
         prop_assert_eq!(closes, !deeper && scalar, "candidate {:?}", candidate);
     }
 }
+
+#[test]
+fn matching_quote_depth_does_not_imply_matching_marker_offsets() {
+    use crate::wrap::{BlockquotePrefix, Region, classify_regions};
+
+    let candidate = "> \u{a0}~~~";
+    let prefix = BlockquotePrefix::parse(candidate).expect("a quoted candidate");
+    assert_eq!(prefix.depth(), 1, "the candidate matches the opening depth");
+    let context = ClassifyCtxKernel::in_fence(OpenFence::new('~', 3));
+    assert_eq!(
+        classify(candidate, &context),
+        LineClass::Literal,
+        "the scalar prefix stops at the non-breaking space"
+    );
+    assert_eq!(
+        classify_regions(["> ~~~lang", candidate, "> payload"]),
+        [Region::Delim, Region::Delim, Region::Prose],
+        "the tracker consumes Unicode whitespace and closes the quoted fence"
+    );
+}
