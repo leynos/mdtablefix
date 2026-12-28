@@ -319,15 +319,12 @@ fn breaks_issue_572_cli_keeps_the_break_in_the_item() {
 
 /// Exercise the production stack and rendering adapters around the proof.
 #[rstest]
-#[case("2. Second item", "   ***", "   ")]
-#[case("2. Second item", "      ***", "      ")]
-#[case("-   Bar", "  ***", "")]
-#[case("> > Quoted text", "> > ***", "> > ")]
-fn break_placement_survives_reclassification(
-    #[case] opening: &str,
-    #[case] source: &str,
-    #[case] prefix: &str,
-) {
+#[case(["2. Second item", "   ***"], "   ")]
+#[case(["2. Second item", "      ***"], "      ")]
+#[case(["-   Bar", "  ***"], "")]
+#[case(["> > Quoted text", "> > ***"], "> > ")]
+fn break_placement_survives_reclassification(#[case] context: [&str; 2], #[case] prefix: &str) {
+    let [opening, source] = context;
     let input = [opening.to_owned(), String::new(), source.to_owned()];
     let once = formatted(&input);
     assert_eq!(
