@@ -10,7 +10,7 @@
 //! on it, and the boundary in the parent module, which acts on them, is what
 //! logs them.
 
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 
 use anyhow::anyhow;
 use camino::{Utf8Path, Utf8PathBuf};
@@ -76,12 +76,37 @@ impl Assessment {
 /// it must be able to name nothing and still exit
 /// [`ExitStatus::Success`](super::reporting::ExitStatus::Success), rather than
 /// fall through to a standard input that may be a terminal. See `AX-6`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum Inputs {
     /// No paths were named: the document is read from standard input.
     Stdin,
     /// The named files, in argument order.
-    Files(Vec<Utf8PathBuf>),
+    Files(Vec<FileInput>),
+}
+
+/// A display name paired with the authority that may resolve it.
+#[derive(Debug)]
+pub enum FileInput {
+    /// A positional argument supplied directly by the user.
+    Named(Utf8PathBuf),
+    /// A Git selection keeps one shared directory handle across all batches.
+    Git {
+        /// The relative spelling Git listed, including any in-tree aliases.
+        display: Utf8PathBuf,
+        /// Working directory opened before selection.
+        root: Arc<Dir>,
+        /// Canonical candidate relative to that working directory.
+        relative: Utf8PathBuf,
+    },
+}
+
+impl FileInput {
+    /// Returns the caller's spelling, for example `docs/guide.md`.
+    pub(super) fn display_path(&self) -> &Utf8Path {
+        match self {
+            Self::Named(path) | Self::Git { display: path, .. } => path,
+        }
+    }
 }
 
 impl Inputs {
@@ -104,6 +129,7 @@ impl Inputs {
             .into_iter()
             .map(|path| {
                 Utf8PathBuf::from_path_buf(path)
+                    .map(FileInput::Named)
                     .map_err(|path| anyhow!("converting {} to a UTF-8 path", path.display()))
             })
             .collect::<anyhow::Result<Vec<_>>>()?;

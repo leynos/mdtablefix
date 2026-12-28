@@ -6,7 +6,6 @@
 
 use std::path::PathBuf;
 
-use camino::Utf8PathBuf;
 use rstest::rstest;
 
 use super::{ExitStatus, Inputs, Mode, exit_status, in_argument_order};
@@ -73,9 +72,9 @@ fn in_argument_order_accepts_an_empty_batch() {
 /// than by leaving a list empty.
 #[test]
 fn resolve_reads_an_empty_argument_list_as_standard_input() {
-    assert_eq!(
-        Inputs::resolve(Vec::new()).expect("resolve the empty argument list"),
-        Inputs::Stdin
+    assert!(
+        matches!(Inputs::resolve(Vec::new()), Ok(Inputs::Stdin)),
+        "empty arguments must select standard input"
     );
 }
 
@@ -85,9 +84,16 @@ fn resolve_reads_an_empty_argument_list_as_standard_input() {
 fn resolve_keeps_the_named_paths_in_argument_order() {
     let files = vec![PathBuf::from("b.md"), PathBuf::from("a.md")];
 
+    let Inputs::Files(paths) = Inputs::resolve(files).expect("resolve the named files") else {
+        panic!("named inputs must resolve to files");
+    };
     assert_eq!(
-        Inputs::resolve(files).expect("resolve the named files"),
-        Inputs::Files(vec![Utf8PathBuf::from("b.md"), Utf8PathBuf::from("a.md"),])
+        paths
+            .iter()
+            .map(|file| file.display_path().as_str())
+            .collect::<Vec<_>>(),
+        ["b.md", "a.md"],
+        "positional paths retain argument order"
     );
 }
 

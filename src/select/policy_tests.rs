@@ -79,6 +79,9 @@ impl PathProbe for UnreadableProbe {
 fn selecting<P: PathProbe + ?Sized>(candidates: &[CandidatePath], probe: &P) -> Vec<CandidatePath> {
     select_files(candidates, &ExtensionFilter::default(), probe)
         .expect("the fixture's probe answers for every path it is asked about")
+        .into_iter()
+        .map(|(path, _)| path)
+        .collect()
 }
 
 /// INV-PROBE-EXCLUSIONS, with the fixture's extension held constant so that the

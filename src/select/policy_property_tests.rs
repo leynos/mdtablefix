@@ -121,7 +121,7 @@ fn a_path_is_selected_exactly_when_it_matches_and_probes_as_a_regular_file() {
                 .expect("the fake probe answers every candidate it is handed");
 
             // Soundness: nothing reaches the output that the rule does not name.
-            for path in &selected {
+            for (path, _) in &selected {
                 prop_assert!(
                     filter.matches(path.as_str()),
                     "{} does not carry a configured extension",
@@ -142,7 +142,7 @@ fn a_path_is_selected_exactly_when_it_matches_and_probes_as_a_regular_file() {
                 })
                 .map(|(path, _)| path)
                 .collect();
-            let actual: BTreeSet<&CandidatePath> = selected.iter().collect();
+            let actual: BTreeSet<&CandidatePath> = selected.iter().map(|(path, _)| path).collect();
             prop_assert_eq!(&actual, &expected);
             prop_assert_eq!(selected.len(), actual.len(), "a path was selected twice");
 

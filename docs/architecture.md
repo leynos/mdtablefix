@@ -950,11 +950,11 @@ Git happened to emit its listing.
 
 `PathProbe` is the one driven port of the selection, and the policy depends on
 it and on nothing else; the adapter and the composition root depend on the
-policy, never the reverse. `AmbientPathProbe` is that adapter, and the only
-place in the selection that touches the filesystem. The conflict guard sits on
-a second, narrower path: the Git directory is resolved only when the mode can
-write and the user has not passed `--allow-conflicted`, so `--check`, `--diff`,
-and `--list-files` cost one subprocess rather than two, and a mode that cannot
+policy, never the reverse. `AmbientPathProbe` classifies candidates and
+supplies their canonical identities. The conflict guard sits on a second,
+narrower path: the Git directory is resolved only when the mode can write and
+the user has not passed `--allow-conflicted`, so `--check`, `--diff`, and
+`--list-files` cost one subprocess rather than two, and a mode that cannot
 corrupt a resolution never asks the repository whether one is in progress. What
 the guard carries is that directory rather than a verdict read from it, so the
 repository is asked again immediately before each file is replaced: a merge or
@@ -963,13 +963,19 @@ writes that follow it. A file whose content carries no conflict markers never
 provokes the question, so the marker scan — not the filesystem — decides how
 much the guard costs.
 
-Nothing in the selection holds a directory capability. The paths it returns are
-relative to the working directory, and `main` opens each file's parent as it
-does for a path the user typed, so a `--git` run reaches the same
-capability-scoped writer as every other run. Listing short-circuits before that
-write path opens anything: `--list-files` renders the path and stops, so it
-reports a document it could not have parsed, including one whose bytes are not
-UTF-8.
+The policy keeps the canonical identity with the first listed spelling.
+`git_inputs::resolve` opens the working directory once, strips its canonical
+prefix from each selected identity and validates the relative leaf through that
+capability. Each `FileInput::Git` shares the root handle and retains its
+original spelling for reports. In-tree aliases therefore resolve to the
+selected canonical name. The driver opens each parent beneath that root, checks
+the leaf again and uses the same parent handle for assessment and replacement.
+Only positional inputs use `open_file_parent`. The selection pins a directory,
+not the contents of a file or a snapshot of the tree.
+
+Listing short-circuits before reading any document: `--list-files` renders the
+path and stops, so it reports a document it could not have parsed, including
+one whose bytes are not UTF-8.
 
 For screen readers: The following sequence diagram traces a `--git` run from
 the command line to the paths handed to `run_files`, including the point at
@@ -998,11 +1004,11 @@ sequenceDiagram
         SP->>AP: symlink_metadata(candidate)
         AP-->>SP: PathKind and FileIdentity, or a read failure
     end
-    SP-->>GI: sorted, deduplicated paths, or the first read failure
+    SP-->>GI: sorted paths and identities, or the first read failure
     opt Mode::InPlace and not --allow-conflicted
         GI->>GR: resolve_git_dir
     end
-    GI-->>R: Inputs::Files and ConflictGuard
+    GI-->>R: Inputs::Files with shared root and ConflictGuard
     R->>RF: run_files(mode, guard, paths, opts)
     loop each changed file
         RF->>GR: refuses(content)

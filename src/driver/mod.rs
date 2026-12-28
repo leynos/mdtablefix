@@ -36,7 +36,7 @@ pub(crate) use run::execute;
 // tests, which pin their behaviour from `src/main_tests.rs`.
 #[cfg(test)]
 pub(crate) use run::{format_stdin, open_file_parent, render_stdin_output};
-pub use source::{Assessment, Inputs, ReadOnlyDir, assess, write_back};
+pub use source::{Assessment, FileInput, Inputs, ReadOnlyDir, assess, write_back};
 
 use crate::select::{
     ConflictGuard,

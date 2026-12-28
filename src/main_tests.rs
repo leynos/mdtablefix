@@ -379,3 +379,7 @@ proptest! {
         prop_assert_eq!(names, vec!["target.md".to_string()]);
     }
 }
+
+#[cfg(unix)]
+#[path = "main_git_root_tests.rs"]
+mod git_root;
