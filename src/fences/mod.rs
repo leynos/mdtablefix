@@ -13,7 +13,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::wrap::FenceTracker;
+use crate::wrap::{FenceObservation, FenceTracker};
 
 mod attachment;
 mod compress;
@@ -118,7 +118,12 @@ pub fn attach_orphan_specifiers(lines: &[String]) -> Vec<String> {
 
     while let Some(line) = lines.next() {
         let fence = tracker.observe_source_line(line);
-        if fence.was_in_fence {
+        if matches!(
+            fence,
+            FenceObservation::InsideContent
+                | FenceObservation::InteriorMarker
+                | FenceObservation::Closed
+        ) {
             out.push(line.clone());
             continue;
         }

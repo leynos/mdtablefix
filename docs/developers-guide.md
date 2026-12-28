@@ -1872,11 +1872,12 @@ every other position is written verbatim or normalized.
 calls `FenceTracker::observe_source_fence` once, which returns an
 `ObservedFence` holding the transition and the kernel's optional
 `LineFeatures`. From that single parse it constructs the `LineFacts` the
-planner consumes — the transition booleans, the `LineFeatures`, and the rewrite
-flag taken from whether the compressed spelling exists — and keeps them
-alongside the two cached `rewrite_marker` spellings, so the block decision and
-the recorded transition cannot read the line differently. Every release route
-consumes lines captured through that single parse.
+planner consumes — the before/after fence facts projected from the semantic
+transition, the `LineFeatures`, and the rewrite flag taken from whether the
+compressed spelling exists — and keeps them alongside the two cached
+`rewrite_marker` spellings, so the block decision and the recorded transition
+cannot read the line differently. Every release route consumes lines captured
+through that single parse.
 
 ### Architecture
 

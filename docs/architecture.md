@@ -614,6 +614,14 @@ without cluttering the top-level renumber flow. The three footnote passes call
 run-length, blank-info-closer, and blockquote-depth rules with the wrapping
 pipeline.
 
+Each line yields one `FenceObservation` transition. `Outside` leaves the
+current quote depth outside a fence, including an implicit close caused by
+leaving a deeper quote. `Opened` enters a fence. `InsideContent` preserves an
+active fence for ordinary text. `InteriorMarker` preserves it for a fence-like
+line that cannot close it. `Closed` leaves it on a matching delimiter. The
+stream passes match these variants directly; the fence-compression proof
+adapter projects them to its verified before/after facts.
+
 The sibling `footnotes::renumber::reorder` submodule consumes the
 `DefinitionLine` rewrite plan once scanning is complete, then reorders the
 final definition block by ascending new number, breaking ties by original

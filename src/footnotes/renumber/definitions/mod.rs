@@ -17,7 +17,7 @@ use super::{
     parse_definition,
     rewrite_tokens,
 };
-use crate::wrap::FenceTracker;
+use crate::wrap::{FenceObservation, FenceTracker};
 
 /// Rewrite plan for a single footnote-definition line.
 ///
@@ -226,7 +226,7 @@ fn collect_scan_updates(lines: &[String], state: &mut DefinitionScanState<'_>) {
 
     for (index, line) in lines.iter().enumerate() {
         let fence = fences.observe_source_line(line);
-        if fence.is_fence_marker || fence.is_in_fence {
+        if !matches!(fence, FenceObservation::Outside) {
             continue;
         }
 
@@ -348,7 +348,7 @@ pub(super) fn settled_definitions(lines: &[String]) -> Vec<DefinitionLine> {
 
     for (index, line) in lines.iter().enumerate() {
         let fence = fences.observe_source_line(line);
-        if fence.is_fence_marker || fence.is_in_fence {
+        if !matches!(fence, FenceObservation::Outside) {
             continue;
         }
         if let Some(parts) = parse_definition(line) {

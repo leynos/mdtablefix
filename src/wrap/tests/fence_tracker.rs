@@ -34,22 +34,9 @@ fn assert_fence_step(tracker: &mut FenceTracker, line: &str, depth: usize, in_fe
     assert_fence_state(tracker, depth, in_fence);
 }
 
-/// Asserts that one source line yields exactly the expected transition.
-///
-/// `FenceObservation` is three booleans and is `Copy`, so it is taken by value
-/// rather than by reference.
-fn assert_transition(
-    step: FenceObservation,
-    was_in_fence: bool,
-    is_fence_marker: bool,
-    is_in_fence: bool,
-) {
-    assert_eq!(step.was_in_fence, was_in_fence, "the entry fence state");
-    assert_eq!(
-        step.is_fence_marker, is_fence_marker,
-        "the fence-marker flag"
-    );
-    assert_eq!(step.is_in_fence, is_in_fence, "the exit fence state");
+/// Asserts that one source line yields exactly the expected semantic transition.
+fn assert_transition(step: FenceObservation, expected: FenceObservation) {
+    assert_eq!(step, expected, "the source line fence transition");
 }
 
 /// Asserts that one source line yields exactly the expected kernel view.
@@ -225,15 +212,33 @@ fn source_line_observation_reports_transition_and_resulting_state() {
     let mut tracker = FenceTracker::new();
 
     let opening = tracker.observe_source_line("> > ```rust");
-    assert_transition(opening, false, true, true);
+    assert_transition(opening, FenceObservation::Opened);
 
     let content = tracker.observe_source_line("> > code");
-    assert_transition(content, true, false, true);
+    assert_transition(content, FenceObservation::InsideContent);
 
     // Dropping below the opening depth closes the block implicitly, so the line
     // is neither a marker nor inside a fence.
     let shallower = tracker.observe_source_line("> prose");
-    assert_transition(shallower, false, false, false);
+    assert_transition(shallower, FenceObservation::Outside);
+}
+
+#[rstest]
+#[case::outside(&["plain prose"], FenceObservation::Outside)]
+#[case::opened(&["```rust"], FenceObservation::Opened)]
+#[case::content(&["```rust", "source"], FenceObservation::InsideContent)]
+#[case::same_family_info(&["```rust", "```text"], FenceObservation::InteriorMarker)]
+#[case::incompatible_marker(&["```rust", "~~~"], FenceObservation::InteriorMarker)]
+#[case::short_marker(&["````rust", "```"], FenceObservation::InteriorMarker)]
+#[case::closed(&["```rust", "```"], FenceObservation::Closed)]
+#[case::implicit_close(&["> > ```rust", "> prose"], FenceObservation::Outside)]
+fn fence_observation_transition_table(#[case] lines: &[&str], #[case] expected: FenceObservation) {
+    let mut tracker = FenceTracker::new();
+    let observation = lines.iter().fold(FenceObservation::Outside, |_, line| {
+        tracker.observe_source_line(line)
+    });
+
+    assert_transition(observation, expected);
 }
 
 #[test]
@@ -244,23 +249,32 @@ fn observe_source_fence_exposes_structural_marker_with_prefix_indent() {
     // not zero, and the info string of the source line is what decides that it
     // is not a closing fence.
     let opening = tracker.observe_source_fence("> > ```rust");
-    assert!(opening.observation.is_fence_marker);
-    assert!(opening.observation.is_in_fence);
+    assert_eq!(
+        opening.observation,
+        FenceObservation::Opened,
+        "opening marker should enter the fence"
+    );
     assert_fenced_line(&opening, Some(LineFeatures::fence(2, '`', 3, false)));
 
     // A non-marker line inside the block carries no kernel view, but it is
     // still inside the fence.
     let content = tracker.observe_source_fence("> > code");
-    assert!(!content.observation.is_fence_marker);
-    assert!(content.observation.is_in_fence);
+    assert_eq!(
+        content.observation,
+        FenceObservation::InsideContent,
+        "ordinary content should stay inside the fence"
+    );
     assert_fenced_line(&content, None);
 
     // The closing line reuses the opener's prefix and marker but carries no
     // info string, and its trailing-blank flag is set because nothing follows
     // the run.
     let closing = tracker.observe_source_fence("> > ```");
-    assert!(closing.observation.is_fence_marker);
-    assert!(!closing.observation.is_in_fence);
+    assert_eq!(
+        closing.observation,
+        FenceObservation::Closed,
+        "matching closing marker should leave the fence"
+    );
     assert_fenced_line(&closing, Some(LineFeatures::fence(2, '`', 3, true)));
 }
 

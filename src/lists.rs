@@ -70,7 +70,7 @@ fn holds_paragraph_text(line: &str) -> bool {
 /// caller only needs to know whether the line counts as a blank line.
 fn passes_through(fence: FenceObservation, line: &str) -> Option<bool> {
     let is_blank = line.trim().is_empty();
-    (fence.is_fence_marker || fence.is_in_fence || is_blank).then_some(is_blank)
+    (!matches!(fence, FenceObservation::Outside) || is_blank).then_some(is_blank)
 }
 
 /// Reports whether a numbered line directly below paragraph text continues that paragraph.
@@ -239,7 +239,10 @@ pub fn renumber_lists(lines: &[String]) -> Vec<String> {
 
     for line in lines {
         let fence = fences.observe_source_line(line);
-        if fence.is_fence_marker {
+        if matches!(
+            fence,
+            FenceObservation::Opened | FenceObservation::InteriorMarker | FenceObservation::Closed
+        ) {
             // A fence line left of a list's content column is a sibling block,
             // not item content, so it ends that list as a paragraph would. A
             // closing fence left of its opener is outside the item too.

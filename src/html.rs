@@ -13,7 +13,7 @@ use markup5ever_rcdom::{Handle, NodeData, RcDom};
 use regex::Regex;
 use tracing::debug;
 
-use crate::wrap::FenceTracker;
+use crate::wrap::{FenceObservation, FenceTracker};
 
 /// Matches an HTML `<table>` tag at the start of a Markdown block, ignoring case.
 static TABLE_START_RE: LazyLock<Regex> = lazy_regex!(
@@ -361,30 +361,20 @@ pub fn convert_html_tables(lines: &[String]) -> Vec<String> {
     let mut fences = FenceTracker::new();
 
     for line in lines {
-        let fence = fences.observe_source_line(line);
-        if fence.is_fence_marker {
-            if html_state.in_html() {
+        match fences.observe_source_line(line) {
+            FenceObservation::Outside => {
+                if html_state.in_html() || TABLE_START_RE.is_match(line.trim_start()) {
+                    html_state.push_html_line(line, &mut out);
+                    continue;
+                }
+            }
+            FenceObservation::InsideContent => {}
+            FenceObservation::Opened
+            | FenceObservation::InteriorMarker
+            | FenceObservation::Closed => {
                 html_state.flush_raw(&mut out);
             }
-            out.push(line.clone());
-            continue;
         }
-
-        if fence.is_in_fence {
-            out.push(line.clone());
-            continue;
-        }
-
-        if html_state.in_html() {
-            html_state.push_html_line(line, &mut out);
-            continue;
-        }
-
-        if TABLE_START_RE.is_match(line.trim_start()) {
-            html_state.push_html_line(line, &mut out);
-            continue;
-        }
-
         out.push(line.clone());
     }
 

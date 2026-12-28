@@ -54,15 +54,30 @@ pub(crate) fn handle_fence_line(
 /// Working alias for the kernel's opening-fence state.
 type FenceState = KernelState;
 
-/// The state transition observed while processing one source line.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct FenceObservation {
-    /// Whether the current depth was already inside a fence before this line.
-    pub(crate) was_in_fence: bool,
-    /// Whether this line matched a fence marker at the current depth.
-    pub(crate) is_fence_marker: bool,
-    /// Whether the current depth is inside a fence after this line.
-    pub(crate) is_in_fence: bool,
+/// The fence transition observed while processing one source line.
+///
+/// Each variant describes the active fence at the source line's blockquote
+/// depth before and after the tracker consumes that line.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum FenceObservation {
+    /// The line is not a fence marker and leaves this depth outside a fence.
+    ///
+    /// This also covers an unmarked line at a shallower blockquote depth that
+    /// implicitly ends a fence opened deeper in the document.
+    Outside,
+    /// The line opens a fence at this depth, leaving the depth inside it.
+    ///
+    /// An older fence at a deeper quote depth may have ended implicitly first.
+    Opened,
+    /// The line is ordinary content in a fence and leaves the depth inside it.
+    InsideContent,
+    /// The line looks like a fence marker but does not close the active fence.
+    ///
+    /// This includes incompatible marker families, shorter runs, and same-
+    /// family markers carrying a non-blank info string.
+    InteriorMarker,
+    /// The line is a matching closing marker and leaves the depth outside.
+    Closed,
 }
 
 /// A source-line fence observation paired with the kernel's view of that line.
@@ -259,7 +274,10 @@ impl FenceTracker {
     /// ```
     #[must_use]
     pub fn observe_line(&mut self, line: &str) -> bool {
-        self.observe_source_line(line).is_fence_marker
+        matches!(
+            self.observe_source_line(line),
+            FenceObservation::Opened | FenceObservation::InteriorMarker | FenceObservation::Closed
+        )
     }
 
     /// Observe a complete source line and return only its state transition.
@@ -284,14 +302,17 @@ impl FenceTracker {
         let context = FenceLine::parse(line);
         let features = features_at_depth(context.depth, context.inner);
         let was_in_fence = self.in_fence(context.depth);
-        let is_fence_marker = self.observe_step(features, context.depth);
+        self.observe_step(features, context.depth);
         let is_in_fence = self.in_fence(context.depth);
+        let observation = match (features.is_some(), was_in_fence, is_in_fence) {
+            (false, _, false) => FenceObservation::Outside,
+            (false, _, true) => FenceObservation::InsideContent,
+            (true, false, _) => FenceObservation::Opened,
+            (true, true, true) => FenceObservation::InteriorMarker,
+            (true, true, false) => FenceObservation::Closed,
+        };
         ObservedFence {
-            observation: FenceObservation {
-                was_in_fence,
-                is_fence_marker,
-                is_in_fence,
-            },
+            observation,
             features,
         }
     }
