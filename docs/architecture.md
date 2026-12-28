@@ -627,6 +627,14 @@ block would change its row count, the reorder is skipped with a warning.
 ordered list renumbering. It resets on headings and thematic breaks, and it
 uses paragraph boundaries to decide when numbering should restart.
 
+The inline fitter checks proposed multiline layouts before returning them. A
+standalone underline word could turn the previous line into a Setext heading.
+For example, wrapping `a === b` at width two would create that structure. The
+fitter keeps the affected segment together instead. The private guard uses the
+same structural classifier as heading conversion and break normalization. The
+[verification ledger](verification.md) describes the writer assumptions behind
+this decision.
+
 ### Tokenizer flow
 
 The inline tokenizer still iterates over the source string lazily, so no

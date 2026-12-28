@@ -1,4 +1,4 @@
-.PHONY: help all clean test bench build release lint lint-clippy lint-whitaker typecheck fmt check-fmt check-ripgrep check-static-regexes check-verification-ledger check-prover-tools verus-install verus verus-selftest verus-mutation verus-fence-mutation verus-compression-mutation markdownlint nixie mutants test-workflow-contracts interrogate
+.PHONY: help all clean test bench build release lint lint-clippy lint-whitaker typecheck fmt check-fmt check-ripgrep check-static-regexes check-verification-ledger check-prover-tools verus-install verus verus-selftest verus-mutation verus-setext-mutation verus-fence-mutation verus-compression-mutation markdownlint nixie mutants test-workflow-contracts interrogate
 
 APP ?= mdtablefix
 WHITAKER ?= whitaker
@@ -165,6 +165,9 @@ verus-selftest: check-prover-tools ## Confirm Verus rejects the deliberately fal
 
 verus-mutation: check-prover-tools ## Confirm a wrong production classifier decision is rejected
 	VERUS_RUN='$(VERUS_RUN)' scripts/check-classifier-mutation.sh .
+
+verus-setext-mutation: check-prover-tools ## Reject marking only the text of a Setext pair
+	VERUS_RUN='$(VERUS_RUN)' scripts/check-setext-mutation.sh .
 
 verus-fence-mutation: check-prover-tools ## Confirm a wrong production fence closing rule is rejected
 	VERUS_RUN='$(VERUS_RUN)' scripts/check-fence-mutation.sh .

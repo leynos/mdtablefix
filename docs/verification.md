@@ -60,6 +60,32 @@ prefixes. `lemma_setext_prefix_exists` proves non-vacuity for an empty prefix,
 three-space indentation, a single quote and a nested quote, and exercises both
 heading levels for those prefix forms.
 
+For issue #575, `setext_verbatim_mask` proves that every admitted start and its
+immediate successor are protected, and that no other position is marked. The
+existing detector uses `is_setext_pair_seq` and consumes both lines before
+looking for another pair. `make verus-setext-mutation` removes protection from
+the second line and requires the coverage invariant to fail.
+
+`safe_setext_continuation` tests the candidate in the most permissive paragraph
+context. Acceptance excludes `SetextUnderline` under every context for those
+same scalars. The inline fitter declines just the proposed segment layout when
+it would leave an underline word alone. Word preservation by itself cannot
+exclude this case. The break decision `is_canonical_break_seq` refuses an
+underline in the supplied context.
+
+The cross-pass result in `verus/setext_preservation.rs` is conditional.
+`lemma_wrap_keeps_setext_lines` derives adjacent emission from the mask and the
+writer contract of one unchanged line per protected position.
+`lemma_emission_keeps_setext_pairs` proves the induction step for ordered
+underline payloads, and therefore levels, for both passes. A verbatim role
+copies a classified line with its context. Other roles consume non-underlines
+and emit a line that passes the maximal-context test. The proof does not
+establish that every native emission has these roles. Prefix reconstruction, the
+`textwrap` adapter, the detector's list and fence state, and the mapping from
+Rust strings to output intervals remain outside the proof. The issue #562 suite
+checks the real writer, including a width-two paragraph whose middle word is
+`===`. The general document obligations in #488 and #571 remain open.
+
 The break pass builds `canonical_break()` from `canonical_break_chars`; the
 Verus loop postcondition proves the builder returns exactly seventy underscores.
 `lemma_canonical_break_remains_structural` proves that the production
@@ -215,6 +241,8 @@ fails when the blank-tag disjunct is deleted, as
 | Canonical malformed-input repair                       | `canonical_repair`                              | Arbitrary input lines                                                                                                              | None                                                                                                                    | Well-formedness only. The result satisfies `wf`. The normalization and recovery policy is unproved.                                                         |
 | Canonical emitted display width                        | `display_width`                                 | Every UTF-8 string, measured as a whole                                                                                            | `unicode-width` implementation and Unicode width data                                                                   | Unverified external contract: implementation agrees with abstract whole-string width and gives empty text width zero                                        |
 | Structural classification and bounded body offset      | `classify_seq`                                  | All `&[char]` lines and `ClassifyCtxKernel` values                                                                                 | `is_table_delimiter`, `table_cells_are_delimiters`, `is_table_delimiter_cell`, `is_thematic_break`, `ordered_list_item` | Exact `LineClass` and scalar offset (local correctness)                                                                                                     |
+| Setext pair coverage                                   | `setext_verbatim_mask`                          | All start masks                                                                                                                    | Detector supplies starts                                                                                                | Marks precisely both positions of each complete pair                                                                                                        |
+| Inline Setext refusal                                  | `safe_setext_continuation`                      | All scalar lines                                                                                                                   | Shared classifier contracts                                                                                             | Acceptance excludes an underline under every context                                                                                                        |
 | Setext pair acceptance                                 | `is_setext_pair_seq`                            | Candidate and underline with their classifier contexts                                                                             | Same five trusted matcher contracts                                                                                     | Acceptance implies `ParagraphText` candidate and `SetextUnderline` underline (local correctness)                                                            |
 | Setext candidate decision and later-pass refusal       | `is_setext_text_seq`                            | All lines and classifier contexts, including completed `convert_accepted_setext_seq` output                                        | Same five trusted matcher contracts                                                                                     | Acceptance implies `ParagraphText`; therefore the completed `AtxHeading` output is rejected as a candidate (local correctness)                              |
 | Setext underline component predicate                   | `is_setext_underline_seq`                       | All lines and classifier contexts; used by `is_setext_pair_seq`                                                                    | Same five trusted matcher contracts                                                                                     | Acceptance implies `SetextUnderline` (local correctness; component of pair acceptance)                                                                      |

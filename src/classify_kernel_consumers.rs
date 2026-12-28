@@ -121,7 +121,10 @@ verified_kernel_function! {
 /// &ClassifyCtxKernel::default())` returns `true`.
 #[must_use]
 pub(crate) fn is_canonical_break_seq(chars: &[char], ctx: &ClassifyCtxKernel) -> bool;
-ensures(result => result == (crate::spec_classify(chars@, ctx@) == LineClass::ThematicBreak));
+ensures(result =>
+    result == (crate::spec_classify(chars@, ctx@) == LineClass::ThematicBreak),
+    crate::spec_classify(chars@, ctx@) == LineClass::SetextUnderline ==> !result,
+);
 {
     matches!(classify_seq(chars, ctx).class, LineClass::ThematicBreak)
 }
@@ -164,4 +167,55 @@ while (index < 70) invariant(
     index += 1;
 }
 after { result }
+}
+
+verified_loop_function! {
+/// Marks both source positions of every admitted Setext pair.
+///
+/// For example, text starts `[true, false, false]` protect `[true, true, false]`.
+/// The detector consumes the underline with its text, so adjacent pairs
+/// contribute four protected lines and an orphaned underline contributes none.
+pub(crate) fn setext_verbatim_mask(starts: &[bool]) -> Vec<bool>;
+ensures(result =>
+    result@.len() == starts@.len(),
+    forall|i: int| 0 <= i < starts@.len() ==>
+        result@[i] == (starts@[i] || (i > 0 && starts@[i - 1])),
+    forall|i: int| 0 <= i && i + 1 < starts@.len() && starts@[i] ==>
+        result@[i] && result@[i + 1],
+);
+before {
+    let mut result = Vec::new();
+    let mut index = 0usize;
+}
+while (index < starts.len()) invariant(
+    index <= starts@.len(),
+    result@.len() == index,
+    forall|i: int| 0 <= i < index ==>
+        result@[i] == (starts@[i] || (i > 0 && starts@[i - 1])),
+) decreases(starts@.len() - index) {
+    let protect = starts[index] || (index > 0 && starts[index - 1]);
+    result.push(protect);
+    index += 1;
+}
+after { result }
+}
+
+verified_kernel_function! {
+/// Rejects a proposed continuation if any preceding line could make it an underline.
+///
+/// For example, `['=', '=', '=']` is refused even before prefixes are attached.
+pub(crate) fn safe_setext_continuation(chars: &[char]) -> bool;
+ensures(result =>
+    result ==> forall|ctx: crate::ClassifyCtxView|
+        #[trigger] crate::spec_classify(chars@, ctx) != LineClass::SetextUnderline,
+);
+{
+    let context = ClassifyCtxKernel {
+        is_in_fence: false,
+        open_fence: None,
+        previous: Some(LineClass::ParagraphText),
+        prefix_agrees: true,
+    };
+    !is_setext_underline_seq(chars, &context)
+}
 }

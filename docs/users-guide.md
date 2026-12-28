@@ -658,6 +658,10 @@ below it. `--breaks` likewise leaves a `---` underline alone, because it is not
 a thematic break. `--headings` still converts the pair to an ATX heading when
 it is passed.
 
+If wrapping would leave a word such as `===` alone on a line and turn prose
+into a heading, the formatter keeps that segment together even when it exceeds
+the requested width. Other paragraphs still wrap normally.
+
 ```markdown
 Arc Gambit
 ==========
