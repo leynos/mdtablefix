@@ -87,12 +87,14 @@ restores the separator row with widths derived from the final table body.
 `parse_and_validate` calls `data_rows` after `parse_rows` and `clean_rows` have
 recovered and cleaned the logical rows. It removes the separator only when its
 index names an existing row, retaining all other rows in order. `is_pipe_only`
-calls `pipe_only_ascii` for ASCII input; non-ASCII input follows the existing
-Unicode path. The file is included by `verus/lib.rs` as
-`production_projection`, so Verus checks the executable bodies used by the
-table module. Its proof covers this post-recovery projection and the ASCII
-predicate, not row recovery, the Unicode fallback, rendering, or idempotence of
-the full reflow pipeline.
+calls `pipe_only_ascii` for ASCII input. Non-ASCII input must contain a pipe
+and consist solely of pipes and Unicode whitespace. The file is included by
+`verus/lib.rs` as `production_projection`, so Verus checks the executable
+bodies used by the table module. Its proof covers this post-recovery projection
+and the ASCII predicate, not row recovery, the Unicode fallback, rendering, or
+idempotence of the full reflow pipeline. See the
+[architecture](architecture.md) for the processing stages and the
+[verification ledger](verification.md) for the scope of the proofs.
 
 The proof-oriented `table::canonical` module defines a separate, normalized
 `Table` value for local render/parse reasoning. It stores payloads and
