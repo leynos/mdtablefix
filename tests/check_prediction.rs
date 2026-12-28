@@ -209,9 +209,12 @@ fn predict(name: &str, input: &str, flags: &[&str]) -> Result<bool, TestCaseErro
             flags,
             checked.stdout
         );
+        // The fixture uses plain components, but Windows contributes literal
+        // backslashes. Check their encoding independently of the renderer.
+        let report_path = checked.path.replace('\\', "\\\\");
         prop_assert_eq!(
             checked.stdout.trim_end_matches('\n'),
-            format!("{} +{insertions} -{deletions}", checked.path),
+            format!("{report_path} +{insertions} -{deletions}"),
             "{}: the report line must carry the rewrite's own delta under {:?}",
             name,
             flags
