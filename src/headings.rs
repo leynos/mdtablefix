@@ -319,10 +319,8 @@ fn validated_setext_prefix_context(
 /// [`BlockKind::DigitPrefix`] marks a line the wrapper measures specially, not
 /// a block; `2024 revenue` is ordinary paragraph text in Markdown.
 ///
-/// HTML blocks are outside the formatter's grammar and are not screened here.
-/// The only HTML support the project has is the `<table>` conversion in
-/// `crate::html`, which runs before this pass and replaces the lines it
-/// recognizes.
+/// This classifier does not screen HTML blocks. The wrapper gives HTML
+/// openers precedence over candidate Setext pairs.
 fn is_setext_text(
     text: &str,
     candidate_is_paragraph: bool,

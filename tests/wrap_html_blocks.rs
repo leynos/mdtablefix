@@ -63,7 +63,10 @@ fn cli_preserves_image_and_code_blocks(#[case] flags: &[&str]) {
 proptest! {
     #[test]
     fn raw_html_preserves_line_boundaries(
-        body in prop::collection::vec("[a-zA-Z _(){};]{0,80}", 1..16),
+        body in prop::collection::vec(prop_oneof![
+            "[a-zA-Z _(){};]{0,80}",
+            prop::sample::select(vec!["===", "***", "wait...", "|---|---|", "1. item"]).prop_map(str::to_owned),
+        ], 1..16),
         width in 8_usize..81,
     ) {
         let mut lines = vec!["<pre><code>".to_owned()];
@@ -73,4 +76,48 @@ proptest! {
         prop_assert_eq!(&once, &lines);
         prop_assert_eq!(wrap_text(&once, width), lines);
     }
+}
+
+#[rstest]
+#[case::setext("<pre>\n===\none\ntwo\n</pre>")]
+#[case::list("- <pre><code>\n  one\n  two\n  </code></pre>")]
+#[case::nested("- parent\n  - <pre>\n    one\n    two\n    </pre>")]
+#[case::outdent("- <pre>\n  one\n  two")]
+fn raw_blocks_own_setext_and_list_content(#[case] block: &str) {
+    let source = format!("{block}\noutside\nprose");
+    let lines: Vec<_> = source.lines().map(str::to_owned).collect();
+    let once = wrap_text(&lines, 80);
+    assert_eq!(
+        once.join("\n"),
+        format!("{block}\noutside prose"),
+        "only outside prose should join"
+    );
+    assert_eq!(
+        wrap_text(&once, 80),
+        once,
+        "container boundaries must stay stable"
+    );
+}
+
+#[rstest]
+#[case::wrap(&["--wrap"])]
+#[case::fences(&["--wrap", "--fences"])]
+#[case::lists(&["--wrap", "--renumber"])]
+#[case::breaks(&["--wrap", "--breaks"])]
+#[case::ellipsis(&["--wrap", "--ellipsis"])]
+#[case::combined(&["--wrap", "--renumber", "--breaks", "--ellipsis", "--fences"])]
+fn cli_keeps_raw_content_across_passes(#[case] flags: &[&str]) {
+    let source = concat!(
+        "<!--\u{E000}mdtablefix-table-0\u{E001}raw-1-->\n",
+        "<pre>\n===\none\ntwo\n| a | b |\n|---|---|\n| x | y |\nwait...\n***\n</pre>\n",
+        "\n- <pre><code>\n  one\n  two\n  </code></pre>\n",
+        "\n- parent\n  - <pre>\n    one\n    two\n    </pre>\n",
+    );
+    Command::cargo_bin("mdtablefix")
+        .expect("the mdtablefix binary builds")
+        .args(flags)
+        .write_stdin(source)
+        .assert()
+        .success()
+        .stdout(source);
 }

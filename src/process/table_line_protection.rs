@@ -29,7 +29,7 @@ pub(super) fn protect_table_lines(
 }
 
 /// Selects a placeholder prefix that occurs in none of `lines`.
-fn unused_placeholder_prefix(lines: &[String]) -> String {
+pub(super) fn unused_placeholder_prefix(lines: &[String]) -> String {
     let mut nonce = 0_usize;
     loop {
         let candidate = format!("\u{E000}mdtablefix-table-{nonce}\u{E001}");

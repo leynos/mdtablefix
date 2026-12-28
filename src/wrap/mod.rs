@@ -19,6 +19,7 @@ mod continuation;
 mod fence;
 
 mod html_block;
+pub(crate) use html_block::{LiteralLine, LiteralTracker};
 
 mod inline;
 
@@ -128,8 +129,6 @@ struct PreambleLine<'a> {
     inner: &'a str,
     /// The active blockquote nesting depth used by fence tracking.
     depth: usize,
-    /// Whether the line belongs to a Setext heading, text or underline.
-    is_setext: bool,
 }
 
 /// Remove Markdown hard-break markers while retaining whether the break was
@@ -248,12 +247,6 @@ fn handle_line_preamble(
         return true;
     }
 
-    if line.is_setext {
-        // A Setext heading passes through whole; wrapped, it is prose (#562).
-        writer.push_verbatim(state, line.original);
-        return true;
-    }
-
     false
 }
 
@@ -332,7 +325,6 @@ fn wrap_lines(lines: &[String], width: usize) -> Vec<String> {
                 original: line,
                 inner: inner_content,
                 depth: current_depth,
-                is_setext: setext_lines.get(index).copied().unwrap_or(false),
             },
             &mut writer,
             &mut state,
@@ -345,6 +337,12 @@ fn wrap_lines(lines: &[String], width: usize) -> Vec<String> {
 
         if html.opens(inner_content, current_depth, state.allows_html_tag_block()) {
             link_title_window.observe_fence_context();
+            writer.push_verbatim(&mut state, line);
+            continue;
+        }
+
+        // An HTML opener owns any apparent Setext underline in its body.
+        if setext_lines.get(index).copied().unwrap_or(false) {
             writer.push_verbatim(&mut state, line);
             continue;
         }

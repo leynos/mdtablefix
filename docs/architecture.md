@@ -637,12 +637,36 @@ declarations and CDATA include their closing line. Other tags stop before a
 blank line. Leaving the quote ends protection. A fence takes precedence over a
 new HTML opener, and active HTML takes precedence over a new fence.
 
+An HTML opener takes precedence over a possible Setext pair. List markers
+establish a content column for the block. A non-blank outdent ends that
+container before the next line is classified.
+
+For wrapping requests, `process::raw_html` replaces contiguous raw-text regions
+with standalone comments before processing the document. Its `LiteralTracker`
+shares the wrapper's raw-tag, fence and container rules with the break
+formatter. The marker uses the table protection prefix allocator to exclude
+collisions with source text. Only this adapter restores raw regions. A missing,
+altered or duplicated marker discards the transformed result. Keeping a single
+document invocation avoids resetting the footnote map on either side of a raw
+block. The marker represents a block boundary, so the raw region's list markers
+do not participate in renumbering.
+
 The preservation invariant is that each protected input line reaches the
 verbatim writer once, in order. The decision depends on regular expressions,
 quote parsing and the paragraph writer outside the verified kernel. An isolated
 proof of the end condition would leave that boundary untested.
 `tests/wrap_html_blocks.rs` checks the composition through generated raw
 blocks, all seven opening forms and command-line examples.
+
+The idempotence obligation for #692 is that wrapping a standalone raw block
+twice at the same width preserves the original sequence of lines. The domain
+includes quoted and list-contained examples with stable container prefixes. The
+executable boundary is `wrap_text` and the command pipeline from
+`process_stream_inner` through optional `format_breaks`. A Verus proof would
+also need models of the regex recognizers and marker transport. Until then,
+generated second-pass checks and CLI cases with Markdown-shaped bodies remain
+required. This obligation does not assert global idempotence for surrounding
+prose (#494).
 
 ### Tokenizer flow
 
