@@ -227,6 +227,7 @@ project:
 
     ```sh
     cargo clippy --workspace --all-targets --all-features -- -D warnings
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps
     DYLINT_RUSTFLAGS="-D warnings" whitaker --all -- --workspace --all-targets --all-features
     ```
 

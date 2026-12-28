@@ -134,6 +134,9 @@ mod make_reader;
 #[path = "support/policy_reader.rs"]
 mod policy_reader;
 
+#[path = "env_access_policy/workspace.rs"]
+mod workspace;
+
 // The `.ONESHELL` and `.SHELLFLAGS` readers live in their own file, per the
 // repository's 400-line cap.
 #[path = "env_access_policy/shell_guard.rs"]
@@ -247,10 +250,9 @@ fn every_package_denies_the_policy_lints() -> Result<()> {
 /// in the Makefile, including a commented-out command, does not count.
 #[test]
 fn clippy_gate_denies_warnings_across_targets_and_features() -> Result<()> {
-    // `lint` has no recipe of its own; it composes `lint-clippy` and
-    // `lint-whitaker`. The Clippy commands therefore live in `lint-clippy`, and
-    // the composition below is asserted so the public gate cannot be narrowed
-    // to one half without failing here.
+    // `lint` has no recipe of its own; it composes `lint-clippy`,
+    // `lint-rustdoc` and `lint-whitaker`. Check the prerequisite as well as
+    // the recipe so that dropping Clippy from the public gate fails here.
     let prerequisites = target_prerequisites(MAKEFILE, "lint")
         .context("the lint target should be declared once")?;
     ensure!(
