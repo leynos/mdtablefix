@@ -678,6 +678,13 @@ tail that repeats its blockquote marker, and a footnote definition tail stay
 separate blocks. The formatter therefore reaches its final form in one pass, so
 a second run makes no further changes.
 
+In prose, `--wrap` keeps a reference such as `issue #252` with its preceding
+word. The pair may exceed the wrap width if neither word can move separately.
+This avoids creating a line that Markdownlint's MD018 autofix would turn into a
+heading by inserting a space after the hash. An intentional heading such as
+`# 252` still passes through unchanged. The same guard protects quote and list
+markers that a new line would expose.
+
 The wrapper never introduces a new line break inside an inline-code span. When
 joining the span would exceed the configured width and each authored line
 already fits, however, it may retain the authored boundaries inside that span.

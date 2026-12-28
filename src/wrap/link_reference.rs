@@ -121,43 +121,21 @@ impl LinkReferenceMatcher {
 /// so normal wrapping can process them as structural Markdown instead.
 fn is_markdown_prefixed_continuation(line: &str) -> bool {
     let trimmed = line.trim_start();
-    is_bullet_marker(trimmed)
-        || is_ordered_list_marker(trimmed)
-        || trimmed.starts_with('>')
-        || trimmed.starts_with('#')
+    trimmed.starts_with(['>', '#'])
+        || trimmed
+            .split_once(char::is_whitespace)
+            .is_some_and(|(word, _)| is_list_marker_word(word))
 }
 
-/// Return whether `trimmed` starts with a bullet marker followed by whitespace.
-fn is_bullet_marker(trimmed: &str) -> bool {
-    let mut chars = trimmed.chars();
-    matches!(chars.next(), Some('-' | '*' | '+')) && chars.next().is_some_and(char::is_whitespace)
-}
-
-/// Return whether `trimmed` starts with a numeric ordered-list marker.
+/// Recognise a complete marker word, such as `1.` but not `1.5`.
 ///
-/// The marker must end in `.` or `)` and be followed by whitespace; this keeps
-/// URLs and ordinary prose from being treated as list continuations.
-fn is_ordered_list_marker(trimmed: &str) -> bool {
-    let mut end_idx = 0;
-    for (idx, ch) in trimmed.char_indices() {
-        if ch.is_ascii_digit() || matches!(ch, '.' | ')') {
-            end_idx = idx + ch.len_utf8();
-        } else {
-            break;
-        }
-    }
-
-    if end_idx == 0 || !matches!(trimmed.as_bytes()[end_idx - 1], b'.' | b')') {
-        return false;
-    }
-
-    let number = &trimmed[..end_idx - 1];
-    !number.is_empty()
-        && number.bytes().all(|byte| byte.is_ascii_digit())
-        && trimmed[end_idx..]
-            .chars()
-            .next()
-            .is_some_and(char::is_whitespace)
+/// The link continuation scanner supplies a word followed by whitespace.
+/// The inline fitter also protects a marker at the very end of a paragraph.
+pub(super) fn is_list_marker_word(word: &str) -> bool {
+    matches!(word, "-" | "*" | "+")
+        || word.strip_suffix(['.', ')']).is_some_and(|number| {
+            !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
+        })
 }
 
 /// Outcome of observing one line while awaiting a standalone title.
