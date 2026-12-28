@@ -5,8 +5,6 @@
 //! result back into Markdown lines that keep code spans, links, and footnote
 //! references atomic.
 
-use std::ops::Range;
-
 use textwrap::wrap_algorithms::wrap_first_fit;
 use unicode_width::UnicodeWidthStr;
 
@@ -28,11 +26,10 @@ fn glues_to_code_span(token: &str) -> bool { token.len() == 1 && ".?!,:;".contai
 
 /// Appends the token span into the rendered fragment buffer `text`.
 ///
-/// `tokens` supplies the source tokens and `span` identifies the grouped range
-/// to copy. This helper mutates `text` in place and preserves the invariant
-/// that punctuation after code spans keeps its original Markdown spacing.
-fn push_span_text(text: &mut String, tokens: &[String], span: Range<usize>) {
-    for token in &tokens[span] {
+/// The caller supplies the checked, nonempty span. Appending it preserves
+/// the original Markdown spacing for punctuation after code spans.
+fn push_span_text(text: &mut String, span: &[String]) {
+    for token in span {
         if glues_to_code_span(token) && text.trim_end().ends_with('`') {
             text.truncate(text.trim_end_matches(char::is_whitespace).len());
         }
@@ -51,15 +48,14 @@ fn build_fragments(tokens: &[String], observer: &mut ObserverHandle<'_>) -> Vec<
 
     while i < tokens.len() {
         let (group_end, _group_width) = determine_token_span_observed(tokens, i, observer);
-        let span = i..group_end;
-        let text = if tokens[i..group_end]
-            .iter()
-            .all(|token| is_whitespace_token(token))
-        {
-            tokens[span].join("")
+        let Some(span) = tokens.get(i..group_end).filter(|span| !span.is_empty()) else {
+            break;
+        };
+        let text = if span.iter().all(|token| is_whitespace_token(token)) {
+            span.join("")
         } else {
             let mut text = String::new();
-            push_span_text(&mut text, tokens, span);
+            push_span_text(&mut text, span);
             text
         };
         fragments.push(InlineFragment::new_observed(text, observer));
@@ -71,7 +67,7 @@ fn build_fragments(tokens: &[String], observer: &mut ObserverHandle<'_>) -> Vec<
 
 /// Returns whether `line` contains one link fragment.
 fn is_single_link_line(line: &[InlineFragment]) -> bool {
-    line.len() == 1 && line[0].kind == FragmentKind::Link
+    matches!(line, [fragment] if fragment.kind == FragmentKind::Link)
 }
 
 /// Returns the total display width of a fragment line.
@@ -104,7 +100,8 @@ fn split_boundary_link_line(
         return None;
     }
 
-    Some((vec![line[0].clone()], line[1..].to_vec()))
+    let (leading_fragment, rest) = line.split_first()?;
+    Some((vec![leading_fragment.clone()], rest.to_vec()))
 }
 
 /// Returns whether a boundary link fragment should be finalized now.
@@ -162,39 +159,32 @@ fn wrap_buffer(buffer: &[InlineFragment], width: usize) -> Vec<Vec<InlineFragmen
     grouped_lines
 }
 
-/// Splits a boundary link line from its trailing prose and flushes both.
+/// Emit completed lines and retain the final fragments for the next fit.
 ///
-/// Returns whether the boundary split applied. A layout with fewer than two
-/// lines has no penultimate line to compare against, so the split is declined
-/// rather than indexed past the start of the slice.
-fn flush_boundary_link(
-    grouped_lines: &[Vec<InlineFragment>],
-    width: usize,
+/// A whitespace-only wrap can fold away entirely. Like a single line, that
+/// leaves the input buffer untouched. A boundary link completes one extra
+/// line and leaves only its trailing prose in the buffer.
+fn emit_completed_lines(
     lines: &mut Vec<String>,
     buffer: &mut Vec<InlineFragment>,
-) -> bool {
-    let split = grouped_lines
-        .len()
-        .checked_sub(2)
-        .and_then(|penultimate| grouped_lines.get(penultimate))
-        .zip(grouped_lines.last())
-        .and_then(|(previous, line)| split_boundary_link_line(previous, line, width));
-    let Some((link_line, remaining_line)) = split else {
-        return false;
+    mut grouped_lines: Vec<Vec<InlineFragment>>,
+    width: usize,
+) {
+    let Some(last) = grouped_lines.pop() else {
+        return;
     };
-
-    for line in &grouped_lines[..grouped_lines.len() - 1] {
+    let Some(previous) = grouped_lines.last() else {
+        return;
+    };
+    let split = split_boundary_link_line(previous, &last, width);
+    for line in &grouped_lines {
         lines.push(render_line(line, false, !lines.is_empty()));
     }
-    lines.push(render_line(&link_line, false, !lines.is_empty()));
-    *buffer = remaining_line;
-    true
-}
-
-/// Renders every grouped line except the last into `lines`.
-fn flush_all_but_last(grouped_lines: &mut [Vec<InlineFragment>], lines: &mut Vec<String>) {
-    for line in &grouped_lines[..grouped_lines.len() - 1] {
-        lines.push(render_line(line, false, !lines.is_empty()));
+    if let Some((link_line, remaining_line)) = split {
+        lines.push(render_line(&link_line, false, !lines.is_empty()));
+        *buffer = remaining_line;
+    } else {
+        *buffer = last;
     }
 }
 
@@ -214,19 +204,8 @@ fn fit_fragment(
     }
 
     buffer.push(fragment);
-    let mut grouped_lines = wrap_buffer(buffer, width);
-    // A wrap of whitespace-only content can fold away entirely, leaving no
-    // line to split around. Treat that, like a single line, as "nothing to
-    // flush yet" rather than indexing past the start of the layout.
-    if grouped_lines.len() <= 1 {
-        return;
-    }
-    if flush_boundary_link(&grouped_lines, width, lines, buffer) {
-        return;
-    }
-
-    flush_all_but_last(&mut grouped_lines, lines);
-    *buffer = grouped_lines.pop().unwrap_or_default();
+    let grouped_lines = wrap_buffer(buffer, width);
+    emit_completed_lines(lines, buffer, grouped_lines, width);
 }
 
 /// Wraps inline Markdown `text` while reporting classification events to

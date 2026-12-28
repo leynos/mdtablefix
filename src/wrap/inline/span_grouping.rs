@@ -9,8 +9,6 @@
 //! `wrapping` consumes the spans produced here and turns them into fitted
 //! lines; the two are separate modules so each stays a readable size.
 
-use std::ops::Range;
-
 use unicode_width::UnicodeWidthStr;
 
 use super::{
@@ -80,49 +78,6 @@ fn opening_coupling_kind(opener: &str, next: &str) -> Option<SpanKind> {
     }
 }
 
-/// Couples an opening-punctuation token to the atomic span that follows it.
-///
-/// Forward-coupling keeps wrapping from leaving a lone `(` at the end of a line
-/// before inline code or a link. Returns the new exclusive end and the span
-/// kind when coupling happened.
-fn couple_opening_punctuation(
-    tokens: &[String],
-    start: usize,
-    width: &mut usize,
-) -> Option<(usize, SpanKind)> {
-    if !tokens[start].chars().all(is_opening_punct) {
-        return None;
-    }
-    let next = tokens.get(start + 1)?;
-    let kind = opening_coupling_kind(&tokens[start], next)?;
-    *width += UnicodeWidthStr::width(next.as_str());
-    Some((extend_punctuation(tokens, start + 2, width), kind))
-}
-
-/// Couples an adjacent unspaced token to the inline code span that follows it.
-///
-/// A wrap boundary between two unspaced tokens becomes a space when the
-/// formatter rereads the paragraph, so the seam has to stay atomic. The rule is
-/// defined over the token class rather than a spelling: any non-whitespace
-/// token binds to a following code span, which covers `` pre-`code` `` as well
-/// as the emphasis and link seams a hyphen test missed. Whitespace is
-/// deliberately still a break opportunity.
-///
-/// Returns the new exclusive end when coupling happened.
-fn couple_unspaced_before_code(
-    tokens: &[String],
-    start: usize,
-    end: usize,
-    width: &mut usize,
-) -> Option<usize> {
-    let next = tokens.get(end)?;
-    if is_whitespace_token(&tokens[start]) || !is_code_token(next) {
-        return None;
-    }
-    *width += UnicodeWidthStr::width(next.as_str());
-    Some(extend_punctuation(tokens, end + 1, width))
-}
-
 /// Returns the span kind implied by a single token, ignoring punctuation.
 fn first_token_kind(token: &str, observer: &mut ObserverHandle<'_>) -> SpanKind {
     if is_code_token(token) {
@@ -136,59 +91,178 @@ fn first_token_kind(token: &str, observer: &mut ObserverHandle<'_>) -> SpanKind 
     }
 }
 
-/// Classifies the first token of a span and extends it over punctuation.
-///
-/// Returns `None` when the token is ordinary prose, which leaves the span as
-/// the single token it started as.
-fn classify_first_token(
-    tokens: &[String],
-    span: Range<usize>,
-    width: &mut usize,
-    observer: &mut ObserverHandle<'_>,
-) -> Option<(usize, SpanKind)> {
-    if tokens[span.start] == "`" {
-        return Some((merge_code_span(tokens, span.start, width), SpanKind::Code));
-    }
-    let kind = first_token_kind(&tokens[span.start], observer);
-    if kind == SpanKind::General {
-        return None;
-    }
-    Some((extend_punctuation(tokens, span.end, width), kind))
-}
-
-/// Build the first atomic span at `start`, including punctuation and attached
-/// Markdown constructs that cannot be split across a line boundary.
-///
-/// Opening punctuation, unspaced runs before a code span, code spans, links,
-/// bare bracket references, and footnote references are coupled before the
-/// general continuation loop runs. The returned width is the Unicode display
-/// width of that complete candidate.
-fn initial_token_span(
-    tokens: &[String],
-    start: usize,
-    observer: &mut ObserverHandle<'_>,
-) -> (usize, usize, SpanKind) {
-    let mut width = UnicodeWidthStr::width(tokens[start].as_str());
-    let mut end = start + 1;
-    let mut kind = SpanKind::General;
-
-    if let Some((coupled_end, coupled_kind)) = couple_opening_punctuation(tokens, start, &mut width)
-    {
-        end = coupled_end;
-        kind = coupled_kind;
-    } else if let Some(coupled_end) = couple_unspaced_before_code(tokens, start, end, &mut width) {
-        end = coupled_end;
-        kind = SpanKind::Code;
+impl<'a> SpanCursor<'a> {
+    /// Start with the checked first token. Forward coupling must precede
+    /// classification because the first token can itself be an atomic span.
+    fn initial_token_span(
+        tokens: &'a [String],
+        start: usize,
+        first: &str,
+        observer: &mut ObserverHandle<'_>,
+    ) -> Self {
+        let mut cursor = Self {
+            tokens,
+            end: start + 1,
+            width: UnicodeWidthStr::width(first),
+            kind: SpanKind::General,
+        };
+        if !cursor.couple_opening_punctuation(first) {
+            cursor.couple_unspaced_before_code(first);
+        }
+        cursor.classify_first_token(start, first, observer);
+        cursor
     }
 
-    if let Some((classified_end, classified_kind)) =
-        classify_first_token(tokens, start..end, &mut width, observer)
-    {
-        end = classified_end;
-        kind = classified_kind;
+    /// Keep a lone opener with the code, link or reference it introduces.
+    fn couple_opening_punctuation(&mut self, first: &str) -> bool {
+        if !first.chars().all(is_opening_punct) {
+            return false;
+        }
+        let Some(kind) = self
+            .tokens
+            .get(self.end)
+            .and_then(|next| opening_coupling_kind(first, next))
+        else {
+            return false;
+        };
+        self.kind = kind;
+        absorb_token_and_trailing_punctuation(self);
+        true
     }
 
-    (end, width, kind)
+    /// Rejoining an unspaced seam introduces a space, so only whitespace
+    /// may break immediately before a code span.
+    fn couple_unspaced_before_code(&mut self, first: &str) {
+        if !is_whitespace_token(first)
+            && self
+                .tokens
+                .get(self.end)
+                .is_some_and(|next| is_code_token(next))
+        {
+            self.kind = SpanKind::Code;
+            absorb_token_and_trailing_punctuation(self);
+        }
+    }
+
+    /// Plain prose retains the forward coupling chosen above. A bare
+    /// backtick starts a run whose closing delimiter must be scanned.
+    fn classify_first_token(
+        &mut self,
+        start: usize,
+        first: &str,
+        observer: &mut ObserverHandle<'_>,
+    ) {
+        if first == "`" {
+            self.kind = SpanKind::Code;
+            self.end = merge_code_span(self.tokens, start, &mut self.width);
+            return;
+        }
+        let kind = first_token_kind(first, observer);
+        if kind != SpanKind::General {
+            self.kind = kind;
+            self.end = extend_punctuation(self.tokens, self.end, &mut self.width);
+        }
+    }
+
+    /// Couples a whitespace run to the span when the following token requires it.
+    ///
+    /// Returns `false` when the run ends the span, which stops grouping.
+    fn couple_whitespace(&mut self, token: &str, observer: &mut ObserverHandle<'_>) -> bool {
+        let next_token = self.tokens.get(self.end + 1);
+        let following_token = self.tokens.get(self.end + 2);
+        let should_couple =
+            should_couple_whitespace(self.kind, next_token, following_token, observer);
+        emit_whitespace_footnote_coupling(
+            CouplingReport {
+                tokens: self.tokens,
+                end: self.end,
+                kind: self.kind,
+                coupled: should_couple,
+            },
+            observer,
+        );
+        if !should_couple {
+            return false;
+        }
+        self.width += UnicodeWidthStr::width(token);
+        self.end += 1;
+        true
+    }
+
+    /// Absorbs a trailing punctuation token when the span is atomic.
+    ///
+    /// Returns `false` when the span is plain prose, which stops grouping.
+    fn absorb_trailing_punctuation(&mut self, token: &str) -> bool {
+        if !matches!(
+            self.kind,
+            SpanKind::Code | SpanKind::Link | SpanKind::FootnoteRef
+        ) {
+            return false;
+        }
+        self.width += UnicodeWidthStr::width(token);
+        self.end += 1;
+        true
+    }
+
+    /// Couples an adjacent link, bracket reference, or footnote marker.
+    ///
+    /// Returns `false` when the token starts a new span instead.
+    fn couple_adjacent_atomic(&mut self, observer: &mut ObserverHandle<'_>) -> bool {
+        if try_couple_inline_link_after_opener(self) {
+            return true;
+        }
+
+        // A bare bracket reference couples to its opener for the same reason
+        // footnote markers do: the opener can follow an atomic span directly, and
+        // leaving `[` in the preceding span would strand it at a line end.
+        if try_couple_bracketed_reference(self) {
+            return true;
+        }
+
+        // Footnote markers must be coupled before consecutive link/code chaining;
+        // otherwise `[^N]` stays a separate wrap token even when punctuation is
+        // already attached to the preceding atomic span. The report describes the
+        // decision, so it is built before the coupling moves the cursor.
+        let report = CouplingReport {
+            tokens: self.tokens,
+            end: self.end,
+            kind: self.kind,
+            coupled: false,
+        };
+        let coupled = try_couple_footnote_reference(self, observer);
+        emit_footnote_reference_coupling(CouplingReport { coupled, ..report }, observer);
+        coupled
+    }
+
+    /// Absorbs a chained link or code token of the same kind as the span.
+    ///
+    /// Returns `false` when the token does not continue the span.
+    fn absorb_chained_atomic(&mut self, token: &str) -> bool {
+        let same_kind = match self.kind {
+            SpanKind::Link => looks_like_link(token),
+            SpanKind::Code => is_code_token(token),
+            SpanKind::General | SpanKind::FootnoteRef | SpanKind::BracketedRef => false,
+        };
+        if same_kind {
+            absorb_token_and_trailing_punctuation(self);
+        }
+        same_kind
+    }
+
+    /// Each successful transition advances the exclusive end. The borrowed
+    /// token comes from the source stream and remains valid as the cursor moves.
+    fn advance(&mut self, observer: &mut ObserverHandle<'_>) -> bool {
+        let Some(token) = self.tokens.get(self.end) else {
+            return false;
+        };
+        if is_whitespace_token(token) {
+            return self.couple_whitespace(token, observer);
+        }
+        if is_trailing_punctuation_token(token) {
+            return self.absorb_trailing_punctuation(token);
+        }
+        self.couple_adjacent_atomic(observer) || self.absorb_chained_atomic(token)
+    }
 }
 
 /// Finds the next logical token group starting at `start`.
@@ -196,116 +270,11 @@ fn initial_token_span(
 /// `tokens` is the segmented inline token stream and `start` is the first
 /// token in the next candidate group. The return value is `(end, width)`,
 /// where `end` is the exclusive end index of the grouped inline code span,
-/// link, or plain fragment, and `width` is its Unicode display width. This
-/// helper assumes `start < tokens.len()` and will panic if called out of
-/// bounds.
+/// link, or plain fragment, and `width` is its Unicode display width. An absent
+/// first token returns `(start, 0)`, even for `usize::MAX`.
 #[cfg(test)]
 pub(in crate::wrap) fn determine_token_span(tokens: &[String], start: usize) -> (usize, usize) {
     determine_token_span_observed(tokens, start, &mut None)
-}
-
-/// Couples a whitespace run to the span when the following token requires it.
-///
-/// Returns `false` when the run ends the span, which stops grouping.
-fn couple_whitespace(cursor: &mut SpanCursor<'_>, observer: &mut ObserverHandle<'_>) -> bool {
-    let next_token = cursor.tokens.get(cursor.end + 1);
-    let following_token = cursor.tokens.get(cursor.end + 2);
-    let should_couple =
-        should_couple_whitespace(cursor.kind, next_token, following_token, observer);
-    emit_whitespace_footnote_coupling(
-        CouplingReport {
-            tokens: cursor.tokens,
-            end: cursor.end,
-            kind: cursor.kind,
-            coupled: should_couple,
-        },
-        observer,
-    );
-    if !should_couple {
-        return false;
-    }
-    cursor.width += UnicodeWidthStr::width(cursor.tokens[cursor.end].as_str());
-    cursor.end += 1;
-    true
-}
-
-/// Absorbs a trailing punctuation token when the span is atomic.
-///
-/// Returns `false` when the span is plain prose, which stops grouping.
-fn absorb_trailing_punctuation(cursor: &mut SpanCursor<'_>) -> bool {
-    if !matches!(
-        cursor.kind,
-        SpanKind::Code | SpanKind::Link | SpanKind::FootnoteRef
-    ) {
-        return false;
-    }
-    cursor.width += UnicodeWidthStr::width(cursor.tokens[cursor.end].as_str());
-    cursor.end += 1;
-    true
-}
-
-/// Couples an adjacent link, bracket reference, or footnote marker.
-///
-/// Returns `false` when the token starts a new span instead.
-fn couple_adjacent_atomic(cursor: &mut SpanCursor<'_>, observer: &mut ObserverHandle<'_>) -> bool {
-    if try_couple_inline_link_after_opener(cursor) {
-        return true;
-    }
-
-    // A bare bracket reference couples to its opener for the same reason
-    // footnote markers do: the opener can follow an atomic span directly, and
-    // leaving `[` in the preceding span would strand it at a line end.
-    if try_couple_bracketed_reference(cursor) {
-        return true;
-    }
-
-    // Footnote markers must be coupled before consecutive link/code chaining;
-    // otherwise `[^N]` stays a separate wrap token even when punctuation is
-    // already attached to the preceding atomic span. The report describes the
-    // decision, so it is built before the coupling moves the cursor.
-    let report = CouplingReport {
-        tokens: cursor.tokens,
-        end: cursor.end,
-        kind: cursor.kind,
-        coupled: false,
-    };
-    let coupled = try_couple_footnote_reference(cursor, observer);
-    emit_footnote_reference_coupling(CouplingReport { coupled, ..report }, observer);
-    coupled
-}
-
-/// Absorbs a chained link or code token of the same kind as the span.
-///
-/// Returns `false` when the token does not continue the span.
-fn absorb_chained_atomic(cursor: &mut SpanCursor<'_>) -> bool {
-    let token = &cursor.tokens[cursor.end];
-    if cursor.kind == SpanKind::Link && looks_like_link(token) {
-        absorb_token_and_trailing_punctuation(cursor);
-        return true;
-    }
-    if cursor.kind == SpanKind::Code && is_code_token(token) {
-        absorb_token_and_trailing_punctuation(cursor);
-        return true;
-    }
-    false
-}
-
-/// Extends the span by one grouping decision.
-///
-/// Returns `false` when the span cannot grow further, which ends the grouping
-/// loop.
-fn extend_span(cursor: &mut SpanCursor<'_>, observer: &mut ObserverHandle<'_>) -> bool {
-    let token = &cursor.tokens[cursor.end];
-    if is_whitespace_token(token) {
-        return couple_whitespace(cursor, observer);
-    }
-    if is_trailing_punctuation_token(token) {
-        return absorb_trailing_punctuation(cursor);
-    }
-    if couple_adjacent_atomic(cursor, observer) {
-        return true;
-    }
-    absorb_chained_atomic(cursor)
 }
 
 /// Finds the next logical token group starting at `start`, reporting the
@@ -316,8 +285,8 @@ fn extend_span(cursor: &mut SpanCursor<'_>, observer: &mut ObserverHandle<'_>) -
 /// is the exclusive end index of the grouped inline code span, link, date
 /// sequence, or plain fragment, and `width` is its Unicode display width.
 ///
-/// Like [`determine_token_span`], this assumes `start < tokens.len()` and
-/// panics if called out of bounds.
+/// A missing first token returns `(start, 0)` before any arithmetic or
+/// observation. For example, an empty stream at zero yields `(0, 0)`.
 ///
 /// Events are reported only when `observer` is `Some`; with `None` the grouping
 /// is identical and nothing is emitted, because the observer is a diagnostics
@@ -331,6 +300,9 @@ pub(in crate::wrap::inline) fn determine_token_span_observed(
     start: usize,
     observer: &mut ObserverHandle<'_>,
 ) -> (usize, usize) {
+    let Some(first) = tokens.get(start) else {
+        return (start, 0);
+    };
     if let Some((end, width)) = date_token_span(tokens, start, observer) {
         if let Some(observer) = observer.as_deref_mut() {
             observer.observe(Event::DateSequenceGrouped { start, end, width });
@@ -338,13 +310,7 @@ pub(in crate::wrap::inline) fn determine_token_span_observed(
         return (end, width);
     }
 
-    let (end, width, kind) = initial_token_span(tokens, start, observer);
-    let mut cursor = SpanCursor {
-        tokens,
-        end,
-        width,
-        kind,
-    };
-    while cursor.end < tokens.len() && extend_span(&mut cursor, observer) {}
+    let mut cursor = SpanCursor::initial_token_span(tokens, start, first, observer);
+    while cursor.advance(observer) {}
     (cursor.end, cursor.width)
 }
