@@ -473,7 +473,11 @@ regular file but not one inside the selection, and it is skipped rather than
 written through the link. Git-selected files are processed relative to the
 working directory opened at selection. If an ancestor later points outside that
 directory, the tool refuses the redirected access and reports an error. A link
-within the tree retains its selected canonical destination. See
+within the tree retains its selected canonical destination. Git processing
+checks the root, parent and file identities again before reading and before
+requesting replacement. A detected change is an error. These checks cannot lock
+directory entries against concurrent moves. Keep the working tree stable during
+a run, including while a replacement is being committed. See
 [Selecting files from Git](#selecting-files-from-git).
 
 ## Footnote conversion

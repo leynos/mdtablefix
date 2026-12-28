@@ -20,8 +20,8 @@
 
 mod reporting;
 mod run;
+pub(crate) mod selection;
 mod source;
-
 use anyhow::{Context, anyhow};
 use camino::Utf8Path;
 use cap_std::fs_utf8::Dir;
@@ -36,7 +36,10 @@ pub(crate) use run::execute;
 // tests, which pin their behaviour from `src/main_tests.rs`.
 #[cfg(test)]
 pub(crate) use run::{format_stdin, open_file_parent, render_stdin_output};
-pub use source::{Assessment, FileInput, Inputs, ReadOnlyDir, assess, write_back};
+use selection::GitBinding;
+#[cfg(test)]
+pub use source::assess;
+pub use source::{Assessment, FileInput, Inputs, ReadOnlyDir, write_back};
 
 use crate::select::{
     ConflictGuard,
@@ -67,6 +70,7 @@ pub type Formatter = dyn Fn(&SourceDocument<'_>) -> String + Sync;
 /// Returns an error if the file cannot be read; under [`Mode::InPlace`], if it
 /// carries conflict markers and the guard's repository state refuses it, if
 /// that state cannot be read, or if the file cannot be rewritten.
+#[cfg(test)]
 pub fn analyse(
     mode: Mode,
     guard: &ConflictGuard,
@@ -74,6 +78,27 @@ pub fn analyse(
     display_path: &Utf8Path,
     storage_key: &Utf8Path,
     format: &Formatter,
+) -> anyhow::Result<(FileReport, String)> {
+    analyse_bound(
+        mode,
+        guard,
+        directory,
+        display_path,
+        storage_key,
+        format,
+        None,
+    )
+}
+
+/// Dispatch with the Git identity checks, or without them for named inputs.
+fn analyse_bound(
+    mode: Mode,
+    guard: &ConflictGuard,
+    directory: &Dir,
+    display_path: &Utf8Path,
+    storage_key: &Utf8Path,
+    format: &Formatter,
+    binding: Option<&GitBinding>,
 ) -> anyhow::Result<(FileReport, String)> {
     // Listing comes first, and reads nothing. The path *is* the report, so
     // there is nothing an assessment could add, and opening the file would
@@ -97,7 +122,7 @@ pub fn analyse(
             .try_clone()
             .with_context(|| format!("duplicating the capability on {storage_key}"))?,
     );
-    let assessment = assess(&readable, storage_key, format)?;
+    let assessment = source::assess_bound(&readable, storage_key, format, binding)?;
     report_line_endings(assessment.counts, "file", Some(display_path.as_str()));
     let is_changed = assessment.is_changed();
     // The counting diff is not asked to work on byte-equal texts: the byte
@@ -129,7 +154,7 @@ pub fn analyse(
                 display_path,
                 storage_key,
                 &assessment,
-                marker_state(&assessment.original),
+                binding,
             )?;
             String::new()
         }
@@ -169,7 +194,7 @@ pub fn analyse(
 /// work this run never saw. Failing is the honest answer — the user asked for a
 /// rewrite that did not happen — and the message names the file and the reason.
 ///
-/// Extracted from [`analyse`] so each refusal reads as one decision rather than
+/// Extracted from [`analyse_bound`] so each refusal reads as one decision rather than
 /// as two clusters nested inside a mode dispatch.
 fn rewrite_in_place(
     guard: &ConflictGuard,
@@ -177,14 +202,18 @@ fn rewrite_in_place(
     display_path: &Utf8Path,
     storage_key: &Utf8Path,
     assessment: &Assessment,
-    markers: ConflictMarkerState,
+    binding: Option<&GitBinding>,
 ) -> anyhow::Result<()> {
+    let markers = marker_state(&assessment.original);
     if markers == ConflictMarkerState::Present && refuses(markers, guard.operation_state()?) {
         return Err(anyhow!(
             "refusing to rewrite {display_path}: it contains conflict markers and a merge, \
              rebase, revert, or cherry-pick is in progress. Resolve it first, or pass \
              --allow-conflicted to rewrite it anyway."
         ));
+    }
+    if let Some(selected) = binding {
+        selected.verify(directory, storage_key)?;
     }
     if !write_back(directory, storage_key, assessment)? {
         return Err(anyhow!(

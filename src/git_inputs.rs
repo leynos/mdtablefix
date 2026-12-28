@@ -13,11 +13,15 @@
 use std::sync::Arc;
 
 use camino::{Utf8Path, Utf8PathBuf};
-use cap_std::{ambient_authority, fs_utf8::Dir};
 
 use crate::{
     config::Settings,
-    driver::{FileInput, Inputs, Mode},
+    driver::{
+        FileInput,
+        Inputs,
+        Mode,
+        selection::{GitBinding, GitRoot},
+    },
     select::{
         ConflictGuard,
         fs_probe::AmbientPathProbe,
@@ -142,14 +146,12 @@ pub fn resolve(
     mode: Mode,
     working_directory: &Utf8Path,
 ) -> Result<GitSelection, GitInputsError> {
-    let root = Arc::new(Dir::open_ambient_dir(
-        working_directory,
-        ambient_authority(),
-    )?);
+    let root = Arc::new(GitRoot::open(working_directory)?);
     let canonical_root = working_directory.canonicalize_utf8()?;
     let extensions = settings.md_exts.clone();
     let listing = GitLsFiles::new(settings.include_untracked).list_candidates(working_directory)?;
 
+    root.verify()?;
     let candidates: Vec<CandidatePath> = listing
         .paths
         .iter()
@@ -160,6 +162,7 @@ pub fn resolve(
         &extensions,
         &AmbientPathProbe::new(working_directory),
     )?;
+    root.verify()?;
     let selection = SelectionStatistics {
         candidates: listing.paths.len(),
         selected: selected.len(),
@@ -171,14 +174,16 @@ pub fn resolve(
             selected_input(
                 &root,
                 &canonical_root,
-                candidate,
+                &candidate,
                 Utf8Path::new(identity.as_str()),
             )
         })
         .collect::<Result<Vec<_>, ProbeFailure>>()?;
+    let guard = guard(settings, mode, working_directory)?;
+    root.verify()?;
     Ok(GitSelection {
         inputs: Inputs::Files(files),
-        guard: guard(settings, mode, working_directory)?,
+        guard,
         skipped_non_utf8: listing.skipped_non_utf8,
         selection,
     })
@@ -189,27 +194,19 @@ pub fn resolve(
 /// For example, an alias `docs/a.md` can display that spelling while the
 /// selected file is accessed through `manual/a.md` below the same root.
 fn selected_input(
-    root: &Arc<Dir>,
+    root: &Arc<GitRoot>,
     canonical_root: &Utf8Path,
-    candidate: CandidatePath,
+    candidate: &CandidatePath,
     identity: &Utf8Path,
 ) -> Result<FileInput, ProbeFailure> {
     let relative = identity
         .strip_prefix(canonical_root)
         .map_err(|error| ProbeFailure::unreadable(candidate.clone(), error.to_string()))?;
-    let metadata = root
-        .symlink_metadata(relative)
+    let binding = GitBinding::select(Arc::clone(root), relative)
         .map_err(|error| ProbeFailure::unreadable(candidate.clone(), error.to_string()))?;
-    if !metadata.is_file() {
-        return Err(ProbeFailure::unreadable(
-            candidate,
-            "selected path is no longer a regular file".to_owned(),
-        ));
-    }
     Ok(FileInput::Git {
         display: Utf8PathBuf::from(candidate.as_str()),
-        root: Arc::clone(root),
-        relative: relative.to_owned(),
+        binding,
     })
 }
 

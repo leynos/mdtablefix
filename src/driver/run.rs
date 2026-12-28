@@ -25,7 +25,7 @@ use super::{
     Formatter,
     Inputs,
     Mode,
-    analyse,
+    analyse_bound,
     exit_status,
     in_argument_order,
     report_line_endings,
@@ -56,23 +56,6 @@ pub(crate) fn open_file_parent(path: &Utf8Path) -> anyhow::Result<(Dir, Utf8Path
         .with_context(|| format!("opening {parent}"))?;
 
     Ok((directory, Utf8PathBuf::from(file_name)))
-}
-
-/// Resolve a selected parent beneath the retained root and validate its leaf.
-///
-/// For `docs/a.md`, the handle returned for `docs` owns both assessment and
-/// replacement of `a.md`. A changed ancestor cannot redirect the second step.
-fn open_selected_parent(root: &Dir, relative: &Utf8Path) -> anyhow::Result<(Dir, Utf8PathBuf)> {
-    let name = relative.file_name().context("missing Git file name")?;
-    let directory = match relative.parent().filter(|path| !path.as_str().is_empty()) {
-        Some(parent) => root.open_dir(parent)?,
-        None => root.try_clone()?,
-    };
-    anyhow::ensure!(
-        directory.symlink_metadata(name)?.is_file(),
-        "selected path is no longer a regular file"
-    );
-    Ok((directory, Utf8PathBuf::from(name)))
 }
 
 /// Renders standard-input output.
@@ -118,12 +101,15 @@ fn analyse_one(
 ) -> anyhow::Result<(mdtablefix::report::FileReport, String)> {
     let path = input.display_path();
     let opened = match input {
-        FileInput::Named(path) => open_file_parent(path),
-        FileInput::Git { root, relative, .. } => open_selected_parent(root, relative),
+        FileInput::Named(path) => open_file_parent(path).map(|pair| (pair, None)),
+        FileInput::Git { binding, .. } => binding
+            .open()
+            .map(|pair| (pair, Some(binding)))
+            .map_err(anyhow::Error::from),
     };
     opened
-        .and_then(|(directory, storage_key)| {
-            analyse(mode, guard, &directory, path, &storage_key, format)
+        .and_then(|((directory, storage_key), binding)| {
+            analyse_bound(mode, guard, &directory, path, &storage_key, format, binding)
         })
         .with_context(|| format!("{} {}", mode.verb(), path))
 }

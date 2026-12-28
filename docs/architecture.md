@@ -970,8 +970,21 @@ capability. Each `FileInput::Git` shares the root handle and retains its
 original spelling for reports. In-tree aliases therefore resolve to the
 selected canonical name. The driver opens each parent beneath that root, checks
 the leaf again and uses the same parent handle for assessment and replacement.
-Only positional inputs use `open_file_parent`. The selection pins a directory,
-not the contents of a file or a snapshot of the tree.
+Only positional inputs use `open_file_parent`.
+
+The Git adapter owns `GitRoot` and `GitBinding`. The former compares the
+working directory with the retained handle after listing, probing and guard
+resolution. The latter records the canonical destination and parent and leaf
+identities without retaining a descriptor per file. The driver checks these
+identities again before reading through the matched handle and before
+requesting conditional replacement. The `cap-fs-ext` companion supplies
+portable device and file numbers from capability metadata. Windows uses a
+zero-access handle for leaf identity so listing needs no document data.
+
+These are point-in-time checks. Git and the probe still consume ambient paths.
+Checks cannot detect a change reversed between observations or serialize an
+external rename with the final I/O. Directory handles follow moved objects. The
+working tree must remain stable during processing.
 
 Listing short-circuits before reading any document: `--list-files` renders the
 path and stops, so it reports a document it could not have parsed, including

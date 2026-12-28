@@ -36,12 +36,13 @@ fn git_fixture() -> Result<(tempfile::TempDir, cap_std::fs_utf8::Dir)> {
     Ok((temp, fixture))
 }
 
-/// Between selection and dispatch the original directory either remains
-/// available or is replaced by a link to a sibling temporary directory.
+/// Check ordinary processing before substituting an ancestor or the leaf.
 #[rstest]
-#[case::check(Mode::Check)]
-#[case::write(Mode::InPlace)]
-fn git_inputs_keep_their_root(no_opts: FormatOpts, #[case] mode: Mode) -> Result<()> {
+fn git_inputs_keep_their_root(
+    no_opts: FormatOpts,
+    #[values(Mode::Check, Mode::InPlace)] mode: Mode,
+    #[values("outside", "inside", "leaf", "root")] change: &str,
+) -> Result<()> {
     let (temp, fixture) = git_fixture()?;
     let root = as_utf8(temp.path())?.join("repo");
     let settings = Settings {
@@ -69,22 +70,41 @@ fn git_inputs_keep_their_root(no_opts: FormatOpts, #[case] mode: Mode) -> Result
         selected.selection.selected, 1,
         "the same file must still be selected"
     );
-    fixture.rename("repo/docs", &fixture, "repo/original")?;
-    fixture.symlink("../sibling", "repo/docs")?;
+    match change {
+        "outside" => {
+            fixture.rename("repo/docs", &fixture, "repo/original")?;
+            fixture.symlink("../sibling", "repo/docs")?;
+        }
+        "inside" => {
+            fixture.rename("repo/docs", &fixture, "repo/original")?;
+            fixture.rename("sibling", &fixture, "repo/other")?;
+            fixture.symlink("other", "repo/docs")?;
+        }
+        "leaf" => {
+            fixture.rename("repo/docs/guide.md", &fixture, "repo/docs/old.md")?;
+            fixture.write("repo/docs/guide.md", SIBLING)?;
+        }
+        "root" => {
+            fixture.rename("repo", &fixture, "original")?;
+            fixture.create_dir_all("repo/docs")?;
+            fixture.write("repo/docs/guide.md", SIBLING)?;
+        }
+        _ => anyhow::bail!("unknown fixture variation"),
+    }
     assert_eq!(
         fixture.read_to_string("repo/docs/guide.md")?,
         SIBLING,
-        "the substituted name must reach the sibling from the enclosing fixture"
+        "the substituted name must reach the alternate document"
     );
     assert_eq!(
         execute(mode, &selected.guard, selected.inputs, no_opts)?,
         ExitStatus::Error,
-        "processing must reject the changed ancestor before assessment"
+        "processing must reject the changed destination before assessment"
     );
     assert_eq!(
-        fixture.read_to_string("sibling/guide.md")?,
+        fixture.read_to_string("repo/docs/guide.md")?,
         SIBLING,
-        "no mode may replace a document outside the selected root"
+        "no mode may replace the alternate document"
     );
     Ok(())
 }

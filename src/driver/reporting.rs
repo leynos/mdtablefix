@@ -172,7 +172,7 @@ pub(super) fn render_diff(
 ///
 /// It takes the counts the pure `count_line_endings` query already produced, so
 /// no query emits events and only the boundary that acts on the answer logs it:
-/// [`analyse`](super::analyse) for a file, and `format_stdin` for standard
+/// [`analyse_bound`](super::analyse_bound) for a file, and `format_stdin` for standard
 /// input. It is `pub` because the crate root is not a descendant of this module
 /// and cannot see a private item, not because the library exposes it.
 pub fn report_line_endings(counts: LineEndingCounts, operation: &str, path: Option<&str>) {
