@@ -202,6 +202,12 @@ That is an infrastructure failure, not a proof result, and the gates correctly
 refused to count it. Adding a production module to `verus/lib.rs` now needs no
 change to any gate.
 
+The local `make verus-ellipsis-mutation` control uses the same mirror and
+pinned runner. It adds one to the residual dot count and requires the remainder
+postcondition in the production emitter to fail. Six dots would gain a single
+unwanted dot. Five would leave three residual dots, enough for a second
+normalization to change the result.
+
 The pull-request workflow runs `make verus`, `make verus-selftest`,
 `make verus-mutation`, `make verus-fence-mutation`,
 `make verus-compression-mutation`, `make verus-emission-mutation`,
