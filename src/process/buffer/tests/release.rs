@@ -73,6 +73,8 @@ fn flush_table_passes_lines_through_reflow() {
 
 #[rstest]
 fn finish_flushes_a_table_that_ends_at_end_of_input(#[from(new_buffer)] mut buffer: ProcessBuffer) {
+    buffer_table_lines(&mut buffer, &owned(&["| earlier |"]));
+    buffer.push_verbatim("between");
     buffer_table_lines(
         &mut buffer,
         &owned(&["| a | b |", "| --- | --- |", "| 1 | 2 |"]),
@@ -82,12 +84,18 @@ fn finish_flushes_a_table_that_ends_at_end_of_input(#[from(new_buffer)] mut buff
 
     assert_eq!(
         result,
-        owned(&["| a   | b   |", "| --- | --- |", "| 1   | 2   |"]),
+        owned(&[
+            "| earlier |",
+            "between",
+            "| a   | b   |",
+            "| --- | --- |",
+            "| 1   | 2   |"
+        ]),
         "finish should flush and reflow a table at end of input",
     );
     assert_eq!(
         table_markers,
-        vec![true; result.len()],
+        vec![false, false, true, true, true],
         "finish should preserve table markers for every output line",
     );
 }

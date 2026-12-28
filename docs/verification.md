@@ -9,13 +9,13 @@ connects it to the production function.
 ## Current status
 
 The proofs run under Verus `0.2026.09.06.8dea4a2`, the release pinned in
-`tools/verus/VERSION`. With the canonical table kernel, `make verus` reports
-355 verified items and zero errors. The previous total was 234. Three of those
-were `#722`'s split of the open-text classifier into the independently
-contracted `is_setext_follow_up`, `continues_quote_prefix`, and
-`within_indent_run`, and two are the region-sequence witnesses
-`lemma_witness_four_backtick_block_region_sequence` and
-`lemma_witness_short_closer_keeps_the_tail_literal`, so the count was five
+`tools/verus/VERSION`. With buffer conservation, `make verus` reports 362
+verified items and zero errors, up from 355 with the canonical table kernel.
+The previous total was 234. Three of those were `#722`'s split of the open-text
+classifier into the independently contracted `is_setext_follow_up`,
+`continues_quote_prefix`, and `within_indent_run`, and two are the
+region-sequence witnesses `lemma_witness_four_backtick_block_region_sequence`
+and `lemma_witness_short_closer_keeps_the_tail_literal`, so the count was five
 higher than the 229 recorded when the branch's earlier proofs were written.
 Most of the increase over the base revision's 176 is the fence-normalization
 document theorem, its composition lemmas, and its witnesses. Under the previous
@@ -206,10 +206,29 @@ weakened to `true` silently loses. Both are load-bearing: the second is what
 fails when the blank-tag disjunct is deleted, as
 `make verus-blank-tag-mutation` demonstrates.
 
+### Buffer conservation
+
+The production `TableRun` in `src/process/buffer/chunks.rs` transfers raw
+candidate lines to the renderer. The ghost cursor in `verus/buffer_spec.rs`
+counts accepted candidate lines. Previously released lines plus the pending run
+equal the source prefix at that cursor. Each push advances the cursor, each
+flush transfers exactly the pending suffix, and final release at end of input
+leaves no pending lines. Applying the same abstract transformation to either
+complete sequence gives the same result. This local proof requires no external
+contracts. It excludes classification, rendering, marker generation, and
+cross-pass or byte equality.
+
+`lemma_buffer_reaches_nonempty_output` exercises two singleton runs separated
+by a flush. `make verus-buffer-mutation` skips the final flush in a copy of the
+production kernel and checks both violated postconditions.
+
 ## Claim ledger
 
 | Claim                                                  | Executable function                             | Input domain                                                                                                                       | Unverified external contracts                                                                                           | Result class                                                                                                                                                |
 | ------------------------------------------------------ | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Buffer append                                          | `push_line`                                     | Any candidate state and line                                                                                                       | None                                                                                                                    | Local correctness. Append one line in order.                                                                                                                |
+| Intermediate buffer release                            | `flush`                                         | Any candidate state                                                                                                                | None                                                                                                                    | Local correctness. Transfer the pending run exactly once.                                                                                                   |
+| Final buffer release                                   | `finish`                                        | Any candidate state                                                                                                                | None                                                                                                                    | Local correctness. Release the complete suffix and leave no pending lines.                                                                                  |
 | Canonical table rendering                              | `canonical_render`                              | Well-formed tables with rectangular rows, at least one column, one alignment per column, edge-space-free payloads, and no CR or LF | `display_width` whole-string measurement contract                                                                       | Local functional correctness: executable body refines the render specification; the round-trip theorem composes render and parse                            |
 | Canonical table parsing                                | `canonical_parse`                               | Rendered line sequences with a header, delimiter row, rectangular body, arbitrary payload characters except CR and LF              | None                                                                                                                    | Local functional correctness: executable body refines the parse specification; `parse(render(t)) == Some(t)` for every well-formed table                    |
 | Canonical malformed-input repair                       | `canonical_repair`                              | Arbitrary input lines                                                                                                              | None                                                                                                                    | Well-formedness only. The result satisfies `wf`. The normalization and recovery policy is unproved.                                                         |
