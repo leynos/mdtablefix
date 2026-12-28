@@ -53,8 +53,8 @@ where
     let (directory, name) = open_parent(path)?;
     let text = directory.read_to_string(&name)?;
     let document = SourceDocument::parse(&text);
-    let path_text = path.to_string_lossy();
-    report_line_endings(document.counts(), operation, path_text.as_ref());
+    let path_text = crate::report::escape_path(path);
+    report_line_endings(document.counts(), operation, &path_text);
     let lines: Vec<String> = document.body().lines().map(str::to_owned).collect();
     let fixed = f(&lines);
     if !replace_file_if_unchanged(&directory, &name, &text, &document.render(&fixed))? {

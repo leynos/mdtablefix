@@ -261,3 +261,28 @@ fn configuration_refusals_escape_the_selected_name() {
         );
     }
 }
+
+/// Aggregation must preserve both native paths and the loader's error order.
+#[cfg(unix)]
+#[test]
+fn aggregated_file_errors_preserve_native_names() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+    use ortho_config::OrthoError;
+
+    let errors = [b"a\xff".as_slice(), b"b\n"].map(|name| OrthoError::File {
+        path: PathBuf::from(OsStr::from_bytes(name)),
+        source: Box::new(std::io::Error::other("unreadable")),
+    });
+    let error = ConfigError::Merge(OrthoError::aggregate(errors).into());
+
+    assert_eq!(
+        error.to_string(),
+        concat!(
+            "cannot resolve configuration: multiple configuration errors:\n",
+            "1: Configuration file error in 'a\\xff': unreadable\n",
+            "2: Configuration file error in 'b\\n': unreadable"
+        ),
+        "each file must keep its own escaped name and explanation"
+    );
+}

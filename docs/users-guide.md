@@ -99,6 +99,13 @@ four lowercase hexadecimal digits respectively. Valid text around these units
 follows the same escaping rules. For example, `bad\xff.md` contains byte FF on
 Unix, while `bad\\xff.md` names a literal backslash followed by `xff.md`.
 
+The same encoding applies to paths in configuration file errors, including each
+file named in a group of errors, and to library rewrite errors when a file
+changes during formatting. A parser explanation may still span several lines.
+The Git error relay trims runs of controls and line or paragraph separators at
+either end and replaces each internal run with one space. This includes
+bidirectional controls.
+
 ### Selecting files from Git
 
 `--git` takes the file list from Git rather than from the command line. It may

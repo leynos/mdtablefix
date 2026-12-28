@@ -190,7 +190,7 @@ pub enum ConfigError {
         path: std::path::PathBuf,
     },
     /// The layered merge rejected the combination of sources.
-    #[error("cannot resolve configuration: {0}")]
+    #[error("cannot resolve configuration: {}", diagnostic::LoaderError(.0))]
     Merge(#[from] Arc<OrthoError>),
 }
 
@@ -371,6 +371,8 @@ fn formatting_options(config: &ConfigFile, cli: &Cli) -> FormatOpts {
 #[cfg(all(test, unix))]
 #[path = "config_contains_tests.rs"]
 mod contains_tests;
+#[path = "config_diagnostic.rs"]
+mod diagnostic;
 #[cfg(test)]
 #[path = "config_env_tests.rs"]
 mod env_tests;

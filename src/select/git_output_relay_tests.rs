@@ -43,6 +43,9 @@ fn relayed_diagnostics_are_scrubbed_into_one_line(#[case] input: &[u8], #[case] 
 /// output. Each is asserted, rather than a range, so the boundaries of the two
 /// ranges are a test's to hold.
 #[rstest]
+#[case('\u{061c}')]
+#[case('\u{200e}')]
+#[case('\u{200f}')]
 #[case('\u{2028}')]
 #[case('\u{2029}')]
 #[case('\u{202a}')]
@@ -57,7 +60,11 @@ fn relayed_diagnostics_are_scrubbed_into_one_line(#[case] input: &[u8], #[case] 
 fn a_character_that_lays_out_a_line_is_scrubbed(#[case] character: char) {
     let diagnostic = format!("fatal: bad{character}usage: git");
 
-    assert_eq!(relayable(diagnostic.as_bytes()), "fatal: bad usage: git");
+    assert_eq!(
+        relayable(diagnostic.as_bytes()),
+        "fatal: bad usage: git",
+        "the relay must replace {character:?} with a space"
+    );
 }
 
 /// A diagnostic long enough to bury the message it supports is cut, and the
