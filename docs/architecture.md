@@ -358,6 +358,12 @@ Once inline references and trailing lists are normalized,
 `renumber_footnote_labels` walks the document in the order readers encounter
 references. It assigns sequential identifiers starting from one, rewrites every
 reference to use its new identifier, and updates footnote definitions to match.
+During reference collection and rewriting, the renumberer asks the anchored
+definition parser for the header offset once per text segment. A reference then
+needs only a byte-offset comparison. The prefix scan is independent of the
+number of references. An immediate double colon keeps a reference in prose, as
+before.
+
 Trailing numeric lists are converted into definitions when the document already
 contains at least one footnote reference or definition, ensuring unrelated
 lists are left untouched. The definitions are then sorted numerically, at the

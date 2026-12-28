@@ -203,3 +203,47 @@ mod proptest_tests {
         }
     }
 }
+
+#[rstest]
+#[case("", 1)]
+#[case("> > ", 3)]
+#[case("\u{2003}", 1024)]
+fn definition_guard_only_reserves_the_header(#[case] unit: &str, #[case] count: usize) {
+    use std::collections::HashMap;
+
+    use super::{collect_reference_mapping_from_text, definition_offset, rewrite_refs_in_segment};
+
+    let prefix = unit.repeat(count);
+    let text = format!("{prefix}[^9]: {}", "[^8]".repeat(count));
+    assert_eq!(
+        definition_offset(&text),
+        Some(prefix.len()),
+        "reserve the header byte offset"
+    );
+    let mut mapping = HashMap::new();
+    let mut next = 1;
+    collect_reference_mapping_from_text(&text, &mut mapping, &mut next);
+    assert_eq!(
+        mapping,
+        HashMap::from([(8, 1)]),
+        "only body references allocate numbers"
+    );
+    mapping.insert(9, 2);
+    assert_eq!(
+        rewrite_refs_in_segment(&text, &mapping),
+        format!("{prefix}[^9]: {}", "[^1]".repeat(count)),
+        "only body references should be rewritten"
+    );
+}
+
+#[rstest]
+#[case("[^7]::item", None)]
+#[case("[^7] ::item", Some(0))]
+#[case("plain [^7]: body", None)]
+fn definition_offset_preserves_colon_rules(#[case] text: &str, #[case] expected: Option<usize>) {
+    assert_eq!(
+        super::definition_offset(text),
+        expected,
+        "definition guard for {text:?}"
+    );
+}
