@@ -94,3 +94,20 @@ fn canonical_break_stays_structural_before_a_fence() {
 
     assert_eq!(attach_orphan_specifiers(&input), input);
 }
+
+#[rstest::rstest]
+#[case("~~~rust", true)]
+#[case("~~~ rust linenums", false)]
+#[case("~~~{.rust}", false)]
+#[case("~~~\u{a0}", true)]
+fn rewriting_is_narrower_than_structural_recognition(#[case] line: &str, #[case] rewritable: bool) {
+    assert!(
+        crate::wrap::is_fence(line).is_some(),
+        "structural opener: {line:?}"
+    );
+    assert_eq!(
+        rewrite_marker(line, Strategy::Compress).is_some(),
+        rewritable,
+        "the renderer must only rewrite supported info strings for {line:?}"
+    );
+}

@@ -515,34 +515,43 @@ unexamined assumption.
   disagree with the shared kernel in production today because
   `ClassifyCtxKernel::in_fence` is `#[cfg(test)]`-only and
   `LineClass::FenceMarker` has no production consumer. It is a drift hazard,
-  not an active inconsistency, and it is tracked by issue #651.
+  not an active inconsistency. The classifier scans scalar slices before
+  reduction to tracker features and treats four columns of indentation as
+  literal code. Its closing predicate assumes the same quote depth and an
+  already admitted structural line. Only tests construct this context. A
+  production caller would first have to discharge both guards, including
+  implicit closure when leaving a quote, or use the tracker directly. The
+  differential corpus in `src/classify_kernel_tests.rs` checks matching depths,
+  deeper markers, implicit exits and the ASCII-only blank tail. Agreement
+  outside the shared domain is not assumed.
 - **Two fence regexes exist.** The recognizers read a delimiter differently.
-  `src/fences.rs:30` uses a bounded info-string grammar and a Unicode-aware
+  `src/fences/mod.rs` uses a bounded info-string grammar and a Unicode-aware
   `\s` tail:
 
   ```text
   ^(\s*)(`{3,}|~{3,})([A-Za-z0-9_+.,-]*)\s*$
   ```
 
-  `src/wrap/fence.rs:39` instead accepts any info string without a line
+  `src/wrap/fence/line.rs` instead accepts any info string without a line
   terminator:
 
   ```text
   ^(\s*)(`{3,}|~{3,})([^\r\n]*)$
   ```
 
-  while the `trailing_blank` flag it derives (`src/wrap/fence.rs:115`) is
+  while the `trailing_blank` flag it derives (`src/wrap/fence/line.rs`) is
   deliberately ASCII-only. That flag is load-bearing rather than decorative:
   the kernel's single closing rule requires it
   (`src/wrap/fence/kernel.rs:109`), so a same-marker line carrying an info
   string is literal content and not a closer. The recognizer therefore does not
   decide literal-ness by itself — it supplies delimiter spelling, depth, and
-  `trailing_blank`, and `closes_fence` consumes them — but its features do
-  reach that decision, which is why the two grammars have to agree about which
-  lines they accept as delimiters at all. No reachable case was found where the
-  disagreement changes which lines are literal, and the planner gates what it
-  attaches through `compression_changes_region`, but the asymmetry deserves a
-  targeted test before the claim is relied on.
+  `trailing_blank`, and `closes_fence` consumes them — the grammars
+  deliberately differ. The tracker owns region boundaries. The renderer may
+  decline to rewrite a structural opener whose info string it cannot preserve.
+  A rewrite candidate alone cannot establish closure, even when its Unicode
+  tail matches the renderer. `src/fences_properties.rs` exercises both grammars
+  on the same delimiters. The agreement tests are executable evidence, not a
+  refinement proof.
 
 The ledger check invoked by `make lint` rejects a claim whose executable
 function name does not occur in `src/`.
