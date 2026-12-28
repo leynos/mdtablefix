@@ -246,6 +246,16 @@ proof fn lemma_matcher_boundaries() {
     assert(spec_skip_pipes(bad, 1, 3) == 1);
     assert(spec_skip_pipes(bad, 0, 3) == 1);
     assert(!spec_table_delimiter(bad, 0));
+    let stars = seq!['*', '*', '*'];
+    assert(spec_thematic_valid(stars, 3, 3, '*'));
+    assert(spec_marker_count(stars, 3, 3, '*') == 0);
+    assert(spec_thematic_valid(stars, 2, 3, '*'));
+    assert(spec_thematic_valid(stars, 1, 3, '*'));
+    assert(spec_thematic_valid(stars, 0, 3, '*'));
+    assert(spec_marker_count(stars, 2, 3, '*') == 1);
+    assert(spec_marker_count(stars, 1, 3, '*') == 2);
+    assert(spec_marker_count(stars, 0, 3, '*') == 3);
+    assert(spec_thematic_break(stars, 0));
     let mixed = seq!['*', '-', '*'];
     assert(!spec_thematic_valid(mixed, 1, 3, '*'));
     assert(!spec_thematic_valid(mixed, 0, 3, '*'));
