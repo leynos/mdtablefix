@@ -9,6 +9,10 @@ use std::collections::HashMap;
 
 use tracing::trace;
 
+mod numeric_list_policy;
+
+use numeric_list_policy::NumericListConversion;
+
 use super::{
     FOOTNOTE_LINE_RE,
     footnote_block_range,
@@ -81,10 +85,8 @@ struct DefinitionScanState<'a> {
     mapping: &'a mut HashMap<usize, usize>,
     /// Next sequential number available to a newly discovered definition.
     next_number: &'a mut usize,
-    /// Trailing ordered-list range eligible for promotion into definitions.
-    numeric_list_range: Option<(usize, usize)>,
-    /// Whether an existing definition block disables numeric-list promotion.
-    skip_numeric_conversion: bool,
+    /// One policy describing whether trailing ordered-list rows may be promoted.
+    numeric_list_conversion: NumericListConversion,
     /// Rewrite plans for explicit and promoted definition headers.
     definitions: Vec<DefinitionLine>,
     /// Bitmap marking source rows whose headers must not receive prose rewrites.
@@ -141,21 +143,6 @@ fn assign_new_number(
         mapping.insert(number, assigned);
         assigned
     }
-}
-
-/// Checks whether a row belongs to the eligible numeric-list range.
-///
-/// Existing definition blocks disable promotion even when the row otherwise
-/// looks like a footnote list item, preserving externally maintained blocks.
-fn should_convert_numeric_line(
-    index: usize,
-    numeric_range: Option<(usize, usize)>,
-    skip_numeric_conversion: bool,
-) -> bool {
-    if skip_numeric_conversion {
-        return false;
-    }
-    numeric_range.is_some_and(|(start, end)| index >= start && index < end)
 }
 
 /// Builds a rewritten definition header from parsed source parts.
@@ -241,15 +228,10 @@ fn collect_scan_updates(lines: &[String], state: &mut DefinitionScanState<'_>) {
             continue;
         }
 
-        if !should_convert_numeric_line(
-            index,
-            state.numeric_list_range,
-            state.skip_numeric_conversion,
-        ) {
+        if !state.numeric_list_conversion.allows_row(index) {
             trace!(
                 index,
-                numeric_list_range = ?state.numeric_list_range,
-                skip_numeric_conversion = state.skip_numeric_conversion,
+                numeric_list_conversion = ?state.numeric_list_conversion,
                 "skipping numeric footnote candidate conversion"
             );
             continue;
@@ -311,14 +293,17 @@ pub(super) fn collect_definition_updates(
 ) -> DefinitionUpdates {
     let mut next_number = mapping.values().copied().max().unwrap_or(0) + 1;
     let numeric_list_range = footnote_block_range(lines);
-    let skip_numeric_conversion = numeric_list_range
+    let has_existing_definition_block = numeric_list_range
         .as_ref()
         .is_some_and(|(start, _)| has_existing_footnote_block(lines, *start));
+    let numeric_list_conversion = NumericListConversion::from_candidate_range(
+        numeric_list_range.map(|(start, end)| start..end),
+        has_existing_definition_block,
+    );
     let mut state = DefinitionScanState {
         mapping,
         next_number: &mut next_number,
-        numeric_list_range,
-        skip_numeric_conversion,
+        numeric_list_conversion,
         definitions: Vec::new(),
         is_definition_line: vec![false; lines.len()],
         numeric_candidates: Vec::new(),

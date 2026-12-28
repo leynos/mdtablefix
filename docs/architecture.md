@@ -358,6 +358,10 @@ Once inline references and trailing lists are normalized,
 `renumber_footnote_labels` walks the document in the order readers encounter
 references. It assigns sequential identifiers starting from one, rewrites every
 reference to use its new identifier, and updates footnote definitions to match.
+The definition scan represents trailing-list promotion with one
+`NumericListConversion` policy: no candidate range, an eligible range, or a
+range suppressed by an existing footnote block. A suppressed state therefore
+always names a real candidate range, and scan traces report the policy variant.
 Trailing numeric lists are converted into definitions when the document already
 contains at least one footnote reference or definition, ensuring unrelated
 lists are left untouched. The definitions are then sorted numerically, at the

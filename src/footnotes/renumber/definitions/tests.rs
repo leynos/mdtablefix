@@ -10,8 +10,8 @@ use super::{
     assign_new_number,
     collect_definition_updates,
     definition_segment_end,
+    numeric_list_policy::NumericListConversion,
     rewrite_definition_headers,
-    should_convert_numeric_line,
 };
 
 fn strings(lines: &[&str]) -> Vec<String> { lines.iter().map(|line| (*line).to_owned()).collect() }
@@ -28,17 +28,58 @@ fn assign_new_number_reuses_existing_mapping() {
 }
 
 #[rstest]
-#[case(2, Some((1, 4)), false, true)]
-#[case(4, Some((1, 4)), false, false)]
-#[case(2, Some((1, 4)), true, false)]
-#[case(2, None, false, false)]
-fn should_convert_numeric_line_respects_range_and_skip_flag(
+#[case(NumericListConversion::Absent, 2, false)]
+#[case(NumericListConversion::Eligible(1..4), 0, false)]
+#[case(NumericListConversion::Eligible(1..4), 1, true)]
+#[case(NumericListConversion::Eligible(1..4), 3, true)]
+#[case(NumericListConversion::Eligible(1..4), 4, false)]
+#[case(NumericListConversion::SuppressedByExistingBlock(1..4), 0, false)]
+#[case(NumericListConversion::SuppressedByExistingBlock(1..4), 1, false)]
+#[case(NumericListConversion::SuppressedByExistingBlock(1..4), 3, false)]
+#[case(NumericListConversion::SuppressedByExistingBlock(1..4), 4, false)]
+fn numeric_list_conversion_policy_controls_candidate_rows(
+    #[case] policy: NumericListConversion,
     #[case] index: usize,
-    #[case] range: Option<(usize, usize)>,
-    #[case] skip: bool,
     #[case] expected: bool,
 ) {
-    assert_eq!(should_convert_numeric_line(index, range, skip), expected);
+    assert_eq!(
+        policy.allows_row(index),
+        expected,
+        "policy {policy:?} should allow row {index} to match {expected}"
+    );
+}
+
+#[test]
+fn absent_candidate_range_cannot_be_suppressed() {
+    let policy = NumericListConversion::from_candidate_range(None, true);
+
+    assert_eq!(
+        policy,
+        NumericListConversion::Absent,
+        "a missing candidate range must stay absent even when suppression applies"
+    );
+}
+
+#[test]
+fn existing_definition_block_suppresses_candidate_range() {
+    let policy = NumericListConversion::from_candidate_range(Some(2..5), true);
+
+    assert_eq!(
+        policy,
+        NumericListConversion::SuppressedByExistingBlock(2..5),
+        "an existing definition block must name the suppressed candidate range"
+    );
+}
+
+#[test]
+fn candidate_range_without_existing_definition_block_is_eligible() {
+    let policy = NumericListConversion::from_candidate_range(Some(2..5), false);
+
+    assert_eq!(
+        policy,
+        NumericListConversion::Eligible(2..5),
+        "an unblocked candidate range must be eligible for promotion"
+    );
 }
 
 #[test]
