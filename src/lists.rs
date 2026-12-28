@@ -3,11 +3,11 @@
 mod containment;
 #[path = "list_interrupt.rs"]
 mod list_interrupt;
+mod marker;
 mod recognition;
 
 use containment::{Block, Kind, Level, block_event, prefix_width, retained};
 use list_interrupt::interruption;
-use regex::Regex;
 use tracing::debug;
 
 use crate::{
@@ -20,16 +20,18 @@ use crate::{
 /// The returned indentation width treats a tab as four columns so nested counters use the same
 /// depth model as the Markdown block parser.
 fn parse_numbered(line: &str) -> Option<(usize, &str, &str, &str)> {
-    static NUMBERED_RE: std::sync::LazyLock<Regex> = lazy_regex!(
-        r"^(\s*)(?:[1-9][0-9]*)\.(\s+)(.*)",
-        "numbered list item pattern should compile",
-    );
-    let cap = NUMBERED_RE.captures(line)?;
-    let indent_str = cap.get(1)?.as_str();
-    let indent = indent_len(indent_str);
-    let sep = cap.get(2)?.as_str();
-    let rest = cap.get(3)?.as_str();
-    Some((indent, indent_str, sep, rest))
+    let body = line.trim_start();
+    let end = marker::marker_end(body.as_bytes());
+    if end == 0 {
+        return None;
+    }
+    // Only ASCII digits and the dot have been consumed, so this offset
+    // always lies on a character boundary, including before Unicode spaces.
+    let tail = &body[end..];
+    let rest = tail.trim_start();
+    let sep = &tail[..tail.len() - rest.len()];
+    let indent_str = &line[..line.len() - body.len()];
+    (!sep.is_empty()).then(|| (indent_len(indent_str), indent_str, sep, rest))
 }
 
 /// Rebuilds a line with `strip` columns of its indentation removed.
@@ -86,10 +88,9 @@ struct ListState {
 impl ListState {
     /// Resume the surviving level or start a fresh sequence at one.
     fn next_number(&mut self, indent: usize, sep: &str, rest: &str) -> usize {
-        let _ = containment::prune_deeper(&mut self.levels, indent);
-        let current = containment::number_item(&mut self.levels, indent, sep.as_bytes());
+        let current = marker::next_number(&mut self.levels, indent, sep.as_bytes());
         // Preserve the legacy classifier's handling of Unicode whitespace
-        // accepted by the regex outside the Markdown separator alphabet.
+        // outside the Markdown separator alphabet.
         if !sep.bytes().all(|byte| matches!(byte, b' ' | b'\t')) {
             let body = format!("{current}.{sep}{rest}");
             self.record_content_column(list_content_indent(&body, indent));
@@ -183,7 +184,12 @@ pub fn renumber_lists(lines: &[String]) -> Vec<String> {
                 continue;
             }
             let current = state.next_number(indent, sep, rest);
-            out.push(format!("{indent_str}{current}.{sep}{rest}"));
+            let mut rendered = String::with_capacity(line.len());
+            rendered.push_str(indent_str);
+            rendered.extend(marker::render_marker(current).into_iter().map(char::from));
+            rendered.push_str(sep);
+            rendered.push_str(rest);
+            out.push(rendered);
             prev_blank = false;
             prev_text = true;
             continue;

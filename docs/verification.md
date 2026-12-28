@@ -214,6 +214,9 @@ fails when the blank-tag disjunct is deleted, as
 | Canonical table parsing                                | `canonical_parse`                               | Rendered line sequences with a header, delimiter row, rectangular body, arbitrary payload characters except CR and LF              | None                                                                                                                    | Local functional correctness: executable body refines the parse specification; `parse(render(t)) == Some(t)` for every well-formed table                    |
 | Canonical malformed-input repair                       | `canonical_repair`                              | Arbitrary input lines                                                                                                              | None                                                                                                                    | Well-formedness only. The result satisfies `wf`. The normalization and recovery policy is unproved.                                                         |
 | Canonical emitted display width                        | `display_width`                                 | Every UTF-8 string, measured as a whole                                                                                            | `unicode-width` implementation and Unicode width data                                                                   | Unverified external contract: implementation agrees with abstract whole-string width and gives empty text width zero                                        |
+| Decimal marker recognition                             | `marker_end`                                    | Unindented byte slice                                                                                                              | None                                                                                                                    | Exact positive marker end or zero (local correctness)                                                                                                       |
+| Decimal marker rendering                               | `render_marker`                                 | Positive machine counter                                                                                                           | None                                                                                                                    | Canonical decimal sequence followed by a dot (local correctness)                                                                                            |
+| Canonical ordered-list numbering                       | `next_number`                                   | Parsed line streams with fewer than `usize::MAX` lines and marker depths below `usize::MAX`                                        | Source slicing, block facts and Unicode separator fallback                                                              | Preserved event and number trace, identical second pass (cross-pass preservation)                                                                           |
 | Numbered candidate recognition                         | `recognise_numbered`                            | Parsed candidate, active levels and paragraph context                                                                              | Candidate extraction and unindented classifier input                                                                    | Canonical number preserves the interruption decision at that depth (cross-pass preservation)                                                                |
 | Ordered-list restart                                   | `apply_block`                                   | Active levels, classified block and preceding blank flag                                                                           | Source interruption facts, fence observations and classifier contracts below                                            | Exact active prefix, lazy continuation and restart at one (local correctness)                                                                               |
 | Ordered-list block containment                         | `end_lists_at`                                  | Ordered levels, absolute columns, whitespace prefixes and emitted markers with space or tab separators                             | Classifier contracts below when classifying lines                                                                       | Longest containing prefix, unchanged counters and emitted content column (local correctness)                                                                |
@@ -443,9 +446,8 @@ of a supplied UTF-8 prefix. Leading tabs count as four columns. Separator tabs
 advance to the next tab stop after the emitted marker.
 
 The proof takes the relative classifier input, original prefix and emitted
-number as inputs. Extraction of those slices, quote detection, the numbered
-item regex, non-Markdown separators and whole-stream numbering remain outside
-the claim. Issue #489 covers the wider event stream.
+number as inputs. Extraction of those slices, quote detection and non-Markdown
+separators remain outside this claim.
 
 ### Block restarts
 
@@ -475,6 +477,29 @@ The input domain of `starts_at_one` follows the current positive, unpadded
 marker grammar. Accepting padded markers under issue #610 requires treating
 leading zeroes consistently in candidate extraction and in the test for one.
 The interruption rule itself depends only on the numeric predicate.
+
+### Canonical numbering
+
+`verus/marker_spec.rs` proves that scanning a rendered positive counter finds
+the complete decimal marker and leaves an arbitrary suffix intact. Marker width
+never enters the leading depth. Pruning selects a unique prefix and leaves
+shallower entries untouched. After at most `n` input lines each active counter
+is positive and at most `n + 1`. With fewer than `usize::MAX` lines and marker
+depths below `usize::MAX`, counter saturation is unreachable.
+
+`verus/numbering_spec.rs` proves by induction that a second pass starting from
+the same state yields identical parsed lines, events and numbers. An item event
+carries depth and separator, omitting the original digits and payload. The
+other events distinguish lazy text, blocks and pass-through lines. Executable
+witnesses compose the shared scanner, renderer, interruption decision and
+mutable stack transitions.
+
+The induction starts at parsed lines. The adapter supplies the leading depth,
+the separator and payload slices, block classification and pass-through facts.
+For space and tab separators the kernel measures the content column. The
+separate fallback for other Unicode whitespace and final string assembly are
+covered by executable tests. The proof makes no claim about wrapping or the
+complete formatter pipeline.
 
 ## Remaining external contracts
 

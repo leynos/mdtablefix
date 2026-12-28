@@ -132,6 +132,15 @@ fn list_renumbering_precedes_wrapping_at_the_digit_width_boundary() {
 
     assert_eq!(twice, once);
     let lines: Vec<&str> = once.lines().collect();
+    let markers: Vec<_> = lines
+        .iter()
+        .filter_map(|line| line.split_once(". ")?.0.parse::<usize>().ok())
+        .collect();
+    assert_eq!(
+        markers,
+        (1..=10).collect::<Vec<_>>(),
+        "expected ten sequential items"
+    );
     let tenth = lines
         .iter()
         .position(|line| line.starts_with("10. "))

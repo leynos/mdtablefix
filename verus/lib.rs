@@ -45,6 +45,10 @@ pub mod block_spec;
 #[path = "../src/lists/recognition.rs"]
 pub mod recognition;
 pub mod recognition_spec;
+#[path = "../src/lists/marker.rs"]
+pub mod marker;
+pub mod marker_spec;
+pub mod numbering_spec;
 
 use production_classify::LineClass;
 

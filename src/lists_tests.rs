@@ -93,6 +93,50 @@ fn preserves_numbered_candidates(#[case] input: &[&str], #[case] last: &str) {
     );
 }
 
+#[rstest::rstest]
+#[case("0. zero")]
+#[case("1.no separator")]
+#[case("1) parenthesis")]
+#[case("١. non-ASCII digit")]
+#[case("123")]
+fn rejects_incomplete_or_unsupported_markers(#[case] line: &str) {
+    assert!(
+        parse_numbered(line).is_none(),
+        "unexpected item for {line:?}"
+    );
+}
+
+#[test]
+fn scans_long_marker_and_preserves_unicode_whitespace() {
+    let line = format!("\u{2003}{}.\u{a0}text", "9".repeat(80));
+    let out = renumber_lists(&[line]);
+    assert_eq!(
+        out,
+        ["\u{2003}1.\u{a0}text"],
+        "only the decimal marker may change"
+    );
+}
+
+#[rstest::rstest]
+#[case(1)]
+#[case(9)]
+#[case(10)]
+#[case(100)]
+#[case(usize::MAX)]
+fn decimal_marker_matches_display(#[case] n: usize) {
+    let bytes = marker::render_marker(n);
+    assert_eq!(
+        bytes,
+        format!("{n}.").as_bytes(),
+        "invalid decimal marker for {n}"
+    );
+    assert_eq!(
+        marker::marker_end(&bytes),
+        bytes.len(),
+        "scanner must accept the entire marker"
+    );
+}
+
 /// Returns owned lines for a renumbering case.
 fn owned(lines: &[&str]) -> Vec<String> { lines.iter().map(|line| (*line).to_owned()).collect() }
 
@@ -171,11 +215,9 @@ mod proptest_tests {
 
     /// Generates one document line from the shapes that start, continue or end a list.
     fn document_line() -> impl Strategy<Value = String> {
-        prop::sample::select(vec![
-            "1. one",
-            "7. seven",
-            "   3. nested",
-            "10. ten",
+        let items = (0usize..=5, 1usize..=999)
+            .prop_map(|(depth, n)| format!("{}{n}. item", " ".repeat(depth)));
+        let others = prop::sample::select(vec![
             "",
             "text",
             "  para",
@@ -190,7 +232,8 @@ mod proptest_tests {
             "<span>x",
             "   - child",
         ])
-        .prop_map(str::to_string)
+        .prop_map(str::to_string);
+        prop_oneof![items, others]
     }
 
     proptest! {
