@@ -1,4 +1,16 @@
-//! Preserve the contents and order of logical data rows during separator promotion.
+//! Project recovered table rows and recognize ASCII pipe-only candidates.
+//!
+//! [`data_rows`] removes a promoted separator only when its index is in range,
+//! preserving every other row in order. [`pipe_only_ascii`] identifies lines
+//! made only from ASCII whitespace and pipes that contain at least one pipe.
+//! `src/table/mod.rs` uses these helpers from `parse_and_validate` and
+//! `is_pipe_only`. `verus/lib.rs` includes this file as `production_projection`,
+//! so the verified executable bodies are the production bodies. Under
+//! `verus_keep_ghost`, the module also supplies the pipe predicate
+//! specification and its witnesses. These claims cover the projection after
+//! row recovery and the ASCII predicate. They do not prove row preservation
+//! through recovery, Unicode fallback, native rendering, or pipeline
+//! idempotence.
 
 #[cfg(verus_keep_ghost)]
 use vstd::prelude::*;

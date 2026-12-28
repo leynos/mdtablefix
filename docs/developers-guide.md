@@ -83,6 +83,17 @@ formatter sizes columns according to the glyphs that will actually be emitted.
 `format_rows` applies escaping and padding to each cell, and `insert_separator`
 restores the separator row with widths derived from the final table body.
 
+`table::projection` contains two production helpers used by `table::mod`.
+`parse_and_validate` calls `data_rows` after `parse_rows` and `clean_rows` have
+recovered and cleaned the logical rows. It removes the separator only when its
+index names an existing row, retaining all other rows in order. `is_pipe_only`
+calls `pipe_only_ascii` for ASCII input; non-ASCII input follows the existing
+Unicode path. The file is included by `verus/lib.rs` as
+`production_projection`, so Verus checks the executable bodies used by the
+table module. Its proof covers this post-recovery projection and the ASCII
+predicate, not row recovery, the Unicode fallback, rendering, or idempotence of
+the full reflow pipeline.
+
 The proof-oriented `table::canonical` module defines a separate, normalized
 `Table` value for local render/parse reasoning. It stores payloads and
 alignments, so source delimiter widths are intentionally not retained.
