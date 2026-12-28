@@ -2714,9 +2714,9 @@ depth, the next number and the content column of its current item.
   always call `end_lists_at`, which drops the first level whose content is
   farther right and all its descendants. Paragraphs and table rows do the same
   after a blank. Otherwise they prune only deeper marker levels.
-- `continues_paragraph` sits in front of the numbered-item path: a numbered
-  line that is not a `1.`, directly below paragraph text, with no active list
-  at its column, is paragraph text and is left as written.
+- `recognise_numbered` guards the numbered-item path. After paragraph text a
+  marker can open a fresh depth only if it represents one. A rejected candidate
+  is copied unchanged, without pruning the stack.
 
 Adding a block kind means deciding whether it interrupts a paragraph and adding
 the case to `list_interrupt`'s unit tests and to

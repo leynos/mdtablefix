@@ -231,10 +231,13 @@ facts that structural classification alone cannot determine. A table row or
 paragraph without a blank prunes only deeper marker columns. A numbered line
 directly below paragraph text that is not a `1.` and does not continue an
 active list at its column is itself a lazy continuation
-(`continues_paragraph`), so renumbering never turns paragraph text into a list
-item. `renumber_lists` therefore only rewrites the number of a line it reads as
-an item and settles in one pass, which the property test in
-`src/lists_tests.rs` checks over generated documents.
+(`lists::recognition::recognise_numbered`). This private kernel owns the
+interruption decision for parsed candidates. It scans all active depths so a
+return to an outer list can resume its count. The adapter supplies the
+unindented classifier result to `holds_text` for paragraph context.
+`renumber_lists` therefore only rewrites the number of a line it reads as an
+item and settles in one pass, which the property test in `src/lists_tests.rs`
+checks over generated documents.
 
 Outside table buffering, `replace_ellipsis` maintains fence and indented-code
 state while it walks the original lines. Its private indented-code tracker is

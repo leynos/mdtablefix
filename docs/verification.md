@@ -214,6 +214,7 @@ fails when the blank-tag disjunct is deleted, as
 | Canonical table parsing                                | `canonical_parse`                               | Rendered line sequences with a header, delimiter row, rectangular body, arbitrary payload characters except CR and LF              | None                                                                                                                    | Local functional correctness: executable body refines the parse specification; `parse(render(t)) == Some(t)` for every well-formed table                    |
 | Canonical malformed-input repair                       | `canonical_repair`                              | Arbitrary input lines                                                                                                              | None                                                                                                                    | Well-formedness only. The result satisfies `wf`. The normalization and recovery policy is unproved.                                                         |
 | Canonical emitted display width                        | `display_width`                                 | Every UTF-8 string, measured as a whole                                                                                            | `unicode-width` implementation and Unicode width data                                                                   | Unverified external contract: implementation agrees with abstract whole-string width and gives empty text width zero                                        |
+| Numbered candidate recognition                         | `recognise_numbered`                            | Parsed candidate, active levels and paragraph context                                                                              | Candidate extraction and unindented classifier input                                                                    | Canonical number preserves the interruption decision at that depth (cross-pass preservation)                                                                |
 | Ordered-list restart                                   | `apply_block`                                   | Active levels, classified block and preceding blank flag                                                                           | Source interruption facts, fence observations and classifier contracts below                                            | Exact active prefix, lazy continuation and restart at one (local correctness)                                                                               |
 | Ordered-list block containment                         | `end_lists_at`                                  | Ordered levels, absolute columns, whitespace prefixes and emitted markers with space or tab separators                             | Classifier contracts below when classifying lines                                                                       | Longest containing prefix, unchanged counters and emitted content column (local correctness)                                                                |
 | Structural classification and bounded body offset      | `classify_seq`                                  | All `&[char]` lines and `ClassifyCtxKernel` values                                                                                 | `is_table_delimiter`, `table_cells_are_delimiters`, `is_table_delimiter_cell`, `is_thematic_break`, `ordered_list_item` | Exact `LineClass` and scalar offset (local correctness)                                                                                                     |
@@ -460,6 +461,20 @@ owns those observations, initial line slicing, the preceding blank flag and the
 decision that a fence marker occurred. The restart claim starts at an item
 event. A numbered line that actually continues paragraph text does not supply
 such an event.
+
+### Numbered candidates
+
+`verus/recognition_spec.rs` proves that after paragraph text only one can open
+an inactive depth. The canonical counter at such a depth is one. Resuming an
+active depth accepts any candidate, even an outer item reached from a nested
+list. Copying a rejected candidate retains its original decision. The
+production recogniser and classifier consumer share these contracts with the
+proof.
+
+The input domain of `starts_at_one` follows the current positive, unpadded
+marker grammar. Accepting padded markers under issue #610 requires treating
+leading zeroes consistently in candidate extraction and in the test for one.
+The interruption rule itself depends only on the numeric predicate.
 
 ## Remaining external contracts
 
