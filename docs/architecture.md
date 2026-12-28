@@ -629,6 +629,27 @@ uses paragraph boundaries to decide when numbering should restart.
 
 ### Tokenizer flow
 
+The plain-text scanner reads the preceding backslash parity once at entry. Each
+backslash toggles the parity and every other character clears it. A run of _n_
+backslashes therefore costs _n_ forward updates. A bracket after an exclamation
+mark or opening parenthesis can inspect that preceding run once more to
+distinguish an escaped image or citation opener.
+
+The `backticks::runs` iterator owns maximal inline runs. It delegates to
+`inline_kernel::scan_run` for progress, byte bounds and escape parity. The
+first escaped tick stays literal. Any remaining ticks may open a span, while a
+closer must use the entire run. The two tokenizers, pending-span detection and
+the overlong-span fallback index matching runs by width on the first opener.
+Each later query discards past runs and visits at most one literal candidate
+plus lookahead after any escaped candidates. A single query uses the same
+selection rule over the forward iterator. The index needs space proportional to
+the number of runs, with expected constant-time queue lookup.
+
+Continuation state accepts a matching width inside an open span even after a
+backslash. Synthetic-space trimming uses an unescaped closer of the exact width
+and checks both provenance and the source byte. These paths consume the forward
+iterator directly. Block fences remain under `FenceTracker`.
+
 The inline tokenizer still iterates over the source string lazily, so no
 duplicate `Vec<char>` representation is required. The resulting tokens are then
 grouped into Markdown-aware fragments and passed to

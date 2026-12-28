@@ -1,6 +1,6 @@
 //! Higher-level inline Markdown parsing helpers, isolated from tokenizer entry points.
 
-use super::scanning::{collect_range, position_after_close, scan_while};
+use super::scanning::collect_range;
 use crate::wrap::observer::{Event, ObserverHandle};
 
 /// Parse a Markdown link or image starting at `i`.
@@ -276,22 +276,6 @@ pub(super) fn is_trailing_punctuation(c: char) -> bool {
         c,
         '.' | ',' | ';' | ':' | '!' | '?' | '(' | ')' | ']' | '"' | '\''
     )
-}
-
-/// Consume a backtick opener and its matching close, if one exists.
-///
-/// An unmatched opener is emitted as the opener run alone so the tokenizer can
-/// continue scanning the remaining text rather than swallowing the whole line.
-pub(super) fn handle_backtick_fence(text: &str, start_idx: usize) -> (String, usize) {
-    let start = start_idx;
-    let fence_end = scan_while(text, start_idx, |ch| ch == '`');
-    let fence_len = fence_end - start;
-
-    if let Some(candidate_end) = position_after_close(text, fence_end, fence_len) {
-        return (collect_range(text, start, candidate_end), candidate_end);
-    }
-
-    (collect_range(text, start, fence_end), fence_end)
 }
 
 #[cfg(test)]

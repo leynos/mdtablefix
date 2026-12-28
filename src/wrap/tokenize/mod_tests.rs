@@ -135,3 +135,24 @@ fn tokenize_markdown_treats_escaped_backtick_adjacent_to_multibyte_as_text(#[cas
     let tokens = tokenize_markdown(input);
     assert_eq!(tokens, vec![Token::Text(input)]);
 }
+
+#[rstest]
+#[case("[λ](url)")]
+#[case("![λ](url)")]
+fn plain_text_tracks_escape_parity_across_long_runs(#[case] opener: &str) {
+    for pairs in [0, 1, 16_384] {
+        let prefix = format!("é{}", "\\".repeat(2 * pairs));
+        let escaped = format!("{prefix}\\{opener}界");
+        let text = format!("{escaped}{opener}");
+        assert_eq!(
+            segment_inline(&text),
+            [escaped.as_str(), opener],
+            "only the second opener should split after {pairs} pairs"
+        );
+        assert_eq!(
+            segment_inline(&format!("{prefix}{opener}")),
+            [prefix.as_str(), opener],
+            "an even escape run should leave the opener active after {pairs} pairs"
+        );
+    }
+}

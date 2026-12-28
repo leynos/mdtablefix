@@ -10,7 +10,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::hard_break::trailing_hard_break_marker_len;
 use crate::wrap::{
-    tokenize::{has_odd_backslash_escape_bytes, position_after_close},
+    tokenize::backticks::{BacktickSearch, candidates},
     wiring::wrap_preserving_code,
 };
 
@@ -186,42 +186,24 @@ fn overlong_code_spans_crossing_boundaries(
     boundaries: &[usize],
     width: usize,
 ) -> Vec<OverlongSpan> {
-    let bytes = text.as_bytes();
-    let mut index = 0;
+    let mut search = BacktickSearch::default();
     let mut spans = Vec::new();
-    while index < text.len() {
-        let Some(suffix) = text.get(index..) else {
-            break;
-        };
-        let Some(ch) = suffix.chars().next() else {
-            break;
-        };
-        if ch != '`' || has_odd_backslash_escape_bytes(bytes, index) {
-            index += ch.len_utf8();
-            continue;
-        }
-
-        let fence_len = suffix
-            .chars()
-            .take_while(|candidate| *candidate == '`')
-            .count();
-        let fence_end = index + fence_len;
-        let Some(close_end) = position_after_close(text, fence_end, fence_len) else {
+    for (opener, end) in candidates(text, |after, width| search.close(text, after, width)) {
+        let Some(close_end) = end else {
+            let fence_len = opener.len();
             trace!(
                 mode = "spanning_code_scan",
                 boundary = "unmatched_fence",
                 fence_len,
                 "continued scanning after an unmatched inline-code fence"
             );
-            index = fence_end;
             continue;
         };
         if let Some(span) =
-            overlong_span_crossing_boundaries(text, boundaries, index..close_end, width)
+            overlong_span_crossing_boundaries(text, boundaries, opener.start..close_end, width)
         {
             spans.push(span);
         }
-        index = close_end;
     }
     spans
 }

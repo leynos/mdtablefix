@@ -1,4 +1,4 @@
-.PHONY: help all clean test bench build release lint lint-clippy lint-whitaker typecheck fmt check-fmt check-ripgrep check-static-regexes check-verification-ledger check-prover-tools verus-install verus verus-selftest verus-mutation verus-fence-mutation verus-compression-mutation markdownlint nixie mutants test-workflow-contracts interrogate
+.PHONY: help all clean test bench build release lint lint-clippy lint-whitaker typecheck fmt check-fmt check-ripgrep check-static-regexes check-verification-ledger check-prover-tools verus-install verus verus-selftest verus-mutation verus-fence-mutation verus-inline-mutation verus-compression-mutation markdownlint nixie mutants test-workflow-contracts interrogate
 
 APP ?= mdtablefix
 WHITAKER ?= whitaker
@@ -168,6 +168,9 @@ verus-mutation: check-prover-tools ## Confirm a wrong production classifier deci
 
 verus-fence-mutation: check-prover-tools ## Confirm a wrong production fence closing rule is rejected
 	VERUS_RUN='$(VERUS_RUN)' scripts/check-fence-mutation.sh .
+
+verus-inline-mutation: check-prover-tools ## Confirm a longer inline close is rejected
+	VERUS_RUN='$(VERUS_RUN)' scripts/check-inline-mutation.sh .
 
 verus-compression-mutation: check-prover-tools ## Confirm a wrong fence-compression emission decision is rejected
 	VERUS_RUN='$(VERUS_RUN)' scripts/check-compression-mutation.sh .

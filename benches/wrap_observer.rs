@@ -28,6 +28,8 @@ use criterion::Criterion;
 use mdtablefix::{
     wrap::bench_internals::{
         BENCH_WIDTH,
+        forward_span_count,
+        indexed_span_count,
         large_inline_paragraph,
         realistic_markdown_document,
         wrap_with_tracing_observer,
@@ -68,7 +70,36 @@ fn bench_inline_observer_paths(c: &mut Criterion) {
 /// which the workspace's denied `missing_docs` lint rejects.
 fn main() {
     let mut criterion = Criterion::default().configure_from_args();
+    bench_inline_search(&mut criterion);
     bench_public_document(&mut criterion);
     bench_inline_observer_paths(&mut criterion);
     criterion.final_summary();
+}
+
+/// Compare fresh forward scans and the per-line index on the same candidates.
+fn bench_inline_search(c: &mut Criterion) {
+    let mixed = (1..=128)
+        .map(|width| "`".repeat(width))
+        .collect::<Vec<_>>()
+        .join("x");
+    let mut group = c.benchmark_group("inline_search");
+    for (case, text) in [
+        ("short", "See `name` here.".to_owned()),
+        ("prose", "Read `name` and [link](url). ".repeat(128)),
+        ("long", format!("`{}`", "\\".repeat(16_384))),
+        ("mixed", mixed),
+    ] {
+        assert_eq!(
+            forward_span_count(&text),
+            indexed_span_count(&text),
+            "scanner mismatch on {case}"
+        );
+        group.bench_function(format!("forward/{case}"), |b| {
+            b.iter(|| forward_span_count(black_box(&text)));
+        });
+        group.bench_function(format!("indexed/{case}"), |b| {
+            b.iter(|| indexed_span_count(black_box(&text)));
+        });
+    }
+    group.finish();
 }

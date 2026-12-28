@@ -94,3 +94,27 @@ pub fn large_inline_paragraph() -> String {
     }
     clauses.join(", ")
 }
+
+/// Count completed spans using one fresh iterator per closing search.
+/// The same opener traversal feeds both benchmark paths.
+#[must_use]
+pub fn forward_span_count(text: &str) -> usize {
+    use super::tokenize::{backticks::candidates, position_after_close};
+
+    candidates(text, |after, width| {
+        position_after_close(text, after, width)
+    })
+    .filter(|(_, end)| end.is_some())
+    .count()
+}
+
+/// Count completed spans including the cost of constructing the line index.
+#[must_use]
+pub fn indexed_span_count(text: &str) -> usize {
+    use super::tokenize::backticks::{BacktickSearch, candidates};
+
+    let mut search = BacktickSearch::default();
+    candidates(text, |after, width| search.close(text, after, width))
+        .filter(|(_, end)| end.is_some())
+        .count()
+}
