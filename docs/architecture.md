@@ -588,6 +588,15 @@ in one greedy fit instead of requiring a second formatter pass. The pending
 state and prefix helpers live in `wrap::paragraph::pending`; they are private
 to the wrapping pipeline and are not a general Markdown-prefix API.
 
+A reopened code span can start a separately emitted segment only after
+whitespace. Otherwise the pending buffer retains the adjoining text and its
+join offsets until inline grouping can fit the complete run. The guard relies
+on the scanner's UTF-8 opener offset and the inline fitter's whitespace
+boundaries. A proof of the guard alone would not establish preservation across
+these adapters. The generated continuation tests exercise both together. See
+[issue 571](https://github.com/leynos/mdtablefix/issues/571) for the whitespace
+proof.
+
 Each parsed prefix carries a `PrefixContinuation` policy. `Indent` aligns a
 list or footnote continuation with its content, `RepeatOuter` repeats an
 enclosing blockquote before aligning an inner list or footnote, and

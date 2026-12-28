@@ -4,7 +4,53 @@ use mdtablefix::wrap::wrap_text;
 use proptest::prelude::*;
 use unicode_width::UnicodeWidthStr;
 
+#[rstest::rstest]
+#[case("", "")]
+#[case(" `0.1^YYYYMMDDgit<short>`", "\n  Date/Author: 2026-09-21, Claude.")]
+fn prefixed_rpm_example_keeps_touching_commands(#[case] version: &str, #[case] tail: &str) {
+    let input = format!(
+        concat!(
+            "- Decision: snapshot versioning{} with `Release:\n",
+            "  N%{{?dist}}`, no epoch. Upstream declares version `0.1` in `meson.build` but\n",
+            "  has no tags. RPM's caret sorts a snapshot after `0.1` and before `0.1.1`\n",
+            "  or `0.2`; ordering is demonstrated with `rpmdev-vercmp`/`rpm --eval\n",
+            "  '%{{lua:…rpm.vercmp…}}'` in a test.{}"
+        ),
+        version, tail
+    );
+    let lines = input.lines().map(str::to_owned).collect::<Vec<_>>();
+    let once = wrap_text(&lines, 80);
+    let joined = "`rpmdev-vercmp`/`rpm --eval '%{lua:…rpm.vercmp…}'`";
+    assert!(
+        once.iter().any(|line| line.contains(joined)),
+        "keep both commands intact: {once:?}"
+    );
+    assert_eq!(
+        wrap_text(&once, 80),
+        once,
+        "the second pass must preserve the layout"
+    );
+}
+
 proptest! {
+    #[test]
+    fn touching_commands_survive_a_deferred_opener(
+        word in "[a-z]{2,10}",
+        separator in prop_oneof![Just("/"), Just("界"), Just("-")],
+        width in 40usize..=80,
+    ) {
+        let input = vec![
+            "- Start `a".to_owned(),
+            "  b` and then".to_owned(),
+            format!("  try `{word}`{separator}`run"),
+            "  now` for details.".to_owned(),
+        ];
+        let run = format!("`{word}`{separator}`run now`");
+        let once = wrap_text(&input, width);
+        prop_assert!(once.iter().any(|line| line.contains(&run)));
+        prop_assert_eq!(wrap_text(&once, width), once);
+    }
+
     #[test]
     fn prefixed_cross_line_code_span_with_tail_reaches_a_fixed_point(
         before in "[a-z]{4,16}( [a-z]{4,16}){1,3}",

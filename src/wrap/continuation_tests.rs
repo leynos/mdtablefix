@@ -150,3 +150,33 @@ fn scan_continuation_filter_distinguishes_closed_and_open_spans() {
         Some(1)
     );
 }
+
+#[rstest::rstest]
+#[case("é/", true)]
+#[case("語", true)]
+#[case("é/ ", false)]
+fn reopen_splits_only_after_whitespace(#[case] before: &str, #[case] stays_pending: bool) {
+    let chunk = format!("{before}``next");
+    let mut pending = pending_prefix(ContinuationMode::Normalize, &chunk, 30);
+    pending.open_fence_len = None;
+
+    let update = update_span_state(&chunk, 0, &mut pending);
+
+    if stays_pending {
+        assert!(
+            matches!(update, SpanStateUpdate::StillOpen),
+            "a touching opener must defer emission"
+        );
+        assert_eq!(
+            pending.open_fence_len,
+            Some(2),
+            "retain the new delimiter length"
+        );
+        assert_eq!(pending.rest, chunk, "retain the whole unspaced run");
+    } else {
+        assert!(
+            matches!(update, SpanStateUpdate::ClosedAndReopened { split_at, new_len: 2 } if split_at == before.len()),
+            "a spaced opener permits a split at its UTF-8 byte offset"
+        );
+    }
+}
