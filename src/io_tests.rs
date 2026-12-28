@@ -205,6 +205,10 @@ fn create_temporary_file_retries_past_an_occupied_candidate() {
     );
 }
 
+#[cfg(unix)]
+#[path = "io/initial_mode_tests.rs"]
+mod initial_mode_tests;
+
 #[test]
 fn create_temporary_file_reports_an_exhausted_name_space() {
     let dir = tempdir().expect("create temporary directory");

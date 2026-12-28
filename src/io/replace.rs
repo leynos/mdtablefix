@@ -165,10 +165,12 @@ pub(super) fn register_metrics() {
 ///
 /// The replacement is written to a temporary file beside the target and
 /// renamed over it, so the swap is atomic on POSIX filesystems and a failure
-/// before the rename leaves the original file untouched. A freshly created
-/// temporary file does not inherit the target's permissions, so the target's
-/// permissions are applied to it before the rename; `prepare_destination` in
-/// the swap module holds the step that only Windows needs before that rename
+/// before the rename leaves the original file untouched. On Unix the temporary
+/// file is requested with owner-only mode `0600` when it is created, so the
+/// caller's umask can restrict access further but cannot grant group or other
+/// access. After the contents are synced, the target's permissions are applied
+/// through the still-open file handle before the rename. `prepare_destination`
+/// in the swap module holds the step that only Windows needs before that rename
 /// can be attempted. Any failure after the temporary file exists triggers a
 /// best-effort attempt to remove it.
 ///
