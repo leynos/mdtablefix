@@ -6,6 +6,7 @@
 //! are ignored. The resulting Markdown lines are passed to
 //! `reflow_table` to ensure consistent column widths.
 
+mod boundary;
 mod budget;
 mod walk;
 
@@ -24,15 +25,6 @@ static TABLE_START_RE: LazyLock<Regex> = lazy_regex!(
     r"(?i)^(?:<table(?:\s|>|$))",
     "HTML table start pattern should compile"
 );
-/// Matches every HTML `<table>` tag while inside an HTML table block.
-static TABLE_TAG_RE: LazyLock<Regex> = lazy_regex!(
-    r"(?i)<table(?:\s|>|$)",
-    "HTML table tag pattern should compile"
-);
-/// Matches the end of an HTML `</table>` tag, ignoring case.
-static TABLE_END_RE: LazyLock<Regex> =
-    lazy_regex!(r"(?i)</table>", "HTML table end pattern should compile");
-
 /// Extracts the text content of a DOM node, collapsing consecutive
 /// whitespace to single spaces.
 fn node_text(handle: &Handle) -> String {
@@ -146,7 +138,7 @@ fn parse_row(row: &Handle) -> (Vec<String>, bool) {
                 contains_strong(child)
             };
             all_header &= is_header;
-            cells.push(node_text(child));
+            cells.push(crate::reflow::escape_literal_pipes(&node_text(child)));
         }
     }
     (cells, all_header)
@@ -178,6 +170,11 @@ fn table_node_to_markdown(table: &Handle, costs: LayoutCosts) -> Option<Vec<Stri
         out.insert(1, format!("| {} |", sep.join(" | ")));
     }
 
+    // Every payload pipe is escaped, so only DOM cells and generated
+    // borders can create parser fields. Admit their text before splitting.
+    if !budget::admits_generated(&out) {
+        return None;
+    }
     crate::table::reflow_generated_rows(&out, costs)
 }
 
@@ -229,6 +226,8 @@ struct HtmlTableState {
     depth: usize,
     /// Once exhausted, remaining lines bypass buffering until the outer close.
     source: budget::SourceBudget,
+    /// Quoted markup can cross the source refusal boundary.
+    boundary: boundary::Boundary,
 }
 
 impl HtmlTableState {
@@ -250,10 +249,8 @@ impl HtmlTableState {
 
     /// Adds one source line, converting the block when the outermost table closes.
     fn push_html_line(&mut self, line: &str, out: &mut Vec<String>) {
-        let trimmed = line.trim_start();
         let previous_depth = self.depth;
-        let start_count = TABLE_TAG_RE.find_iter(trimmed).count();
-        let end_count = TABLE_END_RE.find_iter(trimmed).count();
+        let (start_count, end_count) = self.boundary.counts(line);
         if self.source.admit(line.len(), self.in_html()) {
             self.buf.push(line.to_owned());
         } else {
@@ -275,6 +272,7 @@ impl HtmlTableState {
         );
         if self.depth == 0 {
             self.source = budget::SourceBudget::default();
+            self.boundary = boundary::Boundary::default();
             if self.buf.is_empty() {
                 return;
             }

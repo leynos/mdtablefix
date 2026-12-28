@@ -41,6 +41,14 @@ fn rejected_outer_table_keeps_nested_tables_raw_then_resumes_conversion() {
     let mut input = vec![
         "<table>".to_owned(),
         "x".repeat(8 * 1024 * 1024),
+        "<!-- </table> -->".to_owned(),
+        "<script>const text = '</table>';</script>".to_owned(),
+        "<!--".to_owned(),
+        "</table>".to_owned(),
+        "-->".to_owned(),
+        "<tr title='a > </table>'>".to_owned(),
+        "<td title=\"quoted".to_owned(),
+        "</table>\"></td></tr>".to_owned(),
         table.to_owned(),
         "</table>".to_owned(),
         table.to_owned(),
@@ -105,5 +113,36 @@ fn excessive_dom_nodes_preserve_the_whole_block() {
     assert!(
         convert_html_tables(&input) == input,
         "all nodes share the block allowance"
+    );
+}
+
+#[test]
+fn template_fragment_counts_towards_the_depth_limit() {
+    let source = format!(
+        "<table><tr><td>cell<template>{}hidden{}</template></td></tr></table>",
+        "<div>".repeat(128),
+        "</div>".repeat(128)
+    );
+    let input = [source];
+    assert!(
+        convert_html_tables(&input) == input,
+        "deep template content must refuse conversion"
+    );
+}
+
+#[rstest::rstest]
+#[case::ordinary("B|C".to_owned())]
+#[case::escaped(r"B\|C".to_owned())]
+#[case::dense("x|".repeat(4096))]
+fn nested_pipes_remain_in_one_cell(#[case] payload: String) {
+    let source =
+        format!("<table><tr><td>A<table><tr><td>{payload}</td></tr></table> D</td></tr></table>");
+    let output = convert_html_tables(&[source]);
+    assert_eq!(output.len(), 1, "only the enclosing row should be emitted");
+    let row = output.first().expect("enclosing row");
+    assert_eq!(
+        crate::split_cells(row),
+        [format!("A {payload} D")],
+        "payload pipes must stay literal"
     );
 }

@@ -409,19 +409,25 @@ discovery at each outer table and row discovery at each row or nested table.
 Only the enclosing cell consumes nested text, with spaces at cell and table
 boundaries. Consequently, increasing nesting does not multiply the number of
 rows or copies of a text node. Cell text and bold detection each walk disjoint
-cell subtrees at most once per pass.
+cell subtrees at most once per pass. The HTML adapter shares reflow's
+`escape_literal_pipes` before building Markdown rows. This bounds structural
+fields by the admitted DOM cells and generated borders. Before splitting, the
+adapter also charges escaped rows against an 8 MiB parser-input budget per
+table.
 
 Each `HtmlTableState` owns one `html::budget::SourceBudget`. It charges each
 line and joining newline before copying the line into the conversion buffer. On
 refusal the state moves buffered lines to output and emits subsequent lines
-directly. It keeps counting tags so that nested tables cannot restart
-conversion inside the rejected block. An outer close or a raw flush resets the
-allowance.
+directly. The constant-space `html::boundary` scanner retains comment, quoted
+attribute and raw-text contexts across lines, including across refusal. It
+keeps counting table tags so that nested tables cannot restart conversion
+inside the rejected block. An outer close or a raw flush resets the allowance.
 
 The parsed document also passes a depth-first admission check that shares one
-node counter across siblings and checks depth before descending further. This
-bounds subsequent recursive walks, but does not measure the parser's own memory
-use. Each generated table uses the reflow budget above. The HTML adapter passes
+node counter across siblings and separate template document fragments. Each
+descent, including into a template fragment, charges one level. This bounds
+subsequent recursive walks, but does not measure the parser's own memory use.
+Each generated table uses the reflow budget above. The HTML adapter passes
 `table::budget::LayoutCosts` to reflow with prior siblings' retained bytes and
 the indentation repeated on each new row. Standalone Markdown starts with zero
 extra costs. Reflow counts omitted blank rows in its estimate before padding,

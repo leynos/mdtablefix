@@ -912,16 +912,17 @@ tracked by depth, so the buffered structure is converted only once the outermost
 
 Nested tables become plain text in the enclosing cell. For example, adjacent
 inner cells containing `red` and `blue` contribute `red blue` once. Earlier
-versions could also repeat that text as separate rows and tables.
+versions could also repeat that text as separate rows and tables. Literal pipes
+in cell text are escaped so that `B|C` stays in one column.
 
 Conversion preserves the original HTML block if its source exceeds 8 MiB
-(including newlines between lines), the parsed document exceeds 262,144 nodes
-or 128 levels including the document root, or a table's conservative layout
-estimate plus earlier converted rows exceeds 64 MiB including indentation and
-excluding line endings. These limits apply separately to each block. When the
-source exceeds the limit, conversion passes through the rest of the block,
-including nested tables. Later formatting passes can still change the preserved
-lines.
+(including joining newlines), a generated table exceeds 8 MiB before reflow,
+the parsed document including template contents exceeds 262,144 nodes or 128
+levels including the document root, or a table's conservative layout estimate
+plus earlier converted rows exceeds 64 MiB including indentation and excluding
+line endings. These limits apply separately to each block. When the source
+exceeds the limit, conversion passes through the rest of the block, including
+nested tables. Later formatting passes can still change the preserved lines.
 
 ## Fence normalization
 

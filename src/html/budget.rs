@@ -1,6 +1,6 @@
 //! Admission checks for a single buffered HTML block, including sibling tables.
 
-use markup5ever_rcdom::Handle;
+use markup5ever_rcdom::{Handle, NodeData};
 
 /// Maximum joined source bytes before parsing a single block.
 const MAX_SOURCE_BYTES: usize = 8 * 1024 * 1024;
@@ -31,6 +31,16 @@ impl SourceBudget {
     }
 }
 
+/// Bound the generated Markdown passed to the row parser, before splitting.
+///
+/// For example, escaped pipes may make generated text larger than its HTML.
+pub(super) fn admits_generated(rows: &[String]) -> bool {
+    let mut budget = SourceBudget::default();
+    rows.iter()
+        .enumerate()
+        .all(|(index, row)| budget.admit(row.len(), index != 0))
+}
+
 /// Bound all subsequent recursive walks before collecting any row handles.
 ///
 /// For example, sibling tables share the node allowance but each starts at
@@ -46,6 +56,17 @@ fn visit(node: &Handle, levels: usize, remaining: &mut usize) -> bool {
         return false;
     }
     *remaining -= 1;
+    // RcDom attaches the template document fragment outside ordinary children.
+    if let NodeData::Element {
+        template_contents, ..
+    } = &node.data
+        && template_contents
+            .borrow()
+            .as_ref()
+            .is_some_and(|fragment| !visit(fragment, levels - 1, remaining))
+    {
+        return false;
+    }
     node.children
         .borrow()
         .iter()
