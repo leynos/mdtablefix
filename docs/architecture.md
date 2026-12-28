@@ -595,10 +595,12 @@ while every source line already conforms, it emits those source lines
 unchanged. Ordinary prose and code spans that fit remain owned by the standard
 greedy wrapper.
 
-`HtmlTableState` buffers candidate HTML table lines until the surrounding table
-closes. Its depth counter tracks nested `<table>` blocks, so only the outermost
-table is converted at once, while incomplete input can still be flushed back
-verbatim.
+`HtmlTableState` uses `Outside` and `Inside` variants. The `Inside` variant
+owns both the source lines and a non-zero nesting depth, so those values cannot
+describe an inactive table. Only the outermost close converts the buffered
+table. An incomplete block is flushed back verbatim at EOF or when a fenced
+code block interrupts it. A table that opens and closes on one line converts
+without storing an inside state at depth zero.
 
 `ProcessBuffer` owns the active table run during stream processing. It flushes
 that buffer before lines that open a new Markdown block, including blockquote,

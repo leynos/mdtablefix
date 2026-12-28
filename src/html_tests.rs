@@ -43,6 +43,131 @@ fn convert_html_tables_ignores_mid_line_table_tags() {
     assert_eq!(convert_html_tables(&input), input);
 }
 
+#[test]
+fn entering_html_table_keeps_buffer_and_positive_depth_inside() {
+    let mut state = HtmlTableState::default();
+    let mut out = Vec::new();
+
+    state.push_html_line("<table>", &mut out);
+
+    assert!(
+        matches!(
+            &state,
+            HtmlTableState::Inside { buf, depth }
+                if buf.as_slice() == ["<table>"] && depth.get() == 1
+        ),
+        "an open table retains its source and positive depth in the inside state"
+    );
+    assert!(
+        out.is_empty(),
+        "an open table must wait for its closing tag"
+    );
+}
+
+#[test]
+fn nested_tables_decrement_depth_until_the_outer_table_closes() {
+    let mut state = HtmlTableState::default();
+    let mut out = Vec::new();
+
+    state.push_html_line("<table><table>", &mut out);
+    assert!(
+        matches!(
+            &state,
+            HtmlTableState::Inside { depth, .. } if depth.get() == 2
+        ),
+        "both opening tags contribute to the active depth"
+    );
+
+    state.push_html_line("</table>", &mut out);
+    assert!(
+        matches!(
+            &state,
+            HtmlTableState::Inside { depth, .. } if depth.get() == 1
+        ),
+        "closing a nested table must leave the outer table active"
+    );
+
+    state.push_html_line("</table>", &mut out);
+    assert!(
+        matches!(state, HtmlTableState::Outside),
+        "the outer close ends buffering"
+    );
+}
+
+#[test]
+fn same_line_open_and_close_converts_without_an_inside_zero_depth_state() {
+    let mut state = HtmlTableState::default();
+    let mut out = Vec::new();
+
+    state.push_html_line("<table><tr><td>cell</td></tr></table>", &mut out);
+
+    assert!(
+        matches!(state, HtmlTableState::Outside),
+        "a completed one-line table leaves no active state"
+    );
+    assert_eq!(
+        out,
+        vec!["| cell |".to_owned()],
+        "the completed one-line table is converted immediately"
+    );
+}
+
+#[test]
+fn completed_table_returns_to_outside_before_following_markdown() {
+    let input = vec![
+        "before".to_owned(),
+        "<table><tr><td>cell</td></tr>".to_owned(),
+        "</table>".to_owned(),
+        "after".to_owned(),
+    ];
+
+    assert_eq!(
+        convert_html_tables(&input),
+        vec![
+            "before".to_owned(),
+            "| cell |".to_owned(),
+            "after".to_owned()
+        ],
+        "the table is converted while surrounding Markdown stays in order"
+    );
+}
+
+#[test]
+fn eof_flushes_an_incomplete_table_verbatim_and_leaves_outside_state() {
+    let mut state = HtmlTableState::default();
+    let mut out = Vec::new();
+    let source = "<table><tr><td>unfinished";
+
+    state.push_html_line(source, &mut out);
+    state.flush_raw(&mut out);
+
+    assert!(
+        matches!(state, HtmlTableState::Outside),
+        "raw flush clears the active table state"
+    );
+    assert_eq!(
+        out,
+        vec![source.to_owned()],
+        "EOF preserves an incomplete HTML table verbatim"
+    );
+}
+
+#[test]
+fn fence_boundary_flushes_an_incomplete_table_before_fenced_content() {
+    let input = vec![
+        "<table>".to_owned(),
+        "```html".to_owned(),
+        "<tr><td>raw example</td></tr>".to_owned(),
+        "```".to_owned(),
+    ];
+
+    assert_eq!(
+        convert_html_tables(&input),
+        input,
+        "a fence interrupts conversion and keeps all source lines unchanged"
+    );
+}
+
 mod proptest_tests {
     //! Property tests for HTML table conversion invariants.
     //!
@@ -170,14 +295,30 @@ mod proptest_tests {
         ) {
             let mut state = HtmlTableState::default();
             let mut out = Vec::new();
+            let mut expected_depth = 0usize;
             for is_open in events {
                 let line = if is_open { "<table>" } else { "</table>" };
+                expected_depth = if is_open {
+                    expected_depth.saturating_add(1)
+                } else {
+                    expected_depth.saturating_sub(1)
+                };
                 state.push_html_line(line, &mut out);
-                // `depth` is `usize` and `saturating_sub` guards the close
-                // path, so the count cannot wrap or panic. Once `depth`
-                // returns to zero the buffer is flushed, so `in_html()`
-                // must agree with `depth > 0` after every push.
-                prop_assert_eq!(state.in_html(), state.depth > 0);
+                match &state {
+                    HtmlTableState::Outside => prop_assert_eq!(
+                        expected_depth,
+                        0,
+                        "outside state corresponds to zero open table tags"
+                    ),
+                    HtmlTableState::Inside { buf, depth } => {
+                        prop_assert!(!buf.is_empty(), "inside state retains its source lines");
+                        prop_assert_eq!(
+                            depth.get(),
+                            expected_depth,
+                            "inside depth matches the event sequence"
+                        );
+                    }
+                }
             }
         }
 
@@ -191,16 +332,24 @@ mod proptest_tests {
             let closes = "</table>".repeat(nested_count);
 
             state.push_html_line(&opens, &mut out);
-            prop_assert!(state.in_html());
-            prop_assert!(out.is_empty());
+            prop_assert!(
+                matches!(&state, HtmlTableState::Inside { depth, .. } if depth.get() == nested_count + 1),
+                "all opening table tags contribute to the initial depth"
+            );
+            prop_assert!(out.is_empty(), "nested table lines remain buffered");
 
             state.push_html_line(&closes, &mut out);
-            prop_assert!(state.in_html());
-            prop_assert!(out.is_empty());
+            prop_assert!(
+                matches!(&state, HtmlTableState::Inside { depth, .. } if depth.get() == 1),
+                "closing inner tables leaves one outer table active"
+            );
+            prop_assert!(out.is_empty(), "the outer table remains buffered");
 
             state.push_html_line("</table>", &mut out);
-            prop_assert!(!state.in_html());
-            prop_assert_eq!(state.depth, 0);
+            prop_assert!(
+                matches!(state, HtmlTableState::Outside),
+                "the final close returns the state to outside"
+            );
         }
 
         #[test]
