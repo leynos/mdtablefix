@@ -514,6 +514,26 @@ unexamined assumption.
   construct the closing context with `ClassifyCtxKernel::in_fence`. Its
   `OpenFence` carries a marker and run length but no quote depth.
 
+  These recognizers serve different contracts, so deriving one from the other
+  would change what it means to classify a scalar line or to track a Markdown
+  block. The verified classifier works on `&[char]` after the caller has
+  selected the body start; its fence predicate recognizes a marker run there.
+  The tracker consumes whole source lines, strips blockquote prefixes and
+  indentation, and carries quote depth and open-fence state across lines. Its
+  marker boundary can therefore differ from the classifier's scalar body
+  boundary. In particular, a non-ASCII whitespace character between a quote
+  prefix and marker can be accepted by the tracker's Unicode whitespace rule,
+  while the scalar classifier leaves it in the body. `OpenFence` also has no
+  quote-depth field, so the verified closing-fence predicate cannot supply the
+  tracker's depth-aware state transition. Sharing the current predicate would
+  erase these distinctions or require expanding the verified classifier's input
+  and contract to include whole-line prefix parsing and tracker state. That
+  expansion has no proof or compatibility basis in this change. The current
+  boundary is consequently explicit: the scalar classifier answers scalar
+  classification questions, and the tracker owns source-line region boundaries.
+  Callers that need to combine them must check prefix and depth conditions or
+  use the tracker directly.
+
   Comparing `is_closing_fence` with the tracker requires the opening quote
   depth and agreement on the start of the marker run after stripping quote
   prefixes and indentation. The differential corpus in
