@@ -32,7 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ env.RELEASE_TAG }}
+          ref: ${{ github.event_name == 'push' && github.sha || format('refs/tags/{0}', env.RELEASE_TAG) }}
       - name: Verify release tag matches Cargo.toml
         run: |
           set -euo pipefail
@@ -105,7 +105,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ env.RELEASE_TAG }}
+          ref: ${{ github.event_name == 'push' && github.sha || format('refs/tags/{0}', env.RELEASE_TAG) }}
       - name: Set reproducible release timestamp
         run: echo "SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)" >> "${GITHUB_ENV}"
       # No toolchain input: setup-rust installs the nightly that the tagged
@@ -236,3 +236,67 @@ jobs:
             gh release upload "${RELEASE_TAG}" "${file}" \
               --repo "${GITHUB_REPOSITORY}"
           done
+      - name: Verify published archive and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          archive="${REPO_NAME}-${RELEASE_TAG#v}-${TARGET}.tar.gz"
+          assets="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" \
+            --jq '.assets[] | select(.state == "uploaded" and .size > 0) | .name')"
+          for file in "$archive" "$archive.sha256"; do
+            if ! grep -Fxq -- "$file" <<<"$assets"; then
+              echo "Missing release asset: $file" >&2
+              exit 1
+            fi
+          done
+
+  publish:
+    needs: build
+    if: github.event_name == 'push' && github.repository == 'leynos/mdtablefix'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check release provenance and registry state
+        id: check
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor HEAD origin/main
+          test "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" = "$(git rev-parse HEAD)"
+          version="${RELEASE_TAG#v}"
+          status="$(curl --silent --show-error --max-time 30 --output "$RUNNER_TEMP/version.json" \
+            --user-agent "mdtablefix-release (https://github.com/leynos/mdtablefix)" \
+            --write-out '%{http_code}' "https://crates.io/api/v1/crates/mdtablefix/$version")"
+          case "$status" in
+            200) jq -e --arg version "$version" \
+              '.version | .crate == "mdtablefix" and .num == $version and .yanked == false' \
+              "$RUNNER_TEMP/version.json" >/dev/null ;;
+            404) echo 'publish=true' >>"$GITHUB_OUTPUT" ;;
+            *) echo "Unexpected registry status $status" >&2; exit 1 ;;
+          esac
+      - name: Setup Rust
+        if: steps.check.outputs.publish == 'true'
+        uses: leynos/shared-actions/.github/actions/setup-rust@69e902c43424a4bc77e00f91f61971759765efa1
+        with:
+          install-binstall: false
+          use-sccache: false
+      - name: Exchange the workflow identity for a short-lived token
+        if: steps.check.outputs.publish == 'true'
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9
+      - name: Publish the tagged crate
+        if: steps.check.outputs.publish == 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+          RUSTFLAGS: -D warnings
+        run: cargo publish --locked --package mdtablefix --registry crates-io

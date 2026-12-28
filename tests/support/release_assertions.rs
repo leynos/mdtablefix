@@ -88,7 +88,7 @@ pub fn assert_build_runs_each_target_independently(build: &Mapping) -> Result<()
     Ok(())
 }
 
-/// Checks no job waits for the whole matrix before publishing.
+/// Checks each target publishes its own assets independently of crate publication.
 pub fn assert_no_aggregate_release_job(workflow: &Value) -> Result<()> {
     let jobs = as_mapping(get(as_mapping(workflow, "workflow")?, "jobs")?, "jobs")?;
     ensure!(!jobs.contains_key(Value::String("release".to_owned())));
