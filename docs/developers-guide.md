@@ -2667,13 +2667,16 @@ state owns the source lines and a positive `NonZeroUsize` nesting depth. Both
 `html_table_to_markdown` and `convert_html_tables` in `src/html.rs` feed
 candidate lines through `push_html_line`. It counts table starts and closes per
 line, then converts the buffered block when the depth reaches zero. The counter
-does not order opening and closing tags that share a line.
+does not order opening and closing tags that share a line. If one line opens
+and closes the outermost table, that line is buffered and converted immediately.
 
 At end of input, both callers use `flush_raw` for an unfinished block. The
 Markdown-aware `convert_html_tables` caller also flushes an active block at a
 fence boundary, preserving those source lines verbatim. The simpler
 `html_table_to_markdown` helper does not track Markdown fences. `flush_raw`
-resets the state to `Outside` as it emits the buffered lines.
+resets the state to `Outside` as it emits the buffered lines. Debug events
+record depth updates, completed conversions, and raw flushes with line counts
+and depth values.
 
 DOM conversion uses `collect_tables` and `collect_rows` as semantic entry
 points. Both delegate traversal to the canonical `collect_matching` walker, so
