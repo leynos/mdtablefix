@@ -585,6 +585,12 @@ Prefixed paragraphs whose inline-code span crosses a source line remain pending
 after the closing fence until the list, blockquote, or footnote continuation
 ends. This lets the closing-line tail and later continuation text participate
 in one greedy fit instead of requiring a second formatter pass. The pending
+state also caches the unclosed parenthesis depth of the active code span. Each
+continuation advances that depth from its new payload. A close and reopen
+resets the depth from the new span, and a resolved span clears it. Spacing
+queries use the cache and the final character, avoiding scans of the retained
+buffer on every normal-mode continuation. This cache belongs to the pending
+span state and must be reseeded whenever that state replaces its buffer. The
 state and prefix helpers live in `wrap::paragraph::pending`; they are private
 to the wrapping pipeline and are not a general Markdown-prefix API.
 
@@ -1197,14 +1203,38 @@ intact._
 
 ## Unicode Width Handling
 
-`mdtablefix` wraps paragraphs and list items while respecting the display width
-of Unicode characters. The `unicode-width` crate is used to compute the width
-of prefixes and Markdown-aware wrapping fragments before `textwrap` performs
-line fitting. This prevents emojis or other multibyte characters from causing
-unexpected wraps or truncation.
+`src/wrap/width.rs` owns the wrapping decisions. It reuses the canonical table
+renderer's `display_width` adapter to measure a complete string with
+`unicode-width`. Display columns and UTF-8 byte offsets have different owners.
+The [verification ledger](verification.md#wrapping-width) records the external
+library contracts.
 
-Whenever wrapping logic examines the length of a token, it relies on
-`UnicodeWidthStr::width` to measure visible columns rather than byte length.
+- The paragraph writer reserves the first prefix's measured width for
+  every line. Repeated markers and continuation indents occupy that
+  reservation. The available content width has a one-column minimum, so an
+  unbreakable atom may exceed the target. Indent padding can be zero.
+- Span grouping accumulates provisional token widths for diagnostics.
+  Fragment construction measures the emitted spelling after punctuation glue
+  and footnote normalization. Joining touching fragments remeasures the
+  complete run, including any emoji or script-specific ligature.
+- First-fit counts all fragment text, including spaces, before rendering.
+  Adjacent runs have a whitespace boundary within a physical line. The fitter
+  adds their cached widths and invokes `textwrap` only on possible overflow.
+  Its limit respects the existing `u32` clamp. After a split, the retained line
+  is counted again because a tail may have moved. A carried code tail reserves
+  the literal intervening space.
+- Both link decisions use the same full-or-one-column-short predicate.
+  During a split the preceding candidate still contains the fitter's spaces.
+  Once a line is emitted its actual rendered spelling governs the next link.
+  Non-final lines lose trailing ASCII spaces. Only final lines keep authored
+  hard-break spaces.
+- A pending span can trigger a width flush only on a terminal close.
+  The guard and the writer share the join-spacing decision. The guard measures
+  the complete proposed content, including a synthetic space only where the
+  writer inserts one. A tight join can form one emoji from two chunks.
+  Measuring the chunks separately would make a fitting line break
+  unnecessarily. The source-boundary fallback also measures whole lines and
+  complete reattachment candidates.
 
 ## Link punctuation handling
 

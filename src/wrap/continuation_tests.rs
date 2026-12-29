@@ -21,6 +21,7 @@ fn pending_prefix(
         open_fence_len: Some(1),
         continuation_mode,
         used_prefix: false,
+        code_parentheses: crate::wrap::paragraph::code_parenthesis_depth(rest),
         tail_reflow: TailReflow::Allowed,
     }
 }
@@ -38,8 +39,14 @@ fn should_emit_verbatim_for_width_only_when_join_would_overflow() {
     let overflowing = state_with_pending(pending_prefix(ContinuationMode::Normalize, rest, 40));
     let fitting = state_with_pending(pending_prefix(ContinuationMode::Normalize, rest, 120));
 
-    assert!(should_emit_verbatim_for_width(text, &overflowing));
-    assert!(!should_emit_verbatim_for_width(text, &fitting));
+    assert!(
+        should_emit_verbatim_for_width(text, &overflowing, width::joined_width),
+        "the joined span exceeds 40 columns"
+    );
+    assert!(
+        !should_emit_verbatim_for_width(text, &fitting, width::joined_width),
+        "the joined span fits in 120 columns"
+    );
 }
 
 #[test]
@@ -151,4 +158,137 @@ fn scan_continuation_filter_distinguishes_closed_and_open_spans() {
         parse_open_code_span("text `more").map(|(len, _)| len),
         Some(1)
     );
+}
+
+#[rstest::rstest]
+#[case(1)]
+#[case(1024)]
+fn only_a_closing_chunk_measures_accumulated_text(#[case] chunks: usize) {
+    let mut state = state_with_pending(pending_prefix(ContinuationMode::Normalize, "`界", 5));
+    let mut measured_bytes = 0;
+    for _ in 0..chunks {
+        let emit = should_emit_verbatim_for_width("界", &state, |text| {
+            measured_bytes += text.iter().map(|part| part.len()).sum::<usize>();
+            width::joined_width(text)
+        });
+        assert!(!emit, "an unfinished span must stay pending");
+        if let Some(pending) = state.pending_prefix.as_mut() {
+            pending.rest.push('界');
+        }
+    }
+    assert_eq!(
+        measured_bytes, 0,
+        "unfinished chunks should require no width scans"
+    );
+    let emit = should_emit_verbatim_for_width("`", &state, |text| {
+        measured_bytes += text.iter().map(|part| part.len()).sum::<usize>();
+        width::joined_width(text)
+    });
+    assert!(
+        emit,
+        "two wide characters and both delimiters exceed five columns"
+    );
+    assert_eq!(
+        measured_bytes,
+        2 + (chunks + 1) * '界'.len_utf8(),
+        "measure each byte once at closure"
+    );
+}
+
+#[test]
+fn tight_join_can_be_narrower_than_separately_measured_halves() {
+    use unicode_width::UnicodeWidthStr;
+
+    let rest = "`👩‍";
+    let tail = "💻`";
+    let actual = format!("{rest}{tail}").width();
+    assert!(
+        rest.width() + tail.width() > actual,
+        "negative control needs a non-additive emoji seam"
+    );
+    let state = state_with_pending(pending_prefix(
+        ContinuationMode::TightCodeSpan,
+        rest,
+        actual,
+    ));
+    assert!(
+        !should_emit_verbatim_for_width(tail, &state, width::joined_width),
+        "the single emoji fits exactly and must remain joined"
+    );
+}
+
+proptest::proptest! {
+    #[test]
+    fn closing_width_matches_the_whole_emitted_candidate(
+        body in proptest::collection::vec(
+            proptest::sample::select(vec!["e", "\u{301}", "界", "👩", "\u{200d}", "💻", "[x](u)", "!"]),
+            1..24,
+        ),
+        split in 0usize..24,
+        tight in proptest::bool::ANY,
+    ) {
+        use unicode_width::UnicodeWidthStr;
+        let (left, right) = body.split_at(split.min(body.len()));
+        let rest = format!("`{}", left.concat());
+        let tail = format!("{}`", right.concat());
+        let spacer = if tight || right.is_empty() { "" } else { " " };
+        let expected = format!("{rest}{spacer}{tail}").width();
+        for limit in [expected - 1, expected, expected + 1] {
+            let mode = if tight {
+                ContinuationMode::TightCodeSpan
+            } else {
+                ContinuationMode::Normalize
+            };
+            let state = state_with_pending(pending_prefix(mode, &rest, limit));
+            let verbatim = should_emit_verbatim_for_width(&tail, &state, width::joined_width);
+            proptest::prop_assert_eq!(verbatim, expected > limit, "joined width at limit {}", limit);
+        }
+    }
+}
+
+/// Bound parenthesis scanning through the public normal-mode continuation path.
+#[rstest::rstest]
+#[case(128)]
+#[case(2048)]
+fn nested_parenthesis_continuations_keep_incremental_state(#[case] chunks: usize) {
+    let mut lines = vec!["- `((".to_owned()];
+    lines.extend(std::iter::repeat_n("  (".to_owned(), chunks));
+    crate::wrap::paragraph::take_parenthesis_bytes();
+    let output = crate::wrap::wrap_text(&lines, 80);
+    let scanned = crate::wrap::paragraph::take_parenthesis_bytes();
+    assert!(
+        scanned >= chunks,
+        "the fixture must exercise the parenthesis scanner"
+    );
+    assert!(
+        scanned <= chunks * 2 + 8,
+        "scan only appended payload, got {scanned} bytes for {chunks} chunks"
+    );
+    assert!(
+        !output.is_empty(),
+        "unfinished code must retain its source text"
+    );
+}
+
+proptest::proptest! {
+    #[test]
+    fn public_continuations_fit_independently_measured_complete_candidate(
+        chunks in proptest::collection::vec(
+            proptest::collection::vec(
+                proptest::sample::select(vec!["a", "e\u{301}", "界", "👩‍💻", "!"]), 1..8,
+            ), 2..12,
+        ),
+    ) {
+        use unicode_width::UnicodeWidthStr;
+        let parts: Vec<String> = chunks.iter().map(|part| part.concat()).collect();
+        let candidate = format!("- `{}`", parts.join(" "));
+        let mut lines = vec![format!("- `{}", parts[0])];
+        lines.extend(parts[1..parts.len()-1].iter().map(|part| format!("  {part}")));
+        lines.push(format!("  {}`", parts[parts.len()-1]));
+        for extra in [0, 1] {
+            let output = crate::wrap::wrap_text(&lines, candidate.width() + extra);
+            proptest::prop_assert_eq!(output, vec![candidate.clone()],
+                "all continuation boundaries must fit the independently measured candidate");
+        }
+    }
 }

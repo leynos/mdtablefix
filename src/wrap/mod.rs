@@ -44,6 +44,8 @@ mod tracing_adapter;
 #[cfg(test)]
 pub(crate) mod tracing_snapshot_support;
 
+mod width;
+
 mod wiring;
 pub(crate) use block::{BlockKind, classify_block, classify_residual_block, leading_indent};
 pub use blockquote::BlockquotePrefix;

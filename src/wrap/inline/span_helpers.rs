@@ -8,8 +8,6 @@
 //! span before `determine_token_span` performs the standard punctuation and
 //! link grouping pass.
 
-use unicode_width::UnicodeWidthStr;
-
 use super::predicates::{
     is_inline_code_token,
     is_month_name,
@@ -28,7 +26,10 @@ use super::predicates::{
 // observer port beside `FragmentKind`. Re-exported here so the grouping helpers
 // and their callers keep using the familiar `span_helpers::SpanKind` path.
 pub(in crate::wrap::inline) use crate::wrap::observer::SpanKind;
-use crate::wrap::observer::{Event, ObserverHandle};
+use crate::wrap::{
+    observer::{Event, ObserverHandle},
+    width,
+};
 
 /// Extends a grouped span over trailing punctuation tokens and updates `width`.
 pub(in crate::wrap::inline) fn extend_punctuation(
@@ -37,7 +38,7 @@ pub(in crate::wrap::inline) fn extend_punctuation(
     width: &mut usize,
 ) -> usize {
     while j < tokens.len() && is_trailing_punctuation_token(&tokens[j]) {
-        *width += UnicodeWidthStr::width(tokens[j].as_str());
+        *width = width::extend(*width, width::measure(tokens[j].as_str()));
         j += 1;
     }
     j
@@ -104,8 +105,8 @@ pub(in crate::wrap::inline) fn date_token_span(
     let date_end = try_match_date_sequence(tokens, start, observer)?;
     let date_width = tokens[start..date_end]
         .iter()
-        .map(|token| UnicodeWidthStr::width(token.as_str()))
-        .sum();
+        .map(|token| width::measure(token.as_str()))
+        .fold(0, width::extend);
     let mut cursor = SpanCursor {
         tokens,
         end: date_end,
@@ -234,11 +235,11 @@ pub(in crate::wrap::inline) fn merge_code_span(
     );
     let mut j = i + 1;
     while j < tokens.len() && tokens[j] != "`" {
-        *width += UnicodeWidthStr::width(tokens[j].as_str());
+        *width = width::extend(*width, width::measure(tokens[j].as_str()));
         j += 1;
     }
     if j < tokens.len() {
-        *width += UnicodeWidthStr::width(tokens[j].as_str());
+        *width = width::extend(*width, width::measure(tokens[j].as_str()));
         j += 1;
         j = extend_punctuation(tokens, j, width);
     }
@@ -264,7 +265,10 @@ pub(in crate::wrap::inline) struct SpanCursor<'a> {
 
 /// Extends the cursor by one token and any trailing punctuation after it.
 pub(in crate::wrap::inline) fn absorb_token_and_trailing_punctuation(cursor: &mut SpanCursor<'_>) {
-    cursor.width += UnicodeWidthStr::width(cursor.tokens[cursor.end].as_str());
+    cursor.width = width::extend(
+        cursor.width,
+        width::measure(cursor.tokens[cursor.end].as_str()),
+    );
     cursor.end = extend_punctuation(cursor.tokens, cursor.end + 1, &mut cursor.width);
 }
 
@@ -285,8 +289,8 @@ pub(in crate::wrap::inline) fn try_couple_inline_link_after_opener(
         return false;
     }
 
-    cursor.width += UnicodeWidthStr::width(opener.as_str());
-    cursor.width += UnicodeWidthStr::width(link.as_str());
+    cursor.width = width::extend(cursor.width, width::measure(opener.as_str()));
+    cursor.width = width::extend(cursor.width, width::measure(link.as_str()));
     cursor.kind = SpanKind::Link;
     cursor.end = extend_punctuation(cursor.tokens, cursor.end + 2, &mut cursor.width);
     true
@@ -312,8 +316,8 @@ pub(in crate::wrap::inline) fn try_couple_bracketed_reference(cursor: &mut SpanC
         return false;
     }
 
-    cursor.width += UnicodeWidthStr::width(opener.as_str());
-    cursor.width += UnicodeWidthStr::width(reference.as_str());
+    cursor.width = width::extend(cursor.width, width::measure(opener.as_str()));
+    cursor.width = width::extend(cursor.width, width::measure(reference.as_str()));
     cursor.kind = SpanKind::BracketedRef;
     cursor.end = extend_punctuation(cursor.tokens, cursor.end + 2, &mut cursor.width);
     true

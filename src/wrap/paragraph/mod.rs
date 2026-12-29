@@ -7,9 +7,9 @@ use std::borrow::Cow;
 
 use code_span_trim::trim_code_span_edge_spaces;
 use tracing::trace;
-use unicode_width::UnicodeWidthStr;
 
 use super::{tokenize::parse_open_code_span, wiring::wrap_preserving_code};
+use crate::wrap::width;
 
 mod code_span_trim;
 mod flush;
@@ -18,10 +18,13 @@ mod pending;
 mod spanning_code;
 mod tail_reflow;
 
+#[cfg(test)]
+pub(super) use pending::take_parenthesis_bytes;
 pub(super) use pending::{
     ContinuationMode,
     PendingPrefix,
     TailReflow,
+    code_parenthesis_depth,
     continuation_prefix_for,
     pending_prefix_for_next_segment,
 };
@@ -50,7 +53,7 @@ pub(super) fn wraps_to_tail(text: &str, available: usize) -> bool {
 /// Callers use this to decide whether a block must fold or defer those lines
 /// during the first pass.
 pub(super) fn continuation_folds_tail(continuation_prefix: &str) -> bool {
-    UnicodeWidthStr::width(continuation_prefix) < 4
+    width::measure(continuation_prefix) < 4
         && continuation_prefix
             .chars()
             .all(|character| character == ' ')
@@ -172,8 +175,8 @@ impl<'a> ParagraphWriter<'a> {
     /// `out`, and preserves the invariant that every continuation line uses
     /// the supplied continuation prefix.
     fn wrap_with_prefix(&mut self, prefix: &str, continuation_prefix: &str, text: &str) {
-        let prefix_width = UnicodeWidthStr::width(prefix);
-        let available = self.width.saturating_sub(prefix_width).max(1);
+        let prefix_width = width::measure(prefix);
+        let available = width::available(self.width, prefix_width);
         let lines = wrap_preserving_code(text, available);
         if lines.is_empty() {
             self.out.push(prefix.to_string());
@@ -197,8 +200,8 @@ impl<'a> ParagraphWriter<'a> {
     /// value and keeps continuation alignment in the same visual column.
     fn append_wrapped_with_prefix(&mut self, line: &PrefixLine<'_>) {
         let prefix = line.prefix.as_ref();
-        let prefix_width = UnicodeWidthStr::width(prefix);
-        let available = self.width.saturating_sub(prefix_width).max(1);
+        let prefix_width = width::measure(prefix);
+        let available = width::available(self.width, prefix_width);
         self.append_wrapped_with_prefix_width(line, available);
     }
 

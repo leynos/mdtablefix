@@ -12,7 +12,7 @@
 //! to the line where they fit.
 
 use super::fragment::InlineFragment;
-use crate::wrap::observer::FragmentKind;
+use crate::wrap::{observer::FragmentKind, width};
 
 /// Returns whether every fragment on the line is whitespace-only.
 fn is_whitespace_only_line(line: &[InlineFragment]) -> bool {
@@ -23,7 +23,11 @@ fn is_whitespace_only_line(line: &[InlineFragment]) -> bool {
 fn is_single_space_line(line: &[InlineFragment]) -> bool { line.len() == 1 && line[0].text == " " }
 
 /// Returns the total display width of the rendered line.
-fn line_width(line: &[InlineFragment]) -> usize { line.iter().map(|fragment| fragment.width).sum() }
+pub(super) fn line_width(line: &[InlineFragment]) -> usize {
+    line.iter()
+        .map(|fragment| fragment.width)
+        .fold(0, width::extend)
+}
 
 /// Returns whether the line begins with an atomic fragment.
 fn line_starts_with_atomic(line: &[InlineFragment]) -> bool {
@@ -98,8 +102,7 @@ fn inline_code_tail_carry_fits(
     };
 
     let next_line_width = line_width(next_content_line);
-    let projected_width = previous_tail.width + 1 + next_line_width;
-    projected_width <= width
+    width::fits_spaced(previous_tail.width, next_line_width, width)
 }
 
 /// Reports whether a lone space follows a line holding a single fragment.
@@ -195,7 +198,7 @@ pub(super) fn rebalance_atomic_tails(lines: &mut [Vec<InlineFragment>], width: u
         let Some(trailing_width) = lines[index].last().map(|fragment| fragment.width) else {
             continue;
         };
-        if line_width(&lines[index + 1]) + trailing_width > width {
+        if !width::fits_carry(line_width(&lines[index + 1]), trailing_width, width) {
             continue;
         }
 

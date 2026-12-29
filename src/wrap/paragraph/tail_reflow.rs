@@ -5,8 +5,6 @@
 //! markers, isolating that logic from the buffer-management code in the parent
 //! module.
 
-use unicode_width::UnicodeWidthStr;
-
 use super::{
     ParagraphWriter,
     PrefixLine,
@@ -16,6 +14,7 @@ use super::{
     wrap_preserving_code,
     wraps_to_tail,
 };
+use crate::wrap::width;
 
 impl ParagraphWriter<'_> {
     /// Intentionally splits in two stages and rewraps the tail independently,
@@ -131,8 +130,8 @@ impl ParagraphWriter<'_> {
         if !continuation_folds_tail(continuation_prefix.as_str()) {
             return false;
         }
-        let prefix_width = UnicodeWidthStr::width(line.prefix.as_ref());
-        let available = self.width.saturating_sub(prefix_width).max(1);
+        let prefix_width = width::measure(line.prefix.as_ref());
+        let available = width::available(self.width, prefix_width);
         wraps_to_tail(line.rest, available)
     }
 }

@@ -23,9 +23,9 @@ use super::{
         TailReflow,
         pending_prefix_for_next_segment,
     },
-    tokenize,
     tokenize::{parse_open_code_span, scan_continuation_span_state},
 };
+use crate::wrap::width;
 
 mod spacing;
 mod span_state;
@@ -33,12 +33,7 @@ mod span_state;
 // The join spacing and span-state helpers are exercised through this module's
 // tests, which reach them by `use super::*`; re-exporting keeps that path while
 // the implementations live in siblings.
-use spacing::{
-    join_pending_continuation,
-    leading_run_needs_space,
-    should_emit_verbatim_for_width,
-    suppresses_join_space_after_nested_open_paren,
-};
+use spacing::{join_needs_space, join_pending_continuation, should_emit_verbatim_for_width};
 use span_state::{SpanStateUpdate, update_span_state};
 
 #[cfg(test)]
@@ -58,7 +53,7 @@ pub(super) fn apply_continuation_chunk(
     writer: &mut ParagraphWriter<'_>,
     state: &mut ParagraphState,
 ) {
-    if should_emit_verbatim_for_width(text, state)
+    if should_emit_verbatim_for_width(text, state, width::joined_width)
         && emit_verbatim_for_width(source_line, hard_break, writer, state)
     {
         return;
@@ -85,15 +80,7 @@ fn join_chunk_with_spacing(
     text: &str,
     hard_break: bool,
 ) -> Option<usize> {
-    let open_fence_len = pending.open_fence_len.unwrap_or(0);
-    let should_join_verbatim = pending.continuation_mode == ContinuationMode::TightCodeSpan;
-    // Compute the leading backtick run once; both the offset calculation and
-    // `join_pending_continuation` need it, and a fresh scan from each would
-    // double-walk `text`.
-    let leading_run_len = tokenize::opening_fence_run_len(text.as_bytes(), text);
-    let needs_space = !should_join_verbatim
-        && leading_run_needs_space(leading_run_len, open_fence_len, should_join_verbatim)
-        && !suppresses_join_space_after_nested_open_paren(&pending.rest, open_fence_len);
+    let needs_space = join_needs_space(pending, text);
     let inserted_space_offset = if pending.rest.is_empty() || !needs_space {
         None
     } else {
@@ -163,8 +150,12 @@ fn apply_span_update(
     let Some(pending) = state.pending_prefix.as_mut() else {
         return;
     };
+    let next_depth = pending.parentheses_after(text);
     match update_span_state(text, continuation_offset, pending) {
-        SpanStateUpdate::StillOpen => disable_reflow_if_verbatim(pending),
+        SpanStateUpdate::StillOpen => {
+            pending.code_parentheses = next_depth;
+            disable_reflow_if_verbatim(pending);
+        }
         SpanStateUpdate::ClosedAndReopened { split_at, new_len } => {
             disable_tail_reflow_after_reopen(pending);
             if reopen_pending_span(writer, pending, split_at, new_len) {
@@ -172,6 +163,7 @@ fn apply_span_update(
             }
         }
         SpanStateUpdate::Flush => {
+            pending.code_parentheses = 0;
             if hard_break || pending.tail_reflow == TailReflow::Disallowed {
                 writer.flush_paragraph(state);
             }
@@ -245,6 +237,7 @@ fn reopen_pending_span(
     } else {
         pending_rest
     };
+    pending.code_parentheses = super::paragraph::code_parenthesis_depth(&pending_rest);
     pending.rest = pending_rest;
     pending.synthetic_join_spaces = pending
         .synthetic_join_spaces

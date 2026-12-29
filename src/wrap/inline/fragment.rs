@@ -12,7 +12,6 @@
 //! throughout the wrapping pipeline.
 
 use textwrap::core::Fragment;
-use unicode_width::UnicodeWidthStr;
 
 use super::{
     ends_with_footnote_ref,
@@ -24,7 +23,10 @@ use super::{
     looks_like_bracketed_reference,
     looks_like_footnote_ref,
 };
-use crate::wrap::observer::{Event, FragmentKind, ObserverHandle};
+use crate::wrap::{
+    observer::{Event, FragmentKind, ObserverHandle},
+    width,
+};
 
 /// Stores rendered fragment text, width, and classification for wrapping.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,7 +57,7 @@ impl InlineFragment {
     /// `FragmentKind` is reported to `observer` as a `FragmentClassified`
     /// event; with a `None` handle nothing is emitted.
     pub(super) fn new_observed(text: String, observer: &mut ObserverHandle<'_>) -> Self {
-        let width = UnicodeWidthStr::width(text.as_str());
+        let width = width::measure(text.as_str());
         let kind = classify_fragment(text.as_str());
         if let Some(observer) = observer.as_deref_mut() {
             observer.observe(Event::FragmentClassified {

@@ -133,8 +133,9 @@ production-used kernels. `make verus-selftest` runs `verus/smoke.rs`, whose
 deliberately false assertion must be rejected; it also fails when the runner
 does not reach Verus, so a skipped verifier cannot pass the check.
 
-Six mutation gates are the negative controls for the proofs, and each is run by
-its own Makefile target. `make verus-mutation` runs
+Each proof mutation has a Makefile target. `make verus-width-mutation` runs
+`scripts/check-width-mutation.sh` and requires a strict comparison to fail the
+exact-fit contract in the production width module. `make verus-mutation` runs
 `scripts/check-classifier-mutation.sh`, which removes the mandatory separator
 from the production ATX assembly kernel and confirms Verus rejects the complete
 output-classification postcondition. `make verus-fence-mutation` runs
@@ -203,7 +204,7 @@ refused to count it. Adding a production module to `verus/lib.rs` now needs no
 change to any gate.
 
 The pull-request workflow runs `make verus`, `make verus-selftest`,
-`make verus-mutation`, `make verus-fence-mutation`,
+`make verus-mutation`, `make verus-width-mutation`, `make verus-fence-mutation`,
 `make verus-compression-mutation`, `make verus-emission-mutation`,
 `make verus-blank-tag-mutation`, and `make verus-marker-mutation` on Ubuntu. It
 installs Verus and Z3 through the shared `install-prover-tools` action, which
@@ -1146,11 +1147,34 @@ rebalances a trailing atomic or plain fragment only when the destination line
 still fits within the configured width.
 
 Merging can fold a whitespace-only wrap away entirely, so the layout handed
-back to `fit_fragment` may hold no lines at all. Both the flush decision in
-`fit_fragment` and the penultimate-line lookup in `flush_boundary_link` treat
+back to `fit_fragments` may hold no lines at all. Both the flush decision in
+`fit_fragments` and the penultimate-line lookup in `flush_boundary_link` treat
 "fewer than two lines" as nothing to flush; neither indexes the layout without
 first proving the index exists. Callers must not assume a wrap of non-empty
 input produces at least one line.
+
+### Shared wrapping width decisions
+
+`src/wrap/width.rs` owns the shared width decisions used by paragraph,
+continuation and inline-code wrapping. It measures complete strings through
+`crate::table::canonical::display_width` and provides `remaining`, `available`,
+`near_full`, `fits`, `fits_carry`, `fits_spaced`, `extend` and `joined_width`.
+The width module and these functions are internal to the wrapping module. See
+the [Unicode width contract](architecture.md#unicode-width-handling) for the
+measurement and join boundaries.
+
+### Measuring wrapping work
+
+The [width contract](architecture.md#unicode-width-handling) distinguishes
+fragment widths from provisional token sums. The width tests compare
+incremental fitting against full recomputation. To profile allocations after
+`make test`, use the resulting `wrap` integration test executable's `--list`
+output to find the four `growing_paragraph` cases. Run each case separately
+under `valgrind --tool=memcheck --leak-check=no` with `--exact` and its full
+test name. Compare total heap allocations and bytes for 128 and 2048 words,
+then for the same counts of continuation chunks. Record the executable revision
+and profile with the results. The counts include fixture construction and the
+test harness.
 
 ### Key types and functions
 
@@ -1162,6 +1186,7 @@ Table: Key types and functions.
 | `LinkReferenceMatcher`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `src/wrap/link_reference.rs`          |
 | `LinkTitleWindow`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `src/wrap/link_reference.rs`          |
 | `classify_block`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `src/wrap/block.rs`                   |
+| Wrapping width decisions                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `src/wrap/width.rs`                   |
 | `InlineFragment`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `src/wrap/inline/fragment.rs`         |
 | `Event`, `Observer`, `ObserverHandle`, `FragmentKind`, `SpanKind`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `src/wrap/observer.rs`                |
 | `classify_fragment`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | `src/wrap/inline/fragment.rs`         |
@@ -1174,6 +1199,9 @@ Table: Key types and functions.
 | `determine_token_span`, `determine_token_span_observed`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `src/wrap/inline/span_grouping.rs`    |
 | `merge_whitespace_only_lines`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | `src/wrap/inline/postprocess.rs`      |
 | `rebalance_atomic_tails`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `src/wrap/inline/postprocess.rs`      |
+| `width::measure`, `width::remaining` and `width::available` for prefix indentation and content budgets                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `src/wrap/width.rs`                   |
+| `width::joined_width` for the whole candidate, passed by `src/wrap/continuation.rs` to `should_emit_verbatim_for_width`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `src/wrap/width.rs`                   |
+| `width::extend`, `width::near_full`, `width::fits`, `width::fits_carry` and `width::fits_spaced` for inline layout                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `src/wrap/width.rs`                   |
 | `ParagraphWriter`, `wrap_with_prefix`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `src/wrap/paragraph/mod.rs`           |
 | `ParagraphState`, `PrefixLine`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `src/wrap/paragraph/mod.rs`           |
 | `PendingPrefix`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `src/wrap/paragraph/pending.rs`       |
@@ -1189,6 +1217,7 @@ Table: Key types and functions.
 | `position_after_close(text, search_start, fence_len)` — Walks `text` from absolute byte offset `search_start` to find the first closing backtick fence of exactly `fence_len` characters. Escaped closing candidates (backtick runs preceded by an odd number of backslashes) are recorded but skipped; a literal (unescaped) closing fence is returned unless an iterative forward look-ahead confirms that fence is itself the opener of a subsequent balanced span, in which case the earlier escaped candidate is returned instead. Returns `None` when no matching close exists or `fence_len` is zero. | `src/wrap/tokenize/scanning.rs`       |
 | `scan_continuation_span_state` — Incrementally scans a continuation string given a known open fence length, returning the remaining open fence length or `None` when all spans are balanced; used to avoid O(N²) rescanning of the accumulated pending text.                                                                                                                                                                                                                                                                                                                                                 | `src/wrap/tokenize/scanning.rs`       |
 | `handle_backtick_fence` — Tokenizes an inline code span from the opening fence byte offset and delegates closing-fence detection to `position_after_close`.                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `src/wrap/tokenize/parsing.rs`        |
+| `should_emit_verbatim_for_width` — Measures a pending continuation joined with its separator.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | `src/wrap/continuation/spacing.rs`    |
 | `handle_pending_continuation`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | `src/wrap/pending.rs`                 |
 | `scan_code_suffix_end`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `src/wrap/tokenize/scanning.rs`       |
 | `has_inline_code_structure`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `src/wrap/inline/fragment.rs`         |
@@ -1253,10 +1282,10 @@ coupled to its opening bracket.
   trailing spaces on; a break the wrapper chooses never carries them.
 - **Verbatim blocks.** Fenced code blocks must pass through unchanged, along
   with the other non-paragraph block kinds detected by `classify_block`.
-- **Prefix width.** The visual width of every prefix string is measured with
-  `UnicodeWidthStr::width` before the available text width is computed, so
+- **Prefix width.** `wrap_with_prefix` measures the complete prefix through
+  the shared wrapping width module before computing available text width, so
   non-ASCII prefix characters (e.g. `「` in CJK blockquotes) are accounted for
-  correctly.
+  correctly. See the [width contract](architecture.md#unicode-width-handling).
 - **Cross-line code spans.** When a prefixed line contains an unclosed inline
   code span, `PendingPrefix` buffers the continuation until the span closes.
   The wrapper does not introduce a new break inside the span. If the joined
