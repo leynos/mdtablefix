@@ -326,9 +326,18 @@ observations, numeric parsing, map updates, segment boundaries, blank-line
 migration, sorting and rendering. Moving references in continuation text can
 change the encounter stream and lies outside this theorem.
 
-The integration suite in `tests/footnote_fixed_point.rs` exercises both passes
-on the footnote fixtures and checks an earlier definition and two continuation
-lines. To challenge the production contract, exchange the two fields returned by
+The integration suite in `tests/footnote_fixed_point.rs` serializes the first
+and second pass over every footnote-named fixture under `tests/data`, including
+nested fixtures, and compares their output bytes. It also checks an earlier
+definition and two continuation lines. The
+[continuation-reference counterexample](https://github.com/leynos/mdtablefix/issues/490#issuecomment-8166286000)
+shows how reordering can change assignments on replay. The test checks that
+each continuation still refers to its intended definition on both passes. This
+fixture evidence does not establish whole-document idempotence. The
+encounter-order and contiguous-block obligations in
+[issue #490](https://github.com/leynos/mdtablefix/issues/490) remain open.
+
+To challenge the production contract, exchange the two fields returned by
 `order_key` and run `make verus`. Both key postconditions must fail. Restore
 the fields before rerunning the proof. Raw identifiers are already gone at this
 stage, so the negative control uses original source order.

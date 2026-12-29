@@ -1,24 +1,76 @@
-//! Public conversion must settle numeric labels and definition blocks in one pass.
+//! Public conversion's footnote replay is checked against fixtures and a counterexample.
 
 use mdtablefix::convert_footnotes;
 use rstest::rstest;
 
 #[rstest]
-#[case(include_str!("data/fences_footnotes_expected.txt"))]
-#[case(include_str!("data/fences_footnotes_input.txt"))]
-#[case(include_str!("data/footnotes_definition_first_input.txt"))]
-#[case(include_str!("data/footnotes_expected.txt"))]
-#[case(include_str!("data/footnotes_fence_toggle_expected.txt"))]
-#[case(include_str!("data/footnotes_fence_toggle_input.txt"))]
-#[case(include_str!("data/footnotes_input.txt"))]
-#[case(include_str!("data/footnotes_regression_expected.txt"))]
-#[case(include_str!("data/footnotes_regression_input.txt"))]
-#[case(include_str!("data/footnotes_wrap_expected.txt"))]
-fn conversion_settles_on_first_pass(#[case] input: &str) {
+#[case(
+    "data/cli-matrix/footnotes.dat",
+    include_str!("data/cli-matrix/footnotes.dat")
+)]
+#[case(
+    "data/fences_footnotes_expected.txt",
+    include_str!("data/fences_footnotes_expected.txt")
+)]
+#[case(
+    "data/fences_footnotes_input.txt",
+    include_str!("data/fences_footnotes_input.txt")
+)]
+#[case(
+    "data/footnotes_definition_first_input.txt",
+    include_str!("data/footnotes_definition_first_input.txt")
+)]
+#[case(
+    "data/footnotes_expected.txt",
+    include_str!("data/footnotes_expected.txt")
+)]
+#[case(
+    "data/footnotes_fence_toggle_expected.txt",
+    include_str!("data/footnotes_fence_toggle_expected.txt")
+)]
+#[case(
+    "data/footnotes_fence_toggle_input.txt",
+    include_str!("data/footnotes_fence_toggle_input.txt")
+)]
+#[case(
+    "data/footnotes_input.txt",
+    include_str!("data/footnotes_input.txt")
+)]
+#[case(
+    "data/footnotes_regression_expected.txt",
+    include_str!("data/footnotes_regression_expected.txt")
+)]
+#[case(
+    "data/footnotes_regression_input.txt",
+    include_str!("data/footnotes_regression_input.txt")
+)]
+#[case(
+    "data/footnotes_wrap_expected.txt",
+    include_str!("data/footnotes_wrap_expected.txt")
+)]
+#[case(
+    "data/idempotence/issue_484_footnotes_wrap.dat",
+    include_str!("data/idempotence/issue_484_footnotes_wrap.dat")
+)]
+fn fixture_replay_is_byte_stable_on_pass_two(#[case] fixture: &str, #[case] input: &str) {
     let rows = input.lines().map(String::from).collect::<Vec<_>>();
     let once = convert_footnotes(&rows);
     let twice = convert_footnotes(&once);
-    assert_eq!(twice, once, "conversion changed the settled rows");
+    let keeps_final_newline = input.ends_with('\n');
+    let once_bytes = render_bytes(&once, keeps_final_newline);
+    let twice_bytes = render_bytes(&twice, keeps_final_newline);
+    assert_eq!(
+        twice_bytes, once_bytes,
+        "footnote fixture {fixture} must have byte-identical output after pass two",
+    );
+}
+
+fn render_bytes(rows: &[String], keeps_final_newline: bool) -> Vec<u8> {
+    let mut bytes = rows.join("\n").into_bytes();
+    if keeps_final_newline {
+        bytes.push(b'\n');
+    }
+    bytes
 }
 
 #[test]
@@ -61,4 +113,37 @@ fn continuation_lines_move_with_their_definition() {
         ],
         "mapped order must preserve both continuation lines",
     );
+}
+
+#[test]
+fn continuation_references_retain_their_targets_across_passes() {
+    let input = concat!(
+        "Text [^9].\n",
+        "\n",
+        "[^3]: third\n",
+        "    See [^8].\n",
+        "[^9]: ninth\n",
+        "    See [^7].\n",
+        "[^8]: eighth\n",
+        "[^7]: seventh\n",
+    );
+    let rows = input.lines().map(String::from).collect::<Vec<_>>();
+    let once = convert_footnotes(&rows);
+    let twice = convert_footnotes(&once);
+
+    for pass in [&once, &twice] {
+        for (owner, target) in [("third", "eighth"), ("ninth", "seventh")] {
+            let reference = pass.windows(2).find_map(|pair| match pair {
+                [header, line] if header.ends_with(owner) => line
+                    .trim()
+                    .strip_prefix("See ")
+                    .and_then(|text| text.strip_suffix('.')),
+                _ => None,
+            });
+            assert!(
+                reference.is_some_and(|label| pass.contains(&format!("{label}: {target}"))),
+                "the continuation of {owner} must still refer to {target} in {pass:?}",
+            );
+        }
+    }
 }
