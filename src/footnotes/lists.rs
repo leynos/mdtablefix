@@ -4,6 +4,7 @@
 //! definition blocks when the surrounding context allows.
 
 use regex::Captures;
+use tracing::debug;
 
 use super::{
     parsing::{FOOTNOTE_LINE_RE, is_definition_continuation},
@@ -20,9 +21,12 @@ where
         .iter()
         .rposition(|l| !l.trim().is_empty())
         .map_or(0, |i| i + 1);
-    let start = (0..end)
-        .rfind(|&i| !predicate(lines[i].trim_end()))
-        .map_or(0, |i| i + 1);
+    let start = lines
+        .iter()
+        .take(end)
+        .enumerate()
+        .rfind(|(_, line)| !predicate(line.trim_end()))
+        .map_or(0, |(index, _)| index + 1);
     (start, end)
 }
 
@@ -33,29 +37,34 @@ pub(super) fn footnote_block_range(lines: &[String]) -> Option<(usize, usize)> {
             || FOOTNOTE_LINE_RE.is_match(line)
             || is_definition_continuation(line)
     });
-    if start < end
-        && lines[start..end]
-            .iter()
-            .any(|line| FOOTNOTE_LINE_RE.is_match(line))
-    {
+    let block = lines.get(start..end)?;
+    if start < end && block.iter().any(|line| FOOTNOTE_LINE_RE.is_match(line)) {
         Some((start, end))
     } else {
         None
     }
 }
 
-/// Determine whether a second-level heading precedes the block.
-pub(super) fn has_h2_heading_before(lines: &[String], start: usize) -> bool {
-    lines[..start]
-        .iter()
-        .rfind(|l| !l.trim().is_empty())
-        .is_some_and(|l| l.trim_start().starts_with("## "))
+/// Checks whether the prefix before `start` ends in an H2 heading.
+///
+/// Returns `None` when `start` lies beyond the input slice.
+pub(super) fn has_h2_heading_before(lines: &[String], start: usize) -> Option<bool> {
+    let prefix = lines.get(..start)?;
+    Some(
+        prefix
+            .iter()
+            .rfind(|l| !l.trim().is_empty())
+            .is_some_and(|l| l.trim_start().starts_with("## ")),
+    )
 }
 
-/// Check for existing footnote definitions before the block.
-pub(super) fn has_existing_footnote_block(lines: &[String], start: usize) -> bool {
+/// Checks whether the prefix before `start` contains a footnote definition.
+///
+/// Returns `None` when `start` lies beyond the input slice.
+pub(super) fn has_existing_footnote_block(lines: &[String], start: usize) -> Option<bool> {
     let mut fences = FenceTracker::default();
-    for l in &lines[..start] {
+    let prefix = lines.get(..start)?;
+    for l in prefix {
         let fence = fences.observe_source_line(l);
         if fence.is_fence_marker || fence.is_in_fence {
             continue;
@@ -65,10 +74,10 @@ pub(super) fn has_existing_footnote_block(lines: &[String], start: usize) -> boo
             .and_then(|r| r.split_once("]:"))
             .is_some_and(|(num, _)| num.chars().all(|c| c.is_ascii_digit()))
         {
-            return true;
+            return Some(true);
         }
     }
-    false
+    Some(false)
 }
 
 /// One line together with the capture match taken over it.
@@ -95,14 +104,21 @@ impl<'a> MatchedLine<'a> {
     fn separator_after_number(&self) -> Option<&'a str> {
         let num_match = self.caps.name("num")?;
         let rest_match = self.caps.name("rest")?;
-        self.text.get(num_match.end() + 1..rest_match.start())
+        let start = num_match.end().checked_add(1)?;
+        let end = rest_match.start();
+        self.text.get(start..end)
+    }
+
+    /// Reads a required named capture from the matched list line.
+    fn capture(&self, name: &'static str) -> Option<&'a str> {
+        self.caps.name(name).map(|matched| matched.as_str())
     }
 
     /// The block's indentation, as captured.
-    fn indent(&self) -> Option<&'a str> { Some(self.caps.name("indent")?.as_str()) }
+    fn indent(&self) -> Option<&'a str> { self.capture("indent") }
 
     /// The item's own text, as captured.
-    fn rest(&self) -> Option<&'a str> { Some(self.caps.name("rest")?.as_str()) }
+    fn rest(&self) -> Option<&'a str> { self.capture("rest") }
 }
 
 /// Rewrites one matched list item as a footnote definition header.
@@ -118,6 +134,18 @@ fn rewrite_footnote_line(matched: &MatchedLine<'_>, number: usize) -> Option<Str
     Some(format!("{indent}[^{number}]:{whitespace}{rest}"))
 }
 
+/// Keeps the matched source text when a required capture cannot be rewritten.
+fn rewrite_or_preserve_footnote_line(
+    matched_line: &MatchedLine<'_>,
+    matched: &str,
+    number: usize,
+) -> (String, bool) {
+    match rewrite_footnote_line(matched_line, number) {
+        Some(replacement) => (replacement, false),
+        None => (matched.to_owned(), true),
+    }
+}
+
 /// Rewrites an ordered-list item as a footnote definition header.
 ///
 /// `number` is the number the fold assigns rather than the item's own, because
@@ -131,13 +159,40 @@ fn rewrite_footnote_line(matched: &MatchedLine<'_>, number: usize) -> Option<Str
 /// The capture boundaries are used instead of trimming so list formatting and
 /// continuation alignment remain stable after conversion.
 fn replace_footnote_line(line: &str, number: usize) -> String {
-    FOOTNOTE_LINE_RE
+    let mut missing_capture = false;
+    let rewritten = FOOTNOTE_LINE_RE
         .replace(line, |caps: &Captures| {
-            let matched = caps.get(0).map_or("", |whole| whole.as_str());
+            let Some(whole) = caps.get(0) else {
+                missing_capture = true;
+                return String::new();
+            };
+            let matched = whole.as_str();
             let matched_line = MatchedLine::new(line, caps);
-            rewrite_footnote_line(&matched_line, number).unwrap_or_else(|| matched.to_string())
+            let (replacement, used_fallback) =
+                rewrite_or_preserve_footnote_line(&matched_line, matched, number);
+            missing_capture |= used_fallback;
+            replacement
         })
-        .to_string()
+        .into_owned();
+    if missing_capture {
+        debug!(
+            operation = "replace_footnote_line",
+            line_bytes = line.len(),
+            "list item match was preserved because a required capture or separator was unavailable",
+        );
+    }
+    rewritten
+}
+
+/// Rewrites matching ordered-list rows in scan order as footnote definitions.
+fn rewrite_footnote_block(block: &mut [String]) {
+    let mut number = 1;
+    for line in block {
+        if FOOTNOTE_LINE_RE.is_match(line) {
+            *line = replace_footnote_line(line, number);
+            number += 1;
+        }
+    }
 }
 
 /// Convert the trailing ordered list block into footnote definitions when allowed.
@@ -145,14 +200,43 @@ pub(super) fn convert_block(lines: &mut [String]) {
     let Some((start, end)) = footnote_block_range(lines) else {
         return;
     };
-    if !has_h2_heading_before(lines, start) || has_existing_footnote_block(lines, start) {
+    let Some(has_heading) = has_h2_heading_before(lines, start) else {
+        debug!(
+            operation = "convert_block",
+            start,
+            lines = lines.len(),
+            "heading prefix range unavailable",
+        );
+        return;
+    };
+    if !has_heading {
         return;
     }
-    let mut number = 1;
-    for line in &mut lines[start..end] {
-        if FOOTNOTE_LINE_RE.is_match(line) {
-            *line = replace_footnote_line(line, number);
-            number += 1;
-        }
+    let Some(has_existing_definitions) = has_existing_footnote_block(lines, start) else {
+        debug!(
+            operation = "convert_block",
+            start,
+            lines = lines.len(),
+            "footnote prefix range unavailable",
+        );
+        return;
+    };
+    if has_existing_definitions {
+        return;
     }
+    let Some(block) = lines.get_mut(start..end) else {
+        debug!(
+            operation = "convert_block",
+            start,
+            end,
+            lines = lines.len(),
+            "derived footnote block range unavailable for mutation",
+        );
+        return;
+    };
+    rewrite_footnote_block(block);
 }
+
+#[cfg(test)]
+#[path = "lists_tests.rs"]
+mod tests;

@@ -56,13 +56,12 @@ pub(super) struct DefinitionParts<'a> {
 /// "    indented body"     => None  // no `[^N]:` marker
 /// ```
 pub(super) fn parse_definition(line: &str) -> Option<DefinitionParts<'_>> {
-    DEF_RE.captures(line).and_then(|caps| {
-        let number = caps["num"].parse::<usize>().ok()?;
-        Some(DefinitionParts {
-            prefix: caps.name("prefix").map_or("", |m| m.as_str()),
-            number,
-            rest: caps.name("rest").map_or("", |m| m.as_str()),
-        })
+    let captures = DEF_RE.captures(line)?;
+    let number = captures.name("num")?.as_str().parse::<usize>().ok()?;
+    Some(DefinitionParts {
+        prefix: captures.name("prefix")?.as_str(),
+        number,
+        rest: captures.name("rest")?.as_str(),
     })
 }
 

@@ -1,23 +1,16 @@
 //! Definition scanning helpers for footnote renumbering.
 //!
-//! The parent module keeps the top-level rewrite flow, while this submodule
-//! owns the detail-heavy definition parsing and scanning machinery. The
-//! sibling [`reorder`](super::reorder) module owns block reordering, so each
-//! source file stays readable and within the repository size limit.
+//! This module owns rewrite-plan data and the shared definition-segment
+//! boundary. Its [`scan`] child constructs rewrite plans, while the sibling
+//! [`reorder`](super::reorder) module orders their blocks.
 
-use std::collections::HashMap;
-
-use tracing::trace;
-
-use super::{
-    FOOTNOTE_LINE_RE,
-    footnote_block_range,
-    has_existing_footnote_block,
-    is_definition_continuation,
-    parse_definition,
-    rewrite_tokens,
-};
+use super::{is_definition_continuation, parse_definition};
 use crate::wrap::FenceTracker;
+
+mod scan;
+pub(super) use scan::collect_definition_updates;
+#[cfg(test)]
+pub(super) use scan::numeric_candidate_from_line;
 
 /// Rewrite plan for a single footnote-definition line.
 ///
@@ -33,6 +26,15 @@ pub(super) struct DefinitionLine {
     /// Fully rewritten line, including any leading indent and prefix, ready
     /// to be stored back into `lines[index]`.
     pub(super) line: String,
+}
+
+/// A rewrite plan refers to a source row outside the original line slice.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct DefinitionLineIndexError {
+    /// Zero-based row requested by the rewrite plan.
+    pub(super) index: usize,
+    /// Number of source rows available to the plan.
+    pub(super) lines: usize,
 }
 
 /// Buffered numeric-list line that may become a footnote definition.
@@ -72,27 +74,6 @@ pub(super) struct DefinitionUpdates {
     pub(super) is_definition_line: Vec<bool>,
 }
 
-/// Mutable state shared by the definition scan and candidate finalisation.
-///
-/// The vectors are kept aligned with source rows so later passes can update
-/// headers without rewriting prose or fenced code payload.
-struct DefinitionScanState<'a> {
-    /// Mapping from source footnote numbers to their sequential replacements.
-    mapping: &'a mut HashMap<usize, usize>,
-    /// Next sequential number available to a newly discovered definition.
-    next_number: &'a mut usize,
-    /// Trailing ordered-list range eligible for promotion into definitions.
-    numeric_list_range: Option<(usize, usize)>,
-    /// Whether an existing definition block disables numeric-list promotion.
-    skip_numeric_conversion: bool,
-    /// Rewrite plans for explicit and promoted definition headers.
-    definitions: Vec<DefinitionLine>,
-    /// Bitmap marking source rows whose headers must not receive prose rewrites.
-    is_definition_line: Vec<bool>,
-    /// Numeric-list candidates held until explicit mappings are assigned.
-    numeric_candidates: Vec<NumericCandidate>,
-}
-
 /// Returns the exclusive end row of the definition segment that begins at
 /// `start`, scanning no further than `block_end`.
 ///
@@ -100,236 +81,42 @@ struct DefinitionScanState<'a> {
 /// wrapped continuation text, but stops at the next `[^n]:` definition header
 /// or any other non-continuation content. Shared with the sibling
 /// [`reorder`](super::reorder) module so segment boundaries are computed
-/// identically during scanning and reordering.
-pub(super) fn definition_segment_end(lines: &[String], start: usize, block_end: usize) -> usize {
-    let mut idx = start + 1;
-    while idx < block_end {
-        let line = &lines[idx];
-        if parse_definition(line).is_some() {
-            break;
-        }
-        if is_definition_continuation(line) {
-            idx += 1;
-            continue;
-        }
-        if line.trim().is_empty() {
-            if idx + 1 < block_end && parse_definition(&lines[idx + 1]).is_some() {
-                break;
-            }
-            idx += 1;
-            continue;
-        }
-        break;
-    }
-    idx
-}
-
-/// Returns the existing mapping for `number`, or assigns the next free number.
-///
-/// Keeping assignment in one helper ensures explicit definitions and promoted
-/// list items share the same sequence and never receive conflicting numbers.
-fn assign_new_number(
-    mapping: &mut HashMap<usize, usize>,
-    number: usize,
-    next_number: &mut usize,
-) -> usize {
-    if let Some(&mapped) = mapping.get(&number) {
-        mapped
-    } else {
-        let assigned = *next_number;
-        *next_number += 1;
-        mapping.insert(number, assigned);
-        assigned
-    }
-}
-
-/// Checks whether a row belongs to the eligible numeric-list range.
-///
-/// Existing definition blocks disable promotion even when the row otherwise
-/// looks like a footnote list item, preserving externally maintained blocks.
-fn should_convert_numeric_line(
-    index: usize,
-    numeric_range: Option<(usize, usize)>,
-    skip_numeric_conversion: bool,
-) -> bool {
-    if skip_numeric_conversion {
-        return false;
-    }
-    numeric_range.is_some_and(|(start, end)| index >= start && index < end)
-}
-
-/// Builds a rewritten definition header from parsed source parts.
-///
-/// The prefix remains byte-for-byte intact while the identifier and body are
-/// rewritten through the shared mapping.
-fn definition_line_from_parts(
-    index: usize,
-    parts: super::parsing::DefinitionParts<'_>,
-    mapping: &mut HashMap<usize, usize>,
-    next_number: &mut usize,
-) -> DefinitionLine {
-    let new_number = assign_new_number(mapping, parts.number, next_number);
-    let rewritten_rest = rewrite_tokens(parts.rest, mapping);
-    let mut line = String::with_capacity(parts.prefix.len() + rewritten_rest.len() + 8);
-    line.push_str(parts.prefix);
-    let header = format!("[^{new_number}]:");
-    line.push_str(&header);
-    line.push_str(&rewritten_rest);
-    DefinitionLine {
-        index,
-        new_number,
-        line,
-    }
-}
-
-/// Parses `line` at row `index` into a [`NumericCandidate`] if it matches
-/// the footnote-line pattern. Returns `None` when the line is not an
-/// ordered-list candidate or the captured number fails to parse.
-pub(super) fn numeric_candidate_from_line(line: &str, index: usize) -> Option<NumericCandidate> {
-    let caps = FOOTNOTE_LINE_RE.captures(line)?;
-    let indent = caps.name("indent").map_or("", |m| m.as_str()).to_string();
-    let num_match = caps.name("num")?;
-    let rest_match = caps.name("rest")?;
-    let number = num_match.as_str().parse::<usize>().ok()?;
-    let rest = rest_match.as_str().to_string();
-    let sep_start = num_match.end().saturating_add(1);
-    let rest_start = rest_match.start();
-    if !capture_boundaries_are_ordered(sep_start, rest_start, line.len()) {
+/// identically during scanning and reordering. Returns `None` when the supplied
+/// range or a derived source row is unavailable.
+pub(super) fn definition_segment_end(
+    lines: &[String],
+    start: usize,
+    block_end: usize,
+) -> Option<usize> {
+    if start >= block_end || block_end > lines.len() {
         return None;
     }
-    let whitespace = line[sep_start..rest_start].to_string();
-    Some(NumericCandidate {
-        index,
-        number,
-        indent,
-        whitespace,
-        rest,
-    })
-}
-
-/// Reports whether the number and rest captures bound a slice inside `line`.
-///
-/// The slice between them is the separator whitespace, so it must start no
-/// later than the rest capture and both offsets must stay within the line. A
-/// failed check means this match cannot be read as a footnote definition, not
-/// that the document is invalid.
-fn capture_boundaries_are_ordered(sep_start: usize, rest_start: usize, line_len: usize) -> bool {
-    sep_start <= rest_start && sep_start <= line_len && rest_start <= line_len
-}
-
-/// Collect eligible definitions and numeric candidates outside fenced blocks.
-///
-/// For example, a definition following a matching closer is collected, while
-/// a definition-shaped line within the fence remains literal payload.
-fn collect_scan_updates(lines: &[String], state: &mut DefinitionScanState<'_>) {
-    let mut fences = FenceTracker::default();
-
-    for (index, line) in lines.iter().enumerate() {
-        let fence = fences.observe_source_line(line);
-        if fence.is_fence_marker || fence.is_in_fence {
-            continue;
-        }
-
-        if let Some(parts) = parse_definition(line) {
-            state.definitions.push(definition_line_from_parts(
-                index,
-                parts,
-                state.mapping,
-                state.next_number,
-            ));
-            state.is_definition_line[index] = true;
-            continue;
-        }
-
-        if !should_convert_numeric_line(
-            index,
-            state.numeric_list_range,
-            state.skip_numeric_conversion,
-        ) {
-            trace!(
-                index,
-                numeric_list_range = ?state.numeric_list_range,
-                skip_numeric_conversion = state.skip_numeric_conversion,
-                "skipping numeric footnote candidate conversion"
-            );
-            continue;
-        }
-        if state.mapping.is_empty() && state.definitions.is_empty() {
-            trace!(
-                index,
-                "skipping numeric footnote candidate before any reference mapping exists"
-            );
-            continue;
-        }
-        if let Some(candidate) = numeric_candidate_from_line(line, index) {
-            state.numeric_candidates.push(candidate);
-        }
+    let mut idx = start.checked_add(1)?;
+    while idx < block_end && should_absorb_segment_row(lines, idx, block_end)? {
+        idx = idx.checked_add(1)?;
     }
+    Some(idx)
 }
 
-/// Promotes buffered numeric candidates after explicit mappings are known.
-///
-/// Candidates are drained from the bottom so their continuation rows remain
-/// associated with the source item when the resulting definitions are sorted.
-fn finalize_numeric_candidates(state: &mut DefinitionScanState<'_>) {
-    // Number the candidates in line order. The block is sorted by number once
-    // the scan is done, so an item no reference reaches — which is the item
-    // that takes the next number from the pool — keeps the position it was
-    // written in, and only the items a reference reaches move ahead of it.
-    // Numbering them bottom-up would reverse every run of unreferenced items.
-    for candidate in state.numeric_candidates.drain(..) {
-        let new_number = assign_new_number(state.mapping, candidate.number, state.next_number);
-        let rewritten_rest = rewrite_tokens(&candidate.rest, state.mapping);
-        let mut line = String::with_capacity(
-            candidate.indent.len() + candidate.whitespace.len() + rewritten_rest.len() + 8,
-        );
-        line.push_str(&candidate.indent);
-        let header = format!("[^{new_number}]:");
-        line.push_str(&header);
-        line.push_str(&candidate.whitespace);
-        line.push_str(&rewritten_rest);
-        state.definitions.push(DefinitionLine {
-            index: candidate.index,
-            new_number,
-            line,
-        });
-        state.is_definition_line[candidate.index] = true;
+/// Checks whether a row belongs to the current definition's continuation.
+fn should_absorb_segment_row(lines: &[String], index: usize, block_end: usize) -> Option<bool> {
+    let line = lines.get(index)?;
+    if parse_definition(line).is_some() {
+        return Some(false);
     }
+    if is_definition_continuation(line) {
+        return Some(true);
+    }
+    Some(line.trim().is_empty() && blank_row_connects_segment(lines, index, block_end)?)
 }
 
-/// Scans `lines` for footnote definitions and numeric candidates, updating
-/// the shared reference `mapping` as numbers are assigned.
-///
-/// `mapping` is mutated in place to record every `(original, new)` pairing
-/// discovered while building the [`DefinitionUpdates`] plan. Returns one
-/// [`DefinitionLine`] per definition or promoted candidate, in scan order,
-/// together with a per-row `is_definition_line` bitmap so the caller can
-/// suppress reference rewriting on those rows.
-pub(super) fn collect_definition_updates(
-    lines: &[String],
-    mapping: &mut HashMap<usize, usize>,
-) -> DefinitionUpdates {
-    let mut next_number = mapping.values().copied().max().unwrap_or(0) + 1;
-    let numeric_list_range = footnote_block_range(lines);
-    let skip_numeric_conversion = numeric_list_range
-        .as_ref()
-        .is_some_and(|(start, _)| has_existing_footnote_block(lines, *start));
-    let mut state = DefinitionScanState {
-        mapping,
-        next_number: &mut next_number,
-        numeric_list_range,
-        skip_numeric_conversion,
-        definitions: Vec::new(),
-        is_definition_line: vec![false; lines.len()],
-        numeric_candidates: Vec::new(),
-    };
-    collect_scan_updates(lines, &mut state);
-    finalize_numeric_candidates(&mut state);
-
-    DefinitionUpdates {
-        definitions: state.definitions,
-        is_definition_line: state.is_definition_line,
+/// Reports whether a blank row separates continuation text from a new header.
+fn blank_row_connects_segment(lines: &[String], index: usize, block_end: usize) -> Option<bool> {
+    let next_index = index.checked_add(1)?;
+    if next_index >= block_end {
+        return Some(true);
     }
+    Some(parse_definition(lines.get(next_index)?).is_none())
 }
 
 /// Collects the definition headers of a document whose labels are already
@@ -365,11 +152,30 @@ pub(super) fn settled_definitions(lines: &[String]) -> Vec<DefinitionLine> {
 
 /// Applies the rewrite plan in `definitions` to `lines`, replacing each
 /// `lines[definition.index]` with `definition.line`. Other rows are left
-/// untouched.
-pub(super) fn rewrite_definition_headers(lines: &mut [String], definitions: &[DefinitionLine]) {
+/// untouched. Returns an error before mutation if any source row is unavailable.
+pub(super) fn rewrite_definition_headers(
+    lines: &mut [String],
+    definitions: &[DefinitionLine],
+) -> Result<(), DefinitionLineIndexError> {
+    let line_count = lines.len();
     for definition in definitions {
-        lines[definition.index].clone_from(&definition.line);
+        if lines.get(definition.index).is_none() {
+            return Err(DefinitionLineIndexError {
+                index: definition.index,
+                lines: line_count,
+            });
+        }
     }
+    for definition in definitions {
+        let line = lines
+            .get_mut(definition.index)
+            .ok_or(DefinitionLineIndexError {
+                index: definition.index,
+                lines: line_count,
+            })?;
+        line.clone_from(&definition.line);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

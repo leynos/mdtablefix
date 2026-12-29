@@ -580,16 +580,25 @@ filesystem access themselves.
   not log raw Markdown lines; use bounded fields such as line lengths and
   buffer counts.
 
-`src/footnotes/renumber/definitions/mod.rs`:
+`src/footnotes/renumber/definitions/scan.rs`:
 
 - `collect_definition_updates`: Scans lines for footnote definitions and
   promotable numeric-list candidates, assigns sequential numbers, and rewrites
   inline references within definition bodies to produce the definition rewrite
   plan.
+
+`src/footnotes/renumber/definitions/mod.rs`:
+
 - `definition_segment_end`: Returns the exclusive end row of a definition
   segment, absorbing continuation and connector-blank lines up to the block
   end. The sibling `reorder` module shares this boundary primitive so scanning
   and reordering compute definition boundaries identically.
+
+Checked footnote fallbacks emit `debug` events when a required regex capture,
+derived range, or line/bitmap alignment invariant is unavailable. Their fields
+identify the operation and bounded indices, lengths, or capture names; they do
+not include Markdown content. Ordinary regex non-matches, absent definitions,
+and unmapped references remain silent input outcomes.
 
 `src/footnotes/renumber/reorder/mod.rs`:
 
@@ -2680,7 +2689,7 @@ DOM conversion uses `collect_tables` and `collect_rows` as semantic entry
 points. Both delegate traversal to the canonical `collect_matching` walker, so
 pre-order traversal, handle cloning, and child borrowing remain consistent.
 
-### 1.4. `DefinitionScanState` (`src/footnotes/renumber/definitions/mod.rs`)
+### 1.4. `DefinitionScanState` (`src/footnotes/renumber/definitions/scan.rs`)
 
 `DefinitionScanState` accumulates the footnote-definition rewrite plan during a
 single scan over the input. It borrows the shared `(original → new)` mapping

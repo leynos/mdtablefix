@@ -85,7 +85,7 @@ fn test_wrap_checkbox_prefixes(#[case] prefix: &str) {
     let indent = prefix.chars().count();
     for (i, line) in output.iter().enumerate().skip(1) {
         assert!(
-            line.starts_with(&" ".repeat(indent)),
+            line.starts_with(&" ".repeat(indent)) && line.chars().nth(indent) != Some(' '),
             "indent mismatch on line {i} for: {prefix}{body}"
         );
     }
@@ -138,7 +138,7 @@ fn test_wrap_non_task_markers_do_not_expand_prefix(#[case] prefix: &str, #[case]
     );
     for (i, line) in output.iter().enumerate().skip(1) {
         assert!(
-            line.starts_with(&" ".repeat(indent)),
+            line.starts_with(&" ".repeat(indent)) && line.chars().nth(indent) != Some(' '),
             "indent must match bullet only on line {i} for: {prefix}{body}"
         );
     }

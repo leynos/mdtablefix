@@ -100,8 +100,19 @@ fn convert_inline_footnotes_inner(
 ) -> Vec<String> {
     let mut out = Vec::with_capacity(lines.len());
 
+    if let Some(setext_lines) = setext_text_lines
+        && setext_lines.len() != lines.len()
+    {
+        debug!(
+            operation = "convert_inline_footnotes_inner",
+            lines = lines.len(),
+            setext_flags = setext_lines.len(),
+            "Setext text bitmap length mismatch",
+        );
+    }
+
     for (index, line) in lines.iter().enumerate() {
-        if setext_text_lines.is_some_and(|setext_lines| setext_lines[index])
+        if setext_text_lines.is_some_and(|setext_lines| setext_lines.get(index) == Some(&true))
             || is_atx_heading_prefix(line)
         {
             out.push(line.clone());

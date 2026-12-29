@@ -4,9 +4,19 @@
 //! helpers directly so the behaviour stays covered without bloating the main
 //! module file.
 
+use std::collections::HashMap;
+
 use rstest::rstest;
 
-use super::{numeric_candidate_from_line, renumber_labels, reorder_footnotes};
+use super::{
+    MappingApplication,
+    apply_mapping_to_lines,
+    footnote_definition_block_range,
+    numeric_candidate_from_line,
+    renumber_labels,
+    reorder_footnotes,
+    rewrite_refs_in_segment,
+};
 
 fn strings(lines: &[&str]) -> Vec<String> { lines.iter().map(|line| (*line).to_owned()).collect() }
 
@@ -119,6 +129,112 @@ fn renumber_footnotes_rewrites_prose_after_blockquote_fence_depth_exit() {
     renumber_and_reorder(&mut input);
 
     assert_eq!(input, expected);
+}
+
+#[test]
+fn footnote_definition_block_range_skips_leading_continuation_text() {
+    let lines = strings(&[
+        "Ordinary prose",
+        "    orphan continuation",
+        "[^1]: First definition",
+        "    continued definition",
+        "[^2]: Second definition",
+    ]);
+
+    assert_eq!(
+        footnote_definition_block_range(&lines),
+        Some((2, 5)),
+        "the range should begin at the first definition after prefix text"
+    );
+}
+
+#[test]
+fn footnote_definition_block_range_rejects_a_continuation_without_definitions() {
+    let lines = strings(&["Ordinary prose", "    orphan continuation"]);
+
+    assert_eq!(
+        footnote_definition_block_range(&lines),
+        None,
+        "a trailing continuation without a definition is not a definition block"
+    );
+}
+
+#[test]
+fn missing_definition_flags_are_reported_while_references_are_rewritten() {
+    let mut lines = strings(&["private note text.[^7]"]);
+    let mapping = HashMap::from([(7, 1)]);
+
+    let outcome = apply_mapping_to_lines(&mut lines, &mapping, &[]);
+
+    assert_eq!(
+        outcome,
+        MappingApplication::AppliedWithBitmapMismatch { lines: 1, flags: 0 },
+        "the fallback must be returned to the operation boundary"
+    );
+    assert_eq!(
+        lines,
+        strings(&["private note text.[^1]"]),
+        "a missing definition flag must leave the line eligible for rewriting"
+    );
+}
+
+mod guarded_access_properties {
+    //! Broad input coverage for guarded footnote renumbering helpers.
+
+    use std::collections::HashMap;
+
+    use proptest::prelude::*;
+
+    use super::{
+        super::parse_definition,
+        footnote_definition_block_range,
+        rewrite_refs_in_segment,
+        strings,
+    };
+
+    proptest! {
+        #[test]
+        fn reference_rewriting_preserves_arbitrary_text_without_targets(
+            text in any::<String>(),
+        ) {
+            let actual = rewrite_refs_in_segment(&text, &HashMap::new());
+            prop_assert_eq!(
+                actual.as_deref(),
+                Some(text.as_str()),
+                "unmapped references and all other Unicode text must remain unchanged"
+            );
+        }
+
+        #[test]
+        fn definition_ranges_contain_definitions_and_stay_in_bounds(
+            lines in proptest::collection::vec(any::<String>(), 0..=24),
+        ) {
+            if let Some((start, end)) = footnote_definition_block_range(&lines) {
+                prop_assert!(start < end, "a returned block must be non-empty");
+                prop_assert!(end <= lines.len(), "the block end must stay in the input");
+                prop_assert!(
+                    lines[start..end].iter().any(|line| parse_definition(line).is_some()),
+                    "a returned block must contain a definition"
+                );
+            }
+        }
+
+        #[test]
+        fn definition_ranges_preserve_leading_blanks_before_definitions(
+            leading_blanks in 1usize..=4,
+            numbers in proptest::collection::vec(1usize..=20, 1..=6),
+        ) {
+            let mut lines = strings(&["Text"]);
+            lines.extend((0..leading_blanks).map(|_| String::new()));
+            lines.extend(numbers.iter().map(|number| format!("[^{number}]: Note")));
+
+            prop_assert_eq!(
+                footnote_definition_block_range(&lines),
+                Some((1, lines.len())),
+                "the range must retain blank lines before the definition block"
+            );
+        }
+    }
 }
 
 mod proptest_tests {
