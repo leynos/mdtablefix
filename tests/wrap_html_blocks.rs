@@ -67,11 +67,14 @@ proptest! {
             "[a-zA-Z _(){};]{0,80}",
             prop::sample::select(vec!["===", "***", "wait...", "|---|---|", "1. item"]).prop_map(str::to_owned),
         ], 1..16),
+        (opener, continuation) in prop::sample::select(vec![
+            ("", ""), ("- > ", "  > "), ("-\t", "    "), ("> - > ", ">   > "),
+        ]),
         width in 8_usize..81,
     ) {
-        let mut lines = vec!["<pre><code>".to_owned()];
-        lines.extend(body);
-        lines.push("</code></pre>".to_owned());
+        let mut lines = vec![format!("{opener}<pre><code>")];
+        lines.extend(body.iter().map(|line| format!("{continuation}{line}")));
+        lines.push(format!("{continuation}</code></pre>"));
         let once = wrap_text(&lines, width);
         prop_assert_eq!(&once, &lines);
         prop_assert_eq!(wrap_text(&once, width), lines);
@@ -123,6 +126,10 @@ fn cli_keeps_raw_content_across_passes(#[case] flags: &[&str]) {
 }
 
 #[rstest]
+#[case::heading("# Heading\n<custom>\nwait...\n</custom>\n")]
+#[case::heading_table("# Heading\n<custom>\n| a | b |\n|---|---|\n| x | y |\n</custom>\n")]
+#[case::mixed("- > <pre><code>\n  > wait...\n  > </code></pre>\n")]
+#[case::tab("-\t<pre>\n    wait...\n    </pre>\n")]
 #[case::wide_item("10. item\n\n    <pre>\n    ***\n    </pre>\n")]
 #[case::nested("- parent\n  - item\n\n    <pre>\n    ***\n    </pre>\n")]
 #[case::comment("<!--\n| a | b |\n|---|---|\n| x | y |\n-->\n")]

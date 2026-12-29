@@ -3,8 +3,11 @@
 //! List interruption owns the shared type 1–6 opening grammar. Only wrapping
 //! needs the extent of the block and the non-interrupting type 7 condition.
 
-use super::{BlockquotePrefix, FenceTracker, block::BULLET_RE, leading_indent};
-use crate::html::extent::TableExtent;
+use super::{BlockquotePrefix, FenceTracker, block::BULLET_RE};
+use crate::{
+    classify::{ClassifyCtx, LineClass, classify_line, structural_content_indent},
+    html::extent::TableExtent,
+};
 
 mod end;
 mod items;
@@ -49,7 +52,7 @@ impl HtmlBlock {
 
     /// Open only outside fences. A type 7 tag cannot interrupt ordinary prose.
     pub(super) fn opens(&mut self, line: &str, depth: usize, allow_complete_tag: bool) -> bool {
-        let (line, column, marker) = self.items.observe(line, depth);
+        let (line, depth, column, marker) = self.items.observe(line, depth);
         let text = line.trim_start_matches(' ');
         if line.len() - text.len() > 3 || !text.starts_with('<') {
             return false;
@@ -75,7 +78,7 @@ pub(crate) struct LiteralTracker {
     /// Preserve the existing converter's ownership of table tags and cells.
     tables: TableExtent,
     /// Complete tags cannot interrupt an existing paragraph.
-    in_prose: bool,
+    prose_depth: Option<usize>,
 }
 
 /// Markdown fences remain available for dedicated fence processing.
@@ -101,19 +104,29 @@ impl LiteralTracker {
             return LiteralLine::Raw;
         }
         if self.fences.observe_line(line) || self.fences.in_fence(depth) {
-            self.in_prose = false;
+            self.prose_depth = None;
             self.tables = TableExtent::default();
             return LiteralLine::Fence;
         }
         if self.tables.contains(line) {
-            self.in_prose = false;
+            self.prose_depth = None;
             return LiteralLine::Markdown;
         }
-        if self.block.opens(inner, depth, !self.in_prose) {
-            self.in_prose = false;
+        let continues_prose = self.prose_depth == Some(depth);
+        if self.block.opens(inner, depth, !continues_prose) {
+            self.prose_depth = None;
             LiteralLine::Opener
         } else {
-            self.in_prose = !inner.trim().is_empty();
+            let context = if continues_prose {
+                ClassifyCtx::following(LineClass::ParagraphText, true)
+            } else {
+                ClassifyCtx::default()
+            };
+            self.prose_depth = matches!(
+                classify_line(inner, &context),
+                LineClass::ParagraphText | LineClass::ListItem
+            )
+            .then_some(depth);
             LiteralLine::Markdown
         }
     }

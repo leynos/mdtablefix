@@ -1,6 +1,6 @@
 //! HTML termination rules shared by wrapping and raw-text protection.
 
-use super::{COMPLETE_TAG, leading_indent};
+use super::{COMPLETE_TAG, structural_content_indent};
 use crate::list_interrupt::{RAW_TAGS, starts_html_block};
 
 /// The terminating line belongs to the block except for a blank separator.
@@ -24,7 +24,8 @@ impl End {
         let blank = matches!(self, End::Blank)
             && depth == opening_depth
             && line.trim_matches([' ', '\t']).is_empty();
-        let left_item = column > 0 && !line.trim().is_empty() && leading_indent(line).0 < column;
+        let left_item =
+            column > 0 && !line.trim().is_empty() && structural_content_indent(line, line) < column;
         let left_container = depth < opening_depth || left_item;
         left_container || blank
     }

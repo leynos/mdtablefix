@@ -1,6 +1,7 @@
 //! Resolve HTML indentation against the list items containing a line.
 
-use super::{BULLET_RE, leading_indent};
+use super::{BULLET_RE, BlockquotePrefix, structural_content_indent};
+use crate::classify::list_content_indent;
 
 /// Keep only ancestor columns that still contain the current non-blank line.
 #[derive(Default)]
@@ -12,24 +13,28 @@ pub(super) struct Items {
 }
 
 impl Items {
-    /// Return the item-relative line, containment column and marker presence.
-    pub(super) fn observe<'a>(&mut self, line: &'a str, depth: usize) -> (&'a str, usize, bool) {
+    /// Return the item-relative line, quote depth, containment column and marker presence.
+    pub(super) fn observe<'a>(
+        &mut self,
+        line: &'a str,
+        depth: usize,
+    ) -> (&'a str, usize, usize, bool) {
         if self.depth != depth {
             self.columns.clear();
             self.depth = depth;
         }
         if line.trim().is_empty() {
-            return (line, 0, false);
+            return (line, depth, 0, false);
         }
-        let (indent, bytes) = leading_indent(line);
+        let indent = structural_content_indent(line, line);
         while self.columns.last().is_some_and(|&column| column > indent) {
             self.columns.pop();
         }
         let parent = self.columns.last().copied().unwrap_or_default();
         if indent.saturating_sub(parent) > 3 {
-            return (line, parent, false);
+            return (line, depth, parent, false);
         }
-        let body = line.get(bytes..).unwrap_or_default();
+        let body = line.trim_start_matches([' ', '\t']);
         self.strip_markers(body, indent, parent)
     }
 
@@ -39,21 +44,28 @@ impl Items {
         mut body: &'a str,
         indent: usize,
         parent: usize,
-    ) -> (&'a str, usize, bool) {
+    ) -> (&'a str, usize, usize, bool) {
         let mut column = indent;
+        let mut marker = false;
         while let Some(prefix) = BULLET_RE.captures(body).and_then(|caps| caps.get(1)) {
-            column += prefix
-                .as_str()
-                .chars()
-                .map(|ch| if ch == '\t' { 4 } else { 1 })
-                .sum::<usize>();
+            marker = true;
+            column = list_content_indent(body, column);
             self.columns.push(column);
             body = body.get(prefix.end()..).unwrap_or_default();
+            // The wrapper has already removed leading quotes. A list can
+            // introduce another quote, whose content starts a fresh item stack.
+            if let Some(quote) = BlockquotePrefix::parse(body) {
+                self.depth += quote.depth();
+                self.columns.clear();
+                column = 0;
+                body = quote.inner();
+            }
         }
-        if column > indent {
-            (body, column, true)
-        } else {
-            (body, parent, false)
-        }
+        (
+            body,
+            self.depth,
+            if marker { column } else { parent },
+            marker,
+        )
     }
 }

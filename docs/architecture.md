@@ -650,7 +650,10 @@ duplicated marker discards the transformed result. Keeping a single document
 invocation avoids resetting the footnote map on either side of a raw block. The
 placeholder retains the Markdown prefix, so list numbering sees each item and
 restoration retains its new marker. The list content column survives blank
-lines and nested items. HTML tables outside protected blocks remain visible to
+lines and nested items. List separators advance to four-column tab stops. A
+quote inside an item begins a new item context. The shared line classifier
+distinguishes completed headings and thematic breaks from paragraph text before
+a standalone type 7 tag. HTML tables outside protected blocks remain visible to
 the converter, including their cell markup.
 
 The preservation invariant is that each protected input line reaches the
