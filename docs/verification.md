@@ -316,7 +316,9 @@ every solid seam as a cut. `lemma_run_partition` establishes the sequence
 decomposition at each such step. The adapter supplies the edge bits with
 `char::is_whitespace`, consumes the selected number of fragments and
 concatenates their strings. The render kernel removes only ASCII spaces, so
-truncation preserves a UTF-8 boundary. The final line keeps its authored suffix.
+truncation preserves a UTF-8 boundary. When the final-line flag is set, the
+kernel returns the full input length. The caller can still trim leading
+whitespace, which also removes the suffix of an all-whitespace line.
 
 Issue #571 remains open for composition. Exact partition starts at grouped
 fragments. Earlier normalization can remove whitespace before punctuation, so
