@@ -9,13 +9,13 @@ connects it to the production function.
 ## Current status
 
 The proofs run under Verus `0.2026.09.06.8dea4a2`, the release pinned in
-`tools/verus/VERSION`. With the canonical table kernel, `make verus` reports
-355 verified items and zero errors. The previous total was 234. Three of those
-were `#722`'s split of the open-text classifier into the independently
-contracted `is_setext_follow_up`, `continues_quote_prefix`, and
-`within_indent_run`, and two are the region-sequence witnesses
-`lemma_witness_four_backtick_block_region_sequence` and
-`lemma_witness_short_closer_keeps_the_tail_literal`, so the count was five
+`tools/verus/VERSION`. With the break containment kernel, `make verus` reports
+365 verified items and zero errors, up from 355 with the canonical table
+kernel. An earlier total was 234. Three of those were `#722`'s split of the
+open-text classifier into the independently contracted `is_setext_follow_up`,
+`continues_quote_prefix`, and `within_indent_run`, and two are the
+region-sequence witnesses `lemma_witness_four_backtick_block_region_sequence`
+and `lemma_witness_short_closer_keeps_the_tail_literal`, so the count was five
 higher than the 229 recorded when the branch's earlier proofs were written.
 Most of the increase over the base revision's 176 is the fence-normalization
 document theorem, its composition lemmas, and its witnesses. Under the previous
@@ -71,9 +71,30 @@ reject it: `lemma_canonical_break_ends_wrapping`,
 `lemma_canonical_break_is_not_setext_text`,
 `lemma_canonical_break_is_not_table_input`, and
 `lemma_canonical_break_is_not_orphan_specifier`. Their executable wrappers
-refine those actual consumer decisions. Preservation after adding a quote or
-indentation prefix, and preservation inside enclosing containers, remain
-tracked by issue #580.
+refine those actual consumer decisions. For #580, the production classifier
+also includes the break pass's containment and emission kernel.
+`contains_block` compares the measured indentation with an active content
+column. `emitted_break` proves that its optional owned line, or the shared
+canonical line on the borrowing path, has exactly the selected prefix and
+canonical body.
+
+In `verus/break_spec.rs`, `lemma_break_keeps_its_container` preserves the
+supplied prefix. It separately classifies a canonical body with zero to three
+spaces relative to the supplied content column. The lemma does not relate the
+prefix to the measured indentation or reparse the complete emitted line.
+`lemma_break_outside_an_item_is_canonical` removes incidental root indentation
+and retains the structural quote prefix. `lemma_quoted_break_classifies` checks
+the complete output for a prefix the classifier consumes before an ordinary
+probe character. It reuses the Setext prefix congruence proof.
+`lemma_break_fixed_point` establishes stability at the same active column and
+quote depth. These are local emission results. Parsing the source prefix,
+measuring tabs, choosing the active stack entry and tracking the surrounding
+document remain native Rust. The multiline tests in `tests/breaks.rs` exercise
+nested unquoted items. The model treats a quote as one container. It cannot
+represent a list item inside that quote. In the
+[quoted item example](https://github.com/leynos/mdtablefix/issues/580#issuecomment-8180184443),
+the native pass drops two spaces after the quote prefix. Repeating that output
+would leave it stable while still placing the break outside the item.
 
 The production consumer paths also have regression coverage using that exact
 canonical break: wrapping, Setext heading detection, table buffering, and
@@ -224,6 +245,8 @@ fails when the blank-tag disjunct is deleted, as
 | Accepted production Setext conversion                  | `convert_accepted_setext_seq`                   | Candidate/underline and their actual contexts, valid prefix, levels one/two, and capacity bound                                    | Same five trusted matcher contracts                                                                                     | `Some` iff source roles and prefix admission hold; output is exact assembly and `AtxHeading` in every outside-fence context (local correctness)             |
 | Emitted Setext ATX check                               | `is_atx_heading_seq`                            | Completed lines and classifier contexts                                                                                            | Same five trusted matcher contracts                                                                                     | Classifies a supplied completed line; runtime guard remains a checked-output safeguard (checked-output guarantee)                                           |
 | Canonical-break line construction                      | `canonical_break_chars`                         | Empty builder state                                                                                                                | None                                                                                                                    | Exactly seventy underscore characters (local correctness)                                                                                                   |
+| Break placement                                        | `contains_block`                                | Measured content and indentation columns                                                                                           | Native stack selection                                                                                                  | Item membership by column comparison                                                                                                                        |
+| Break emission                                         | `emitted_break`                                 | Admitted prefixes and canonical body                                                                                               | Native prefix and placement extraction, classifier matcher contracts                                                    | Prefix preservation and fixed point at the placement boundary                                                                                               |
 | Canonical-break classification                         | `classify_seq`                                  | Exact unprefixed 70-underscore line under every outside-fence context and any previous class or prefix-agreement value             | Same five trusted matcher contracts                                                                                     | `lemma_canonical_break_remains_structural` proves `ThematicBreak` (local correctness)                                                                       |
 | Setext pair detection                                  | `detect_setext_heading`                         | Production candidate/underline pair with indentation and prefix context                                                            | Same five trusted matcher contracts                                                                                     | Calls the proved pair gate and retains production prefix checks                                                                                             |
 | Setext production extraction                           | `detect_setext_heading`                         | Eligible pair, actual underline context, indentation and prefix context                                                            | Same five trusted matcher contracts                                                                                     | Passes the actual pair contexts and extracted values to the production acceptance wrapper; exact native parsing/content extraction is regression-tested     |
@@ -363,9 +386,9 @@ They are evidence, not proof, and none should be cited as a theorem.
   assembly kernel and checks that the completed output-classification
   postcondition fails. The mutation is meaningful only while that
   production-linked output proof is enabled.
-- Preservation of breaks inside all enclosing containers is tracked by
-  [issue #580](https://github.com/leynos/mdtablefix/issues/580); the narrow
-  canonical-break consumer claims above do not discharge that broader domain.
+- `make verus-break-mutation` forces the production prefix decision first
+  to discard all prefixes, then to keep all of them. Each must fail the prefix
+  postcondition in `containment.rs`.
 - `make verus-fence-mutation` drops the marker-character comparison from
   `closes_fence` and checks that the failed obligation names that function's
   contract against `spec_closes`. The mutation leaves a plausible predicate

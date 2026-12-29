@@ -48,6 +48,8 @@ jobs:
       # installation above.
       - name: Verify complete Setext assembly rejects a missing separator
         run: make verus-mutation
+      - name: Reject both constant thematic-break prefix policies
+        run: make verus-break-mutation
       - name: Verify the fence mutation is rejected
         run: make verus-fence-mutation
       - name: Verify the compression mutation is rejected

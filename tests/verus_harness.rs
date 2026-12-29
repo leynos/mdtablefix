@@ -228,6 +228,7 @@ fn workflow_runs_the_proof_and_non_vacuity_targets() -> Result<()> {
     // notice it stopping, so continuous integration has to name every one of
     // them.
     ensure!(commands.contains(&"make verus-mutation"));
+    ensure!(commands.contains(&"make verus-break-mutation"));
     ensure!(commands.contains(&"make verus-fence-mutation"));
     ensure!(commands.contains(&"make verus-compression-mutation"));
     ensure!(commands.contains(&"make verus-emission-mutation"));

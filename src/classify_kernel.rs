@@ -1,8 +1,8 @@
 //! Pure character-sequence kernel for Markdown structural classification.
 //!
-//! This module intentionally accepts only character slices and explicit
-//! context. It has no borrowed-string ranges, regular expressions, I/O, or
-//! ambient state, so `verus/lib.rs` can compile this production body directly.
+//! The classifier accepts character slices and explicit context. The break
+//! emitter also accepts the retained prefix as text. Neither uses regular
+//! expressions, I/O, or ambient state, so `verus/lib.rs` can compile this production body directly.
 
 #[cfg(verus_keep_ghost)]
 use vstd::prelude::*;
@@ -11,6 +11,8 @@ include!("verified_kernel_macros.rs");
 
 #[path = "classify_kernel_consumers.rs"]
 pub(crate) mod consumers;
+#[path = "breaks/containment.rs"]
+pub(crate) mod containment;
 #[path = "classify_kernel_predicates.rs"]
 mod predicates;
 #[path = "classify_kernel_setext.rs"]

@@ -38,6 +38,8 @@ pub mod production_plan;
 #[path = "../src/table/canonical.rs"]
 pub mod production_table;
 
+mod break_spec;
+
 use production_classify::LineClass;
 
 /// State relevant to a structural decision after source scanning.

@@ -13,6 +13,7 @@ use crate::{
         quote_depth,
         structural_content_indent,
     },
+    classify_kernel::containment,
     wrap::{BlockKind, FenceTracker, LinkReferenceMatcher, classify_residual_block},
 };
 
@@ -184,13 +185,13 @@ pub fn format_breaks(lines: &[String]) -> Vec<Cow<'_, str>> {
         state.observe(line, &classified, depth);
         let placement = place_in_item(&mut items, line, prefix);
 
-        if let Some(indentation) = placement
+        if let Some((indentation, content)) = placement
             .as_ref()
             .and_then(|p| item_break(p, line, &context))
         {
-            out.push(canonicalized_break(indentation, true));
+            out.push(canonicalized_break(indentation, 0, content));
         } else if placement.is_none() && is_canonical_break_line(line, &context) {
-            out.push(canonicalized_break(prefix, false));
+            out.push(canonicalized_break(prefix, depth, 0));
         } else {
             out.push(Cow::Borrowed(line.as_str()));
         }
@@ -215,7 +216,7 @@ fn place_in_item(items: &mut ItemStack, line: &str, prefix: &str) -> Option<Plac
     Some(items.place(line)).filter(|placement| placement.container > 0)
 }
 
-/// Returns a break's indentation when the line is a break inside its item.
+/// Returns the indentation and content column of a break inside its item.
 ///
 /// The line is judged relative to the item's content column, so a break four
 /// columns deep inside a `10.` item is recognised rather than read as code.
@@ -223,18 +224,13 @@ fn item_break<'line>(
     placement: &Placement,
     line: &'line str,
     context: &ClassifyCtx,
-) -> Option<&'line str> {
-    is_canonical_break_line(&placement.relative, context)
-        .then(|| &line[..line.len() - line.trim_start().len()])
-}
-
-/// Reports whether a break's prefix is structural and must precede the canonical line.
-///
-/// A quote prefix always is. Indentation is when the break sits inside a list
-/// item, because it places the break in that item.
-fn keeps_prefix(prefix: &str, is_in_item: bool) -> bool {
-    let is_indented_in_item = is_in_item && !prefix.is_empty();
-    prefix.contains('>') || is_indented_in_item
+) -> Option<(&'line str, usize)> {
+    is_canonical_break_line(&placement.relative, context).then(|| {
+        (
+            &line[..line.len() - line.trim_start().len()],
+            placement.container,
+        )
+    })
 }
 
 /// Retains a structural prefix when emitting the shared canonical break line.
@@ -244,12 +240,10 @@ fn keeps_prefix(prefix: &str, is_in_item: bool) -> bool {
 /// and everything after it, out of the item (#572). Elsewhere indentation of
 /// up to three spaces changes nothing structural, so the break is emitted at
 /// column 0.
-fn canonicalized_break(prefix: &str, is_in_item: bool) -> Cow<'static, str> {
-    if keeps_prefix(prefix, is_in_item) {
-        Cow::Owned(format!("{prefix}{}", canonical_break()))
-    } else {
-        Cow::Borrowed(canonical_break())
-    }
+fn canonicalized_break(prefix: &str, depth: usize, content: usize) -> Cow<'static, str> {
+    let canonical = canonical_break();
+    containment::emitted_break(prefix, depth, content, canonical)
+        .map_or(Cow::Borrowed(canonical), Cow::Owned)
 }
 
 #[cfg(test)]
