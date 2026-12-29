@@ -9,13 +9,13 @@ connects it to the production function.
 ## Current status
 
 The proofs run under Verus `0.2026.09.06.8dea4a2`, the release pinned in
-`tools/verus/VERSION`. With the canonical table kernel, `make verus` reports
-355 verified items and zero errors. The previous total was 234. Three of those
-were `#722`'s split of the open-text classifier into the independently
-contracted `is_setext_follow_up`, `continues_quote_prefix`, and
-`within_indent_run`, and two are the region-sequence witnesses
-`lemma_witness_four_backtick_block_region_sequence` and
-`lemma_witness_short_closer_keeps_the_tail_literal`, so the count was five
+`tools/verus/VERSION`. With the break containment kernel, `make verus` reports
+365 verified items and zero errors, up from 355 with the canonical table
+kernel. An earlier total was 234. Three of those were `#722`'s split of the
+open-text classifier into the independently contracted `is_setext_follow_up`,
+`continues_quote_prefix`, and `within_indent_run`, and two are the
+region-sequence witnesses `lemma_witness_four_backtick_block_region_sequence`
+and `lemma_witness_short_closer_keeps_the_tail_literal`, so the count was five
 higher than the 229 recorded when the branch's earlier proofs were written.
 Most of the increase over the base revision's 176 is the fence-normalization
 document theorem, its composition lemmas, and its witnesses. Under the previous
@@ -78,17 +78,23 @@ column. `emitted_break` proves that its optional owned line, or the shared
 canonical line on the borrowing path, has exactly the selected prefix and
 canonical body.
 
-In `verus/break_spec.rs`, `lemma_break_keeps_its_container` preserves the item
-prefix and classifies the emitted body with zero to three spaces relative to
-the content column. `lemma_break_outside_an_item_is_canonical` removes
-incidental root indentation and retains the structural quote prefix.
-`lemma_quoted_break_classifies` checks the complete output for a prefix the
-classifier consumes before an ordinary probe character. It reuses the Setext
-prefix congruence proof. `lemma_break_fixed_point` establishes stability at the
-same active column and quote depth. These are local emission results. Parsing
-the source prefix, measuring tabs, choosing the active stack entry and tracking
-the surrounding document remain native Rust. The multi-line tests in
-`tests/breaks.rs` exercise that composition.
+In `verus/break_spec.rs`, `lemma_break_keeps_its_container` preserves the
+supplied prefix. It separately classifies a canonical body with zero to three
+spaces relative to the supplied content column. The lemma does not relate the
+prefix to the measured indentation or reparse the complete emitted line.
+`lemma_break_outside_an_item_is_canonical` removes incidental root indentation
+and retains the structural quote prefix. `lemma_quoted_break_classifies` checks
+the complete output for a prefix the classifier consumes before an ordinary
+probe character. It reuses the Setext prefix congruence proof.
+`lemma_break_fixed_point` establishes stability at the same active column and
+quote depth. These are local emission results. Parsing the source prefix,
+measuring tabs, choosing the active stack entry and tracking the surrounding
+document remain native Rust. The multiline tests in `tests/breaks.rs` exercise
+nested unquoted items. The model treats a quote as one container. It cannot
+represent a list item inside that quote. In the
+[quoted item example](https://github.com/leynos/mdtablefix/issues/580#issuecomment-8180184443),
+the native pass drops two spaces after the quote prefix. Repeating that output
+would leave it stable while still placing the break outside the item.
 
 The production consumer paths also have regression coverage using that exact
 canonical break: wrapping, Setext heading detection, table buffering, and
