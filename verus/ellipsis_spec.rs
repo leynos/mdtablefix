@@ -1,8 +1,9 @@
 //! Specify dot-run emission and normalization within a supplied partition.
 //!
-//! Use these definitions to verify the production emitter and its byte-width
-//! and fixed-point properties. `verus/lib.rs` includes this specification with
-//! the production ellipsis kernel so the proof checks the same emission rule.
+//! Use `ellipsis_spec::run` as the contract for `emit_run` in
+//! `src/ellipsis/kernel.rs`. Check byte widths and fixed points against the
+//! same rule. Only `verus/lib.rs` includes this specification module. It is
+//! outside the production build.
 
 use vstd::prelude::*;
 
