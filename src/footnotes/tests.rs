@@ -361,3 +361,5 @@ fn map_footnote_lines_edits_a_copy() {
         "expected the caller's lines to stay untouched"
     );
 }
+
+mod fence_admission;

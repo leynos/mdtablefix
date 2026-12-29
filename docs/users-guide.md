@@ -495,9 +495,13 @@ block, runs last, after the layout, because both read the document's settled
 block structure. The numbers are final by then, so that last stage leaves them
 as they are.
 
-The definition block is sorted by those numbers, so it reads in the order the
-text reaches its references, and the definitions no reference reaches follow at
-the end, in the order they were written.
+Only the terminal definition block is sorted by those numbers. Definitions
+before later prose keep their positions and receive updated labels. Within the
+terminal block, repeated labels share a settled number and retain their source
+order inside that group. Unreferenced label groups follow their first written
+occurrence. Thus, separated definitions with the same unused label become
+adjacent. The terminal block puts referenced groups first in encounter order,
+then unreferenced groups in first-occurrence order.
 
 ## Table reflow
 

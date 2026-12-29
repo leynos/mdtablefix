@@ -358,12 +358,17 @@ Once inline references and trailing lists are normalized,
 `renumber_footnote_labels` walks the document in the order readers encounter
 references. It assigns sequential identifiers starting from one, rewrites every
 reference to use its new identifier, and updates footnote definitions to match.
-Trailing numeric lists are converted into definitions when the document already
-contains at least one footnote reference or definition, ensuring unrelated
-lists are left untouched. The definitions are then sorted numerically, at the
-end of the pipeline, so the rendered footnote block mirrors the logical
-ordering of references in the text, with the definitions no reference reaches
-following at the end of the block in the order they were written.
+An earlier definition cannot reserve a number before a later reference. Both
+scans use the same assignment decision in `src/footnotes/renumber/kernel.rs`.
+That module also supplies the literal-row guard and the sort key, which breaks
+ties by original source row. The [verification ledger](verification.md)
+describes the conditions under which replay preserves these numbers. Trailing
+numeric lists are converted into definitions when the document already contains
+at least one footnote reference or definition, ensuring unrelated lists are
+left untouched. The definitions are then sorted numerically, at the end of the
+pipeline, so the rendered footnote block mirrors the logical ordering of
+references in the text, with the definitions no reference reaches following at
+the end of the block in the order they were written.
 
 Before:
 

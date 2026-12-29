@@ -213,21 +213,23 @@ records each claim and its trusted boundary;
 [ADR 0011](adrs/0011-verified-normalization-core.md) documents why the proof
 scope remains a narrow production-used core.
 
-The `verified_kernel_function!` and `verified_loop_function!` macros live in
-`src/verified_kernel_macros.rs`, included by `src/classify_kernel.rs` and by
-the fence kernel. They emit one shared executable body for Cargo and Verus,
-adding contracts and loop invariants only in the proof build. Their accepted
-attributes are limited to documentation, `must_use`, and the verifier's
-external-body marker, so macro callers cannot forward a lint-suppressing
-attribute. The classifier kernel, its predicate module, and
-`src/classify_kernel_consumers.rs` own production structural gates and verified
-builders. Use them only in the classifier kernel, its predicate and consumer
-modules, and the fence kernel; other callers use the `&str` adapters in
-`src/classify.rs`; do not add another scanner or repeat structural matching in
-a pass. The classifier-consumer kernels below own those shared decisions. A new
-scanner predicate should carry a narrow contract about its characters and
-cursor, then be proved from the same body before the top-level classifier
-refinement relies on it.
+Scalar kernels such as the footnote decisions include
+`src/verified_function_macros.rs` for `verified_kernel_function!`. Scanner
+kernels include `src/verified_kernel_macros.rs`, which imports the scalar forms
+and adds `verified_loop_function!`. Keep the shared forms in these files so
+each kernel includes only the macros it uses. The macros emit one executable
+body for Cargo and Verus, adding contracts and loop invariants only in the
+proof build. Their accepted attributes are limited to documentation,
+`must_use`, and the verifier's external-body marker, so macro callers cannot
+forward a lint-suppressing attribute. The classifier kernel, its predicate
+module, and `src/classify_kernel_consumers.rs` own production structural gates
+and verified builders. Use them only in the classifier kernel, its predicate
+and consumer modules, and the fence kernel; other callers use the `&str`
+adapters in `src/classify.rs`; do not add another scanner or repeat structural
+matching in a pass. The classifier-consumer kernels below own those shared
+decisions. A new scanner predicate should carry a narrow contract about its
+characters and cursor, then be proved from the same body before the top-level
+classifier refinement relies on it.
 
 The fence transition kernel in `src/wrap/fence/kernel.rs` follows the same
 pattern. `verus/lib.rs` includes it through `#[path]`, and its regex-facing
@@ -376,6 +378,22 @@ rendering and renumbering retain their own state.
   block-indentation checks: `src/wrap/block.rs` owns those checks with its
   crate-private `leading_indent`, which recognizes only spaces and tabs and
   returns both column width and byte offset.
+
+`src/footnotes/renumber/kernel.rs` contains scalar decisions shared with the
+Verus proof harness. `label(existing, next)` keeps an existing assignment and
+uses `next` only when no assignment exists. `order_key(settled, source)` sorts
+by settled label and then source row.
+`protected_row(marker, fenced, definition)` marks rows prose rewriting must
+skip, including closing fence markers. `assign_new_number` delegates label
+choice to `kernel::label`. `verus/lib.rs` includes the shared file as
+`production_footnotes`, while `verus/footnote_spec.rs` proves the model
+contracts. Native recognition, map updates, segmentation, sorting, and
+rendering remain outside the proof. Run `make verus` to check the proof
+contracts.
+
+`convert_inline_footnotes` tracks source lines with `FenceTracker` before
+per-line tokenization, preserving bare references inside fenced code. This
+records the observation boundary without claiming whole-document idempotence.
 
 `src/footnotes/mod.rs`:
 
@@ -3178,3 +3196,11 @@ change what the lint reports). CI installs the same pinned versions with the
 `install-yaml-lint` action of `leynos/shared-actions` before it runs
 `make lint`. The `YAMLLINT` and `ACTIONLINT` variables name the commands when
 they are not on `PATH`.
+
+The private inline-footnote guard in `src/footnotes/fences.rs` owns the check
+that indented code cannot open a persistent source fence. Its only caller is
+inline footnote conversion. It uses `BlockquotePrefix` to find the container
+boundary and delegates active fence transitions to `FenceTracker`. Before
+opening a persistent backtick fence, it rejects an info string containing
+backticks. The shared `is_fence` capture API retains its documented round-trip
+contract for arbitrary info text.

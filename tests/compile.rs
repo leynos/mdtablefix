@@ -74,3 +74,11 @@ fn bench_internals_surface_compiles() {
 fn verified_loop_accepts_optional_ghost_state() {
     trybuild::TestCases::new().pass("tests/ui/verified_loop_ghost_loop_pass.rs");
 }
+
+/// Check production macro forms and reject unsupported trust markers.
+#[test]
+fn verified_function_forms_compile() {
+    let cases = trybuild::TestCases::new();
+    cases.pass("tests/ui/verified_function_forms_pass.rs");
+    cases.compile_fail("tests/ui/verified_function_marker_fail.rs");
+}

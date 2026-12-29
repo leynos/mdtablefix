@@ -8,6 +8,7 @@ use regex::{Captures, Match, Regex};
 /// from the parent module so each source file remains readable and within
 /// the repository size limit.
 mod definitions;
+mod kernel;
 /// Owns footnote-definition block reordering, kept separate from the
 /// scanning machinery in [`definitions`] so each source file stays within
 /// the repository size limit.
@@ -159,11 +160,7 @@ fn collect_reference_mapping_from_text(
         let Ok(number) = caps["num"].parse::<usize>() else {
             continue;
         };
-        if mapping.contains_key(&number) {
-            continue;
-        }
-        mapping.insert(number, *next);
-        *next += 1;
+        definitions::assign_new_number(mapping, number, next);
     }
 }
 
@@ -206,7 +203,7 @@ fn is_non_definition_prefix_line(line: &str) -> bool {
 /// are rewritten by their own pass; rewriting either here would either corrupt
 /// code or duplicate work.
 fn is_literal_or_definition(fence: FenceObservation, is_definition_line: bool) -> bool {
-    fence.is_fence_marker || fence.is_in_fence || is_definition_line
+    kernel::protected_row(fence.is_fence_marker, fence.is_in_fence, is_definition_line)
 }
 
 /// Rewrite eligible prose references while preserving definitions and fences.

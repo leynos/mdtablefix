@@ -210,6 +210,9 @@ fails when the blank-tag disjunct is deleted, as
 
 | Claim                                                  | Executable function                             | Input domain                                                                                                                       | Unverified external contracts                                                                                           | Result class                                                                                                                                                |
 | ------------------------------------------------------ | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Numeric footnote assignment                            | `label`                                         | Numeric identifiers and the next free rank                                                                                         | Reference and header recognition, map adapter                                                                           | Local decision and event-stream fixed point                                                                                                                 |
+| Definition ordering                                    | `order_key`                                     | Settled number and original row                                                                                                    | Segment assembly and library sort                                                                                       | Lexicographic key and sorted permutation replay                                                                                                             |
+| Literal footnote rows                                  | `protected_row`                                 | Fence and definition observations                                                                                                  | Observation delivery and row rewriting                                                                                  | Local exclusion decision                                                                                                                                    |
 | Canonical table rendering                              | `canonical_render`                              | Well-formed tables with rectangular rows, at least one column, one alignment per column, edge-space-free payloads, and no CR or LF | `display_width` whole-string measurement contract                                                                       | Local functional correctness: executable body refines the render specification; the round-trip theorem composes render and parse                            |
 | Canonical table parsing                                | `canonical_parse`                               | Rendered line sequences with a header, delimiter row, rectangular body, arbitrary payload characters except CR and LF              | None                                                                                                                    | Local functional correctness: executable body refines the parse specification; `parse(render(t)) == Some(t)` for every well-formed table                    |
 | Canonical malformed-input repair                       | `canonical_repair`                              | Arbitrary input lines                                                                                                              | None                                                                                                                    | Well-formedness only. The result satisfies `wf`. The normalization and recovery policy is unproved.                                                         |
@@ -305,6 +308,50 @@ the canonical rendering and restoration of the two extra columns separately.
 This is a local table theorem. It does not establish that layout is the final
 content-changing pass in the formatter. That ordering claim remains tracked by
 [issue #484](https://github.com/leynos/mdtablefix/issues/484).
+
+## Numeric footnote replay
+
+The production decisions in `src/footnotes/renumber/kernel.rs` share their
+bodies with the verifier. For fewer than `usize::MAX` numeric encounters,
+`lemma_encounter_order` in `verus/footnote_spec.rs` proves that distinct labels
+receive distinct consecutive ranks. A reference and its definition therefore
+retain a common number. References take priority even over earlier headers.
+
+`lemma_sorted_permutation` proves that replay of the settled references and a
+permutation of the headers sorted by mapped number leaves every rank unchanged.
+This requires unchanged reference encounters and a single sortable definition
+sequence. The block-copy lemma concerns concatenation of whole segments. The
+native adapters still own `FOOTNOTE_REF_RE` recognition, tokenization, fence
+observations, numeric parsing, map updates, segment boundaries, blank-line
+migration, sorting and rendering. Moving references in continuation text can
+change the encounter stream and lies outside this theorem.
+
+The integration suite in `tests/footnote_fixed_point.rs` serializes the first
+and second pass over every footnote-named fixture under `tests/data`, including
+nested fixtures, and compares their output bytes. Targeted public regressions
+check definition-first input, continuation target preservation, and bare
+references in ordinary, quoted, and indented fenced blocks. They provide
+executable evidence for those native paths and sampled inputs, while the scalar
+proofs cover the stated model contracts. These checks do not prove all
+generated documents stable. The suite also checks an earlier definition and two
+continuation lines. The
+[continuation-reference counterexample](https://github.com/leynos/mdtablefix/issues/490#issuecomment-8166286000)
+shows how reordering can change assignments on replay. The test checks that
+each continuation still refers to its intended definition on both passes. This
+fixture evidence does not establish whole-document idempotence. The
+encounter-order and contiguous-block obligations in
+[issue #490](https://github.com/leynos/mdtablefix/issues/490) remain open.
+
+The public conversion tests also check bare references inside fenced code,
+including quoted blocks and indented payloads. Inline conversion observes each
+source line with a shared `FenceTracker` before tokenizing prose. This
+exercises the native delivery of fence observations to the inline pass.
+
+Exchanging the two fields returned by `order_key` in an isolated copy caused
+`make verus` to reject both key postconditions. Restore the original field
+order before rerunning the proof. This negative control challenges the key
+contract only. The abstract replay theorem assumes sorted input and does not
+establish that native sorting produces it.
 
 ## Executable evidence
 
@@ -546,3 +593,11 @@ unexamined assumption.
 
 The ledger check invoked by `make lint` rejects a claim whose executable
 function name does not occur in `src/`.
+
+Generated native footnote ordering checks distinguish terminal blocks from
+definitions followed by prose. They compare repeated unused labels against an
+independent first-occurrence grouping oracle, retaining the minimal sequence
+`479, 20, 479`. The definition-first reverse-order witness retains physical
+positions while updating ranks. Both examples check replay and payload
+preservation. They exclude references in continuation payloads, whose known
+encounter-order counterexample remains open in #490.

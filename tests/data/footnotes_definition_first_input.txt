@@ -1,0 +1,3 @@
+[^9]: Earlier definition.
+
+Later reference[^3] and then[^9].
