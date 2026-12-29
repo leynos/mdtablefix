@@ -9,7 +9,10 @@
 use rstest::rstest;
 use unicode_width::UnicodeWidthStr;
 
-use super::fragment::{InlineFragment, width_as_f64};
+use super::{
+    determine_token_span,
+    fragment::{InlineFragment, width_as_f64},
+};
 use crate::wrap::observer::FragmentKind;
 
 #[test]
@@ -102,5 +105,26 @@ fn width_as_f64_clamps_values_larger_than_u32_max() {
     assert_eq!(
         width_as_f64(u32::MAX as usize + 1).to_bits(),
         f64::from(u32::MAX).to_bits(),
+    );
+}
+
+#[rstest]
+#[case::empty(&[], 0, (0, 0))]
+#[case::unicode(&["表"], 0, (1, 2))]
+#[case::at_end(&["表"], 1, (1, 0))]
+#[case::past_end(&["表"], usize::MAX, (usize::MAX, 0))]
+fn span_selection_handles_stream_boundaries_and_display_width(
+    #[case] words: &[&str],
+    #[case] start: usize,
+    #[case] expected: (usize, usize),
+) {
+    let tokens = words
+        .iter()
+        .map(|word| (*word).to_owned())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        determine_token_span(&tokens, start),
+        expected,
+        "span selection must measure an available token and leave an absent one at {start}"
     );
 }

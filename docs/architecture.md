@@ -760,6 +760,13 @@ helpers in `src/wrap/inline/wrapping.rs`, and the underlying `textwrap` engine
 before wrapped lines return through the same stack to the CLI, while
 nonwrappable lines bypass the inline wrapping path and are emitted unchanged.
 
+The grouping loop in `src/wrap/inline/span_grouping.rs` borrows the first token
+before testing for a date. Other spans use the shared `SpanCursor` from
+`src/wrap/inline/span_helpers.rs`. Its private grouping methods update the
+exclusive end, width, and classification together. Each successful advance
+consumes at least one token. Fragment construction and line emission remain in
+`src/wrap/inline/wrapping.rs`.
+
 The helper `html_table_to_markdown` is retained for backward compatibility but
 is deprecated. New code should call `convert_html_tables` instead.
 
