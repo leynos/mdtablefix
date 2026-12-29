@@ -214,6 +214,8 @@ fails when the blank-tag disjunct is deleted, as
 | Canonical table parsing                                | `canonical_parse`                               | Rendered line sequences with a header, delimiter row, rectangular body, arbitrary payload characters except CR and LF              | None                                                                                                                    | Local functional correctness: executable body refines the parse specification; `parse(render(t)) == Some(t)` for every well-formed table                    |
 | Canonical malformed-input repair                       | `canonical_repair`                              | Arbitrary input lines                                                                                                              | None                                                                                                                    | Well-formedness only. The result satisfies `wf`. The normalization and recovery policy is unproved.                                                         |
 | Canonical emitted display width                        | `display_width`                                 | Every UTF-8 string, measured as a whole                                                                                            | `unicode-width` implementation and Unicode width data                                                                   | Unverified external contract: implementation agrees with abstract whole-string width and gives empty text width zero                                        |
+| Ordered-list block containment                         | `end_lists_at`                                  | Ordered levels satisfying the invariant and an absolute column                                                                     | Caller supplies levels and measured column                                                                              | Longest containing prefix with retained counters unchanged (local correctness)                                                                              |
+| Ordered-list emitted column                            | `item_column`                                   | Marker depth, emitted number and space or tab separator bytes                                                                      | Caller supplies the emitted number and separator                                                                        | Saturating content-column arithmetic (local correctness)                                                                                                    |
 | Structural classification and bounded body offset      | `classify_seq`                                  | All `&[char]` lines and `ClassifyCtxKernel` values                                                                                 | `is_table_delimiter`, `table_cells_are_delimiters`, `is_table_delimiter_cell`, `is_thematic_break`, `ordered_list_item` | Exact `LineClass` and scalar offset (local correctness)                                                                                                     |
 | Setext pair acceptance                                 | `is_setext_pair_seq`                            | Candidate and underline with their classifier contexts                                                                             | Same five trusted matcher contracts                                                                                     | Acceptance implies `ParagraphText` candidate and `SetextUnderline` underline (local correctness)                                                            |
 | Setext candidate decision and later-pass refusal       | `is_setext_text_seq`                            | All lines and classifier contexts, including completed `convert_accepted_setext_seq` output                                        | Same five trusted matcher contracts                                                                                     | Acceptance implies `ParagraphText`; therefore the completed `AtxHeading` output is rejected as a candidate (local correctness)                              |
@@ -428,6 +430,31 @@ They are evidence, not proof, and none should be cited as a theorem.
   in its own block — and only the intended rejection, plain or followed by a
   trigger-suggestion note, may succeed. The fence and compression gates have
   three-shape tables whose third shape is the wrong-block transcript.
+
+## Ordered-list containment
+
+The production kernel in `src/lists/containment.rs` refines the longest-prefix
+predicate in `verus/list_spec.rs`. For strictly increasing marker depths with
+positive next numbers and content to the right of each marker, truncation
+preserves those invariants. A margin block clears all levels. The classifier
+witness composes `classify_seq` with the unquoted event decision and the width
+of a supplied UTF-8 prefix. Leading tabs count as four columns. Separator tabs
+advance to the next tab stop after the emitted marker.
+
+The classifier witness takes relative characters and prefix bytes independently
+and assumes an unquoted line. The byte model assigns zero width to UTF-8
+continuation bytes. Its correspondence to Unicode scalars in the source line
+remains unproved. The content column belongs to the emitted marker. Rewriting
+`10.` as `2.` can change that column even with an unchanged separator.
+
+`number_item` specifies the updated sequence. It does not prove that the
+sequence satisfies the invariant after every transition. At an abstract depth of
+`usize::MAX`, saturation leaves no column to the right of the marker. A
+production proof needs bounds on the supplied depth. Issue #569 remains open
+for those bounds, pruning, source slicing, quote detection, numbered-item
+recognition and the Unicode separator fallback. Issues #489 and #579 cover the
+wider event stream. Truncation alone does not establish that the next marker
+resumes the retained counter.
 
 ## Remaining external contracts
 

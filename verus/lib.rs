@@ -38,6 +38,10 @@ pub mod production_plan;
 #[path = "../src/table/canonical.rs"]
 pub mod production_table;
 
+#[path = "../src/lists/containment.rs"]
+pub mod containment;
+pub mod list_spec;
+
 use production_classify::LineClass;
 
 /// State relevant to a structural decision after source scanning.
