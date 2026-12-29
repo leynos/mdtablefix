@@ -9,7 +9,7 @@ use table_line_protection::{protect_table_lines, restore_table_lines};
 
 use crate::{
     ellipsis::replace_ellipsis,
-    footnotes::convert_footnote_definitions,
+    footnotes::finish_definitions,
     frontmatter::split_leading_yaml_frontmatter,
     html::convert_html_tables,
     lists::renumber_lists,
@@ -128,7 +128,7 @@ pub fn process_stream_inner(lines: &[String], opts: Options) -> Vec<String> {
     // The definition fold appends lines to the block structure the layout has
     // settled, so it runs last of all.
     if opts.footnotes {
-        out = convert_footnote_definitions(&out);
+        out = finish_definitions(out, opts.wrap.then_some(WRAP_COLS));
     }
 
     out

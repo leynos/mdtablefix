@@ -7,6 +7,7 @@ use regex::Captures;
 
 use super::{
     parsing::{FOOTNOTE_LINE_RE, is_definition_continuation},
+    renumber::reorder_footnotes,
     strip_blockquote_markers,
 };
 use crate::wrap::FenceTracker;
@@ -140,13 +141,12 @@ fn replace_footnote_line(line: &str, number: usize) -> String {
         .to_string()
 }
 
-/// Convert the trailing ordered list block into footnote definitions when allowed.
-pub(super) fn convert_block(lines: &mut [String]) {
-    let Some((start, end)) = footnote_block_range(lines) else {
-        return;
-    };
+/// Return the folded range so layout can measure the new definition prefixes.
+/// For example, a single item after a heading occupies `1..2`.
+fn convert_block(lines: &mut [String]) -> Option<std::ops::Range<usize>> {
+    let (start, end) = footnote_block_range(lines)?;
     if !has_h2_heading_before(lines, start) || has_existing_footnote_block(lines, start) {
-        return;
+        return None;
     }
     let mut number = 1;
     for line in &mut lines[start..end] {
@@ -155,4 +155,28 @@ pub(super) fn convert_block(lines: &mut [String]) {
             number += 1;
         }
     }
+    Some(start..end)
+}
+
+/// Settle definition order and optionally lay out the newly folded list.
+///
+/// For example, replacing `1. ` with `[^1]: ` can push a final word past the
+/// wrap column. Only the generated block needs its layout measured again.
+pub(crate) fn finish_definitions(mut out: Vec<String>, width: Option<usize>) -> Vec<String> {
+    let lines_in = out.len();
+    let folded = convert_block(&mut out);
+    reorder_footnotes(&mut out);
+    if let (Some(range), Some(width)) = (folded, width)
+        && let Some(block) = out.get(range.clone())
+    {
+        let wrapped = crate::wrap::wrap_text(block, width);
+        out.splice(range, wrapped);
+    }
+    tracing::debug!(
+        phase = "definitions",
+        lines_in,
+        lines_out = out.len(),
+        "converting footnote definitions"
+    );
+    out
 }

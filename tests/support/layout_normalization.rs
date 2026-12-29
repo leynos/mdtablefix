@@ -1,4 +1,4 @@
-//! Regression tests for normalization that must precede layout.
+//! Regression tests for the interaction of normalization and layout.
 
 use proptest::{prelude::*, test_runner::Config as ProptestConfig};
 
@@ -199,4 +199,29 @@ proptest! {
         prop_assert!(once.lines().all(|line| line.len() <= 80));
         prop_assert!(continuation.starts_with("    "));
     }
+}
+
+#[test]
+fn heading_led_definition_wraps_with_its_final_prefix() {
+    const MASK: u16 = 0b1011_1101;
+    let input = "aa\n-----\n1. aaaaaaaa aaaaaaa aaaaa aaaaa aa ulvzo xjx wengxki hkhta fwomiyq ow \
+                 lklc cng\n";
+    let expected = "## aa\n[^1]: aaaaaaaa aaaaaaa aaaaa aaaaa aa ulvzo xjx wengxki hkhta fwomiyq \
+                    ow lklc\n      cng\n";
+    let (once, twice) = format_twice(input, &flags_for(MASK));
+    assert_eq!(
+        once, expected,
+        "the folded prefix must count towards the width"
+    );
+    assert_eq!(
+        twice, once,
+        "the second pass must preserve the wrapped definition"
+    );
+
+    let (unwrapped, _) = format_twice(input, &flags_for(MASK & !WRAP));
+    assert_eq!(
+        unwrapped,
+        expected.replace("\n      cng", " cng"),
+        "without wrapping the definition must stay on one line"
+    );
 }
