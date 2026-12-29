@@ -150,8 +150,12 @@ fn apply_span_update(
     let Some(pending) = state.pending_prefix.as_mut() else {
         return;
     };
+    let next_depth = pending.parentheses_after(text);
     match update_span_state(text, continuation_offset, pending) {
-        SpanStateUpdate::StillOpen => disable_reflow_if_verbatim(pending),
+        SpanStateUpdate::StillOpen => {
+            pending.code_parentheses = next_depth;
+            disable_reflow_if_verbatim(pending);
+        }
         SpanStateUpdate::ClosedAndReopened { split_at, new_len } => {
             disable_tail_reflow_after_reopen(pending);
             if reopen_pending_span(writer, pending, split_at, new_len) {
@@ -159,6 +163,7 @@ fn apply_span_update(
             }
         }
         SpanStateUpdate::Flush => {
+            pending.code_parentheses = 0;
             if hard_break || pending.tail_reflow == TailReflow::Disallowed {
                 writer.flush_paragraph(state);
             }
@@ -232,6 +237,7 @@ fn reopen_pending_span(
     } else {
         pending_rest
     };
+    pending.code_parentheses = super::paragraph::code_parenthesis_depth(&pending_rest);
     pending.rest = pending_rest;
     pending.synthetic_join_spaces = pending
         .synthetic_join_spaces

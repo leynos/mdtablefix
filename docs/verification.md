@@ -327,6 +327,19 @@ migrated consumers and explains the two link boundaries.
 measurement when the previous entry and the new fragment are measured correctly
 and the join is additive. If the total is representable the cache is exact. For
 limits below the machine maximum even saturation preserves the fit decision.
+The production fragment loop is outside Verus because its mutable fragment
+buffer and the external `textwrap` layout are native adapters. The cache-step
+lemma therefore has conditional premises, rather than a verified loop
+invariant. Differential tests compare its decisions with recomputed candidate
+strings, and public formatter properties cover multiple continuation
+boundaries. The fitter caps the limit at `u32::MAX`. On 32-bit targets this
+equals `usize::MAX`, where a saturated sum can pass the inclusive fit check
+even when the mathematical sum exceeds the limit. Whether such a state is
+reachable remains unproved. A saturated cache cannot supply an exact prior
+width for the next step. Completing the loop refinement, including insertion,
+reset and saturation, remains part of #796. These tests complement the
+conditional lemma and do not establish its premises for every execution.
+
 The adapter relies on `unicode-width` being additive across whitespace within
 one physical line. A split CRLF is outside this premise. Tight seams are
 grouped and measured as a whole. A split emoji is the negative control against

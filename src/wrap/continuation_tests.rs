@@ -21,6 +21,7 @@ fn pending_prefix(
         open_fence_len: Some(1),
         continuation_mode,
         used_prefix: false,
+        code_parentheses: crate::wrap::paragraph::code_parenthesis_depth(rest),
         tail_reflow: TailReflow::Allowed,
     }
 }
@@ -241,6 +242,53 @@ proptest::proptest! {
             let state = state_with_pending(pending_prefix(mode, &rest, limit));
             let verbatim = should_emit_verbatim_for_width(&tail, &state, width::joined_width);
             proptest::prop_assert_eq!(verbatim, expected > limit, "joined width at limit {}", limit);
+        }
+    }
+}
+
+/// Bound parenthesis scanning through the public normal-mode continuation path.
+#[rstest::rstest]
+#[case(128)]
+#[case(2048)]
+fn nested_parenthesis_continuations_keep_incremental_state(#[case] chunks: usize) {
+    let mut lines = vec!["- `((".to_owned()];
+    lines.extend(std::iter::repeat_n("  (".to_owned(), chunks));
+    crate::wrap::paragraph::take_parenthesis_bytes();
+    let output = crate::wrap::wrap_text(&lines, 80);
+    let scanned = crate::wrap::paragraph::take_parenthesis_bytes();
+    assert!(
+        scanned >= chunks,
+        "the fixture must exercise the parenthesis scanner"
+    );
+    assert!(
+        scanned <= chunks * 2 + 8,
+        "scan only appended payload, got {scanned} bytes for {chunks} chunks"
+    );
+    assert!(
+        !output.is_empty(),
+        "unfinished code must retain its source text"
+    );
+}
+
+proptest::proptest! {
+    #[test]
+    fn public_continuations_fit_independently_measured_complete_candidate(
+        chunks in proptest::collection::vec(
+            proptest::collection::vec(
+                proptest::sample::select(vec!["a", "e\u{301}", "界", "👩‍💻", "!"]), 1..8,
+            ), 2..12,
+        ),
+    ) {
+        use unicode_width::UnicodeWidthStr;
+        let parts: Vec<String> = chunks.iter().map(|part| part.concat()).collect();
+        let candidate = format!("- `{}`", parts.join(" "));
+        let mut lines = vec![format!("- `{}", parts[0])];
+        lines.extend(parts[1..parts.len()-1].iter().map(|part| format!("  {part}")));
+        lines.push(format!("  {}`", parts[parts.len()-1]));
+        for extra in [0, 1] {
+            let output = crate::wrap::wrap_text(&lines, candidate.width() + extra);
+            proptest::prop_assert_eq!(output, vec![candidate.clone()],
+                "all continuation boundaries must fit the independently measured candidate");
         }
     }
 }

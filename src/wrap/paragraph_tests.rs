@@ -336,6 +336,7 @@ fn pending_prefix(prefix: &str, repeat_prefix: bool) -> PendingPrefix {
         open_fence_len: Some(1),
         continuation_mode: ContinuationMode::Normalize,
         used_prefix: false,
+        code_parentheses: crate::wrap::paragraph::code_parenthesis_depth("text"),
         tail_reflow: TailReflow::Allowed,
     }
 }

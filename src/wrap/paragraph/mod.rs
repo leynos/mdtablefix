@@ -18,10 +18,13 @@ mod pending;
 mod spanning_code;
 mod tail_reflow;
 
+#[cfg(test)]
+pub(super) use pending::take_parenthesis_bytes;
 pub(super) use pending::{
     ContinuationMode,
     PendingPrefix,
     TailReflow,
+    code_parenthesis_depth,
     continuation_prefix_for,
     pending_prefix_for_next_segment,
 };

@@ -27,6 +27,8 @@ pub(in crate::wrap) struct PendingPrefix {
     pub(in crate::wrap) hard_break: bool,
     /// Stores the active inline-code fence length.
     pub(in crate::wrap) open_fence_len: Option<usize>,
+    /// Unclosed parenthesis depth in the active code span, updated per chunk.
+    pub(in crate::wrap) code_parentheses: usize,
     /// Controls normalization versus verbatim fallback.
     pub(in crate::wrap) continuation_mode: ContinuationMode,
     /// Marks whether the original prefix has already been emitted.
@@ -125,9 +127,53 @@ impl ParagraphWriter<'_> {
             outer_prefix: prefix_line.outer_prefix.as_deref().map(ToOwned::to_owned),
             hard_break: false,
             open_fence_len,
+            code_parentheses: code_parenthesis_depth(prefix_line.rest),
             continuation_mode,
             used_prefix: false,
             tail_reflow: TailReflow::Allowed,
         });
+    }
+}
+
+/// Count parentheses in the active span once when its buffer is seeded.
+pub(in crate::wrap) fn code_parenthesis_depth(text: &str) -> usize {
+    crate::wrap::tokenize::parse_open_code_span(text)
+        .map_or(0, |(_, tail)| extend_parenthesis_depth(0, tail))
+}
+
+/// Advance the active span depth over one newly appended chunk.
+pub(in crate::wrap) fn extend_parenthesis_depth(depth: usize, text: &str) -> usize {
+    #[cfg(test)]
+    PARENTHESIS_BYTES.with(|count| count.set(count.get() + text.len()));
+    text.bytes().fold(depth, |depth, byte| match byte {
+        b'(' => depth.saturating_add(1),
+        b')' => depth.saturating_sub(1),
+        _ => depth,
+    })
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Per-test work accounting for the parenthesis scan, including reseeding.
+    static PARENTHESIS_BYTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Reset the calling test thread's scan accounting and return its prior value.
+#[cfg(test)]
+pub(in crate::wrap) fn take_parenthesis_bytes() -> usize {
+    PARENTHESIS_BYTES.with(|count| count.replace(0))
+}
+
+impl PendingPrefix {
+    /// Update the depth from one chunk, resetting after a close and reopen.
+    pub(in crate::wrap) fn parentheses_after(&self, text: &str) -> usize {
+        let old_fence = self.open_fence_len.unwrap_or(0);
+        if old_fence == 0 {
+            return code_parenthesis_depth(text);
+        }
+        if let Some(end) = crate::wrap::tokenize::position_after_close(text, 0, old_fence) {
+            return code_parenthesis_depth(&text[end..]);
+        }
+        extend_parenthesis_depth(self.code_parentheses, text)
     }
 }

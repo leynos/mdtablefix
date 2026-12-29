@@ -585,6 +585,12 @@ Prefixed paragraphs whose inline-code span crosses a source line remain pending
 after the closing fence until the list, blockquote, or footnote continuation
 ends. This lets the closing-line tail and later continuation text participate
 in one greedy fit instead of requiring a second formatter pass. The pending
+state also caches the unclosed parenthesis depth of the active code span. Each
+continuation advances that depth from its new payload. A close and reopen
+resets the depth from the new span, and a resolved span clears it. Spacing
+queries use the cache and the final character, avoiding scans of the retained
+buffer on every normal-mode continuation. This cache belongs to the pending
+span state and must be reseeded whenever that state replaces its buffer. The
 state and prefix helpers live in `wrap::paragraph::pending`; they are private
 to the wrapping pipeline and are not a general Markdown-prefix API.
 
