@@ -40,20 +40,11 @@ pub(super) fn trim_code_span_edge_spaces<'a>(
         else {
             break;
         };
-        let bounds = (open.end, close.start);
-        let last = close.start - 1;
-        let drop_first = trim_edge(
-            text.as_bytes(),
-            bounds,
-            open.end,
-            synthetic.contains(&open.end),
-        );
-        let drop_last = trim_edge(text.as_bytes(), bounds, last, synthetic.contains(&last));
-        if !drop_first && !drop_last {
+        let Some((content_start, content_end)) =
+            trimmed_bounds(text.as_bytes(), (open.end, close.start), &synthetic)
+        else {
             continue;
-        }
-        let content_start = open.end + usize::from(drop_first);
-        let content_end = close.start - usize::from(drop_last);
+        };
         let (Some(prefix), Some(content)) = (
             text.get(consumed..open.end),
             text.get(content_start..content_end),
@@ -73,6 +64,22 @@ pub(super) fn trim_code_span_edge_spaces<'a>(
     }
     output.push_str(&text[consumed..]);
     Cow::Owned(output)
+}
+
+/// Return revised content bounds only when a synthetic edge can be dropped.
+fn trimmed_bounds(
+    bytes: &[u8],
+    bounds: (usize, usize),
+    synthetic: &HashSet<usize>,
+) -> Option<(usize, usize)> {
+    let (start, end) = bounds;
+    let last = end.checked_sub(1)?;
+    let drop_first = trim_edge(bytes, bounds, start, synthetic.contains(&start));
+    let drop_last = trim_edge(bytes, bounds, last, synthetic.contains(&last));
+    (drop_first || drop_last).then_some((
+        start + usize::from(drop_first),
+        end - usize::from(drop_last),
+    ))
 }
 
 /// Limit the trim scan to joined lines that might have a synthetic code edge.

@@ -5,7 +5,7 @@
 //! dedicated place for documentation and unit tests.
 
 use super::{
-    backticks::{BacktickSearch, candidates, runs, select_close},
+    backticks::{BacktickSearch, Run, candidates, runs, select_close},
     inline_kernel::tick_end,
 };
 
@@ -86,18 +86,9 @@ pub(super) fn collect_range(text: &str, start: usize, end: usize) -> String {
 
 /// Byte value used when checking whether Markdown punctuation is escaped.
 pub(super) const BACKSLASH_BYTE: u8 = b'\\';
-/// Returns the fence length when `text` begins with a backtick run.
-pub(crate) fn opening_fence_run_len(bytes: &[u8], text: &str) -> Option<usize> {
-    if text.is_empty() {
-        return None;
-    }
-
-    let ch = text.chars().next()?;
-    if ch != '`' || has_odd_backslash_escape_bytes(bytes, 0) {
-        return None;
-    }
-
-    Some(tick_end(text.as_bytes(), 0))
+/// A run at byte zero cannot have a preceding escape.
+pub(crate) fn opening_fence_run_len(bytes: &[u8]) -> Option<usize> {
+    (bytes.first() == Some(&b'`')).then(|| tick_end(bytes, 0))
 }
 
 /// Find an unmatched inline-code opener and return its fence length and tail.
@@ -172,15 +163,16 @@ pub(crate) fn position_after_close(
 /// A held span accepts an exact run even after a literal backslash. Outside
 /// the span an escape consumes the first tick before a new opener can begin.
 pub(crate) fn scan_continuation_span_state(continuation: &str, fence_len: usize) -> Option<usize> {
-    let mut active = Some(fence_len);
-    for run in runs(continuation, 0) {
-        active = match active {
-            Some(width) if width == run.width() => None,
-            Some(width) => Some(width),
-            None => run.opener().map(|start| run.end - start),
-        };
+    runs(continuation, 0).fold(Some(fence_len), advance_span)
+}
+
+/// Only an exact run closes a held span. Escaping affects new openers only.
+fn advance_span(active: Option<usize>, run: Run) -> Option<usize> {
+    match active {
+        Some(width) if width == run.width() => None,
+        Some(width) => Some(width),
+        None => run.opener().map(|start| run.end - start),
     }
-    active
 }
 
 /// Returns whether `continuation` begins with a closing fence for the open span
@@ -192,7 +184,7 @@ pub(crate) fn continuation_begins_with_closing_fence(existing: &str, continuatio
         return false;
     };
 
-    let Some(run_len) = opening_fence_run_len(continuation.as_bytes(), continuation) else {
+    let Some(run_len) = opening_fence_run_len(continuation.as_bytes()) else {
         return false;
     };
 

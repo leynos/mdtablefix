@@ -90,7 +90,7 @@ fn join_chunk_with_spacing(
     // Compute the leading backtick run once; both the offset calculation and
     // `join_pending_continuation` need it, and a fresh scan from each would
     // double-walk `text`.
-    let leading_run_len = tokenize::opening_fence_run_len(text.as_bytes(), text);
+    let leading_run_len = tokenize::opening_fence_run_len(text.as_bytes());
     let needs_space = !should_join_verbatim
         && leading_run_needs_space(leading_run_len, open_fence_len, should_join_verbatim)
         && !suppresses_join_space_after_nested_open_paren(&pending.rest, open_fence_len);
