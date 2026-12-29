@@ -55,6 +55,7 @@ anyhow = "1"
 # Production file output and integration tests share UTF-8 capability paths.
 camino = "1.2.4"
 cap-std = { version = "4.0.2", features = ["fs_utf8"] }
+cap-fs-ext = "4.0.3"
 clap = { version = "4", features = ["derive"] }
 regex = "1"
 once_cell = "1"

@@ -1,7 +1,7 @@
 //! Where the text to format comes from, and what the formatter made of it.
 //!
 //! [`Inputs`] resolves the command line's positional arguments into either
-//! standard input or a list of paths. [`ReadOnlyDir`] and [`assess`] turn one
+//! standard input or a list of paths. [`ReadOnlyDir`] and [`assess_bound`] turn one
 //! file behind a directory capability into an [`Assessment`] — the text as
 //! read, paired with the text the formatter would write — and [`write_back`]
 //! replaces the file with the second.
@@ -10,7 +10,7 @@
 //! on it, and the boundary in the parent module, which acts on them, is what
 //! logs them.
 
-use std::path::PathBuf;
+use std::{io::Read, path::PathBuf};
 
 use anyhow::anyhow;
 use camino::{Utf8Path, Utf8PathBuf};
@@ -20,7 +20,7 @@ use mdtablefix::{
     io::{SourceDocument, replace_file_if_unchanged},
 };
 
-use super::Formatter;
+use super::{Formatter, selection::GitBinding};
 
 /// A directory capability that can only read.
 ///
@@ -41,6 +41,16 @@ impl ReadOnlyDir {
     /// Returns an error if the file cannot be read or is not valid UTF-8.
     pub fn read(&self, name: &Utf8Path) -> anyhow::Result<String> {
         Ok(self.0.read_to_string(name)?)
+    }
+
+    /// Read only the handle that matched the selection before the first byte.
+    fn read_selected(&self, name: &Utf8Path, selected: &GitBinding) -> anyhow::Result<String> {
+        let mut reader = self.0.open(name)?;
+        selected.verify_reader(&reader.metadata()?)?;
+        selected.verify(&self.0, name)?;
+        let mut text = String::new();
+        reader.read_to_string(&mut text)?;
+        Ok(text)
     }
 }
 
@@ -76,12 +86,35 @@ impl Assessment {
 /// it must be able to name nothing and still exit
 /// [`ExitStatus::Success`](super::reporting::ExitStatus::Success), rather than
 /// fall through to a standard input that may be a terminal. See `AX-6`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum Inputs {
     /// No paths were named: the document is read from standard input.
     Stdin,
     /// The named files, in argument order.
-    Files(Vec<Utf8PathBuf>),
+    Files(Vec<FileInput>),
+}
+
+/// A display name paired with the authority that may resolve it.
+#[derive(Debug)]
+pub enum FileInput {
+    /// A positional argument supplied directly by the user.
+    Named(Utf8PathBuf),
+    /// A Git selection keeps one shared directory handle across all batches.
+    Git {
+        /// The relative spelling Git listed, including any in-tree aliases.
+        display: Utf8PathBuf,
+        /// Root capability and the selected parent and file identities.
+        binding: GitBinding,
+    },
+}
+
+impl FileInput {
+    /// Returns the caller's spelling, for example `docs/guide.md`.
+    pub(super) fn display_path(&self) -> &Utf8Path {
+        match self {
+            Self::Named(path) | Self::Git { display: path, .. } => path,
+        }
+    }
 }
 
 impl Inputs {
@@ -104,6 +137,7 @@ impl Inputs {
             .into_iter()
             .map(|path| {
                 Utf8PathBuf::from_path_buf(path)
+                    .map(FileInput::Named)
                     .map_err(|path| anyhow!("converting {} to a UTF-8 path", path.display()))
             })
             .collect::<anyhow::Result<Vec<_>>>()?;
@@ -122,12 +156,26 @@ impl Inputs {
 /// # Errors
 ///
 /// Returns an error if the file cannot be read or is not valid UTF-8.
+#[cfg(test)]
 pub fn assess(
     directory: &ReadOnlyDir,
     storage_key: &Utf8Path,
     format: &Formatter,
 ) -> anyhow::Result<Assessment> {
-    let original = directory.read(storage_key)?;
+    assess_bound(directory, storage_key, format, None)
+}
+
+/// Read the selected handle only after checking its identity.
+pub(super) fn assess_bound(
+    directory: &ReadOnlyDir,
+    storage_key: &Utf8Path,
+    format: &Formatter,
+    binding: Option<&GitBinding>,
+) -> anyhow::Result<Assessment> {
+    let original = match binding {
+        Some(selected) => directory.read_selected(storage_key, selected)?,
+        None => directory.read(storage_key)?,
+    };
     let document = SourceDocument::parse(&original);
     let counts = document.counts();
     let formatted = format(&document);

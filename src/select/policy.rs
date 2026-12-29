@@ -49,7 +49,6 @@ impl FileIdentity {
     pub fn from_canonical_name(name: String) -> Self { Self(name) }
 
     /// Returns the canonical spelling retained for this identity.
-    #[cfg(test)]
     #[must_use]
     pub fn as_str(&self) -> &str { &self.0 }
 }
@@ -125,6 +124,7 @@ pub trait PathProbe {
     fn probe(&self, candidate: &CandidatePath) -> Result<PathKind, ProbeFailure>;
 }
 
+/// Returns the first spelling alongside its canonical identity for each file.
 /// Narrows candidates to the sorted, alias-free set of regular files carrying
 /// a configured extension.
 ///
@@ -139,7 +139,7 @@ pub fn select_files<P>(
     candidates: &[CandidatePath],
     extensions: &ExtensionFilter,
     probe: &P,
-) -> Result<Vec<CandidatePath>, ProbeFailure>
+) -> Result<Vec<(CandidatePath, FileIdentity)>, ProbeFailure>
 where
     P: PathProbe + ?Sized,
 {
@@ -164,7 +164,10 @@ where
         }
     }
 
-    let mut selected: Vec<CandidatePath> = by_identity.into_values().cloned().collect();
+    let mut selected: Vec<_> = by_identity
+        .into_iter()
+        .map(|(identity, path)| (path.clone(), identity))
+        .collect();
     selected.sort_unstable();
 
     Ok(selected)

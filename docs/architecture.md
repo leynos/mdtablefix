@@ -873,6 +873,13 @@ changed-or-unchanged decision is a byte comparison, `Assessment::is_changed`,
 and this one shared assessment is what stops a reporting mode disagreeing with
 `--in-place` about what the formatter would write.
 
+The binary-private `AnalysisRequest` groups the mode, conflict guard, opened
+directory capability, display and storage paths, formatter, and optional Git
+binding for one `analyse_bound` call. The test adapter and `run::analyse_one`
+construct it at the driver boundary. It borrows those values for that call
+only. Keep the request private to the driver so selection and reporting remain
+independent of its call shape.
+
 The read-only guarantee is by type, not convention: `ReadOnlyDir` is a newtype
 over the directory capability that exposes only `read`, so a reporting mode
 cannot write even if the match arm that selected it is wrong.
@@ -959,11 +966,11 @@ Git happened to emit its listing.
 
 `PathProbe` is the one driven port of the selection, and the policy depends on
 it and on nothing else; the adapter and the composition root depend on the
-policy, never the reverse. `AmbientPathProbe` is that adapter, and the only
-place in the selection that touches the filesystem. The conflict guard sits on
-a second, narrower path: the Git directory is resolved only when the mode can
-write and the user has not passed `--allow-conflicted`, so `--check`, `--diff`,
-and `--list-files` cost one subprocess rather than two, and a mode that cannot
+policy, never the reverse. `AmbientPathProbe` classifies candidates and
+supplies their canonical identities. The conflict guard sits on a second,
+narrower path: the Git directory is resolved only when the mode can write and
+the user has not passed `--allow-conflicted`, so `--check`, `--diff`, and
+`--list-files` cost one subprocess rather than two, and a mode that cannot
 corrupt a resolution never asks the repository whether one is in progress. What
 the guard carries is that directory rather than a verdict read from it, so the
 repository is asked again immediately before each file is replaced: a merge or
@@ -972,13 +979,32 @@ writes that follow it. A file whose content carries no conflict markers never
 provokes the question, so the marker scan — not the filesystem — decides how
 much the guard costs.
 
-Nothing in the selection holds a directory capability. The paths it returns are
-relative to the working directory, and `main` opens each file's parent as it
-does for a path the user typed, so a `--git` run reaches the same
-capability-scoped writer as every other run. Listing short-circuits before that
-write path opens anything: `--list-files` renders the path and stops, so it
-reports a document it could not have parsed, including one whose bytes are not
-UTF-8.
+The policy keeps the canonical identity with the first listed spelling.
+`git_inputs::resolve` opens the working directory once, strips its canonical
+prefix from each selected identity and validates the relative leaf through that
+capability. Each `FileInput::Git` shares the root handle and retains its
+original spelling for reports. In-tree aliases therefore resolve to the
+selected canonical name. The driver opens each parent beneath that root, checks
+the leaf again and uses the same parent handle for assessment and replacement.
+Only positional inputs use `open_file_parent`.
+
+The Git adapter owns `GitRoot` and `GitBinding`. The former compares the
+working directory with the retained handle after listing, probing and guard
+resolution. The latter records the canonical destination and parent and leaf
+identities without retaining a descriptor per file. The driver checks these
+identities again before reading through the matched handle and before
+requesting conditional replacement. The `cap-fs-ext` companion supplies
+portable device and file numbers from capability metadata. Windows uses a
+zero-access handle for leaf identity so listing needs no document data.
+
+These are point-in-time checks. Git and the probe still consume ambient paths.
+Checks cannot detect a change reversed between observations or serialize an
+external rename with the final I/O. Directory handles follow moved objects. The
+working tree must remain stable during processing.
+
+Listing short-circuits before reading any document: `--list-files` renders the
+path and stops, so it reports a document it could not have parsed, including
+one whose bytes are not UTF-8.
 
 For screen readers: The following sequence diagram traces a `--git` run from
 the command line to the paths handed to `run_files`, including the point at
@@ -1007,11 +1033,11 @@ sequenceDiagram
         SP->>AP: symlink_metadata(candidate)
         AP-->>SP: PathKind and FileIdentity, or a read failure
     end
-    SP-->>GI: sorted, deduplicated paths, or the first read failure
+    SP-->>GI: sorted paths and identities, or the first read failure
     opt Mode::InPlace and not --allow-conflicted
         GI->>GR: resolve_git_dir
     end
-    GI-->>R: Inputs::Files and ConflictGuard
+    GI-->>R: Inputs::Files with shared root and ConflictGuard
     R->>RF: run_files(mode, guard, paths, opts)
     loop each changed file
         RF->>GR: refuses(content)

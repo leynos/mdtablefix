@@ -20,11 +20,13 @@ use mdtablefix::{io::SourceDocument, report::render_summary};
 use rayon::prelude::*;
 
 use super::{
+    AnalysisRequest,
     ExitStatus,
+    FileInput,
     Formatter,
     Inputs,
     Mode,
-    analyse,
+    analyse_bound,
     exit_status,
     in_argument_order,
     report_line_endings,
@@ -37,7 +39,7 @@ use crate::{
 
 /// Opens a file's parent directory and returns its relative UTF-8 path.
 ///
-/// This is the only ambient filesystem boundary for CLI file processing. The
+/// This ambient boundary is only for positional arguments. The
 /// returned directory capability restricts subsequent handler I/O to the
 /// selected file's parent directory.
 ///
@@ -95,12 +97,28 @@ pub(crate) fn format_stdin(input: &str, opts: FormatOpts) -> String {
 fn analyse_one(
     mode: Mode,
     guard: &ConflictGuard,
-    path: &Utf8Path,
+    input: &FileInput,
     format: &Formatter,
 ) -> anyhow::Result<(mdtablefix::report::FileReport, String)> {
-    open_file_parent(path)
-        .and_then(|(directory, storage_key)| {
-            analyse(mode, guard, &directory, path, &storage_key, format)
+    let path = input.display_path();
+    let opened = match input {
+        FileInput::Named(path) => open_file_parent(path).map(|pair| (pair, None)),
+        FileInput::Git { binding, .. } => binding
+            .open()
+            .map(|pair| (pair, Some(binding)))
+            .map_err(anyhow::Error::from),
+    };
+    opened
+        .and_then(|((directory, storage_key), binding)| {
+            analyse_bound(AnalysisRequest {
+                mode,
+                guard,
+                directory: &directory,
+                display_path: path,
+                storage_key: &storage_key,
+                format,
+                binding,
+            })
         })
         .with_context(|| format!("{} {}", mode.verb(), path))
 }
@@ -246,13 +264,17 @@ impl Tally {
 fn analyse_chunk(
     mode: Mode,
     guard: &ConflictGuard,
-    chunk: &[Utf8PathBuf],
+    chunk: &[FileInput],
     format: &Formatter,
 ) -> Vec<anyhow::Result<(mdtablefix::report::FileReport, String)>> {
     match mode {
         Mode::InPlace => chunk
             .iter()
-            .map(|path| record_analysis(mode, path, || analyse_one(mode, guard, path, format)))
+            .map(|path| {
+                record_analysis(mode, path.display_path(), || {
+                    analyse_one(mode, guard, path, format)
+                })
+            })
             .collect(),
         Mode::Print | Mode::Check | Mode::Diff | Mode::ListFiles => in_argument_order(
             chunk
@@ -261,7 +283,9 @@ fn analyse_chunk(
                 .map(|(index, path)| {
                     (
                         index,
-                        record_analysis(mode, path, || analyse_one(mode, guard, path, format)),
+                        record_analysis(mode, path.display_path(), || {
+                            analyse_one(mode, guard, path, format)
+                        }),
                     )
                 })
                 .collect(),
@@ -277,7 +301,7 @@ fn analyse_chunk(
 fn run_files(
     mode: Mode,
     guard: &ConflictGuard,
-    files: &[Utf8PathBuf],
+    files: &[FileInput],
     opts: FormatOpts,
 ) -> anyhow::Result<ExitStatus> {
     let format = formatting_closure(opts);

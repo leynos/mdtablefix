@@ -7,16 +7,21 @@
 //! is selected, and this module is what turns the command line into that
 //! question and the answer back into paths.
 //!
-//! Nothing here holds a directory capability: the paths it returns are relative
-//! to the working directory, and `main` opens each file's parent as it does for
-//! a path the user typed, so `--git` reaches the same capability-scoped writer
-//! as every other selection.
+//! Each selected input carries the same working-directory capability. The
+//! original spelling is for reporting only. I/O uses its canonical relative key.
+
+use std::sync::Arc;
 
 use camino::{Utf8Path, Utf8PathBuf};
 
 use crate::{
     config::Settings,
-    driver::{Inputs, Mode},
+    driver::{
+        FileInput,
+        Inputs,
+        Mode,
+        selection::{GitBinding, GitRoot},
+    },
     select::{
         ConflictGuard,
         fs_probe::AmbientPathProbe,
@@ -36,6 +41,9 @@ use crate::{
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum GitInputsError {
+    /// The directory authority for the selection could not be established.
+    #[error("opening the Git selection root: {0}")]
+    Root(#[from] std::io::Error),
     /// The candidate listing could not be obtained.
     #[error(transparent)]
     Git(#[from] GitListError),
@@ -56,6 +64,7 @@ impl GitInputsError {
         match self {
             Self::Git(error) => error.diagnostic(),
             Self::Probe(error) => error.to_string(),
+            Self::Root(_) => self.to_string(),
         }
     }
 }
@@ -137,9 +146,12 @@ pub fn resolve(
     mode: Mode,
     working_directory: &Utf8Path,
 ) -> Result<GitSelection, GitInputsError> {
+    let root = Arc::new(GitRoot::open(working_directory)?);
+    let canonical_root = working_directory.canonicalize_utf8()?;
     let extensions = settings.md_exts.clone();
     let listing = GitLsFiles::new(settings.include_untracked).list_candidates(working_directory)?;
 
+    root.verify()?;
     let candidates: Vec<CandidatePath> = listing
         .paths
         .iter()
@@ -150,21 +162,51 @@ pub fn resolve(
         &extensions,
         &AmbientPathProbe::new(working_directory),
     )?;
+    root.verify()?;
     let selection = SelectionStatistics {
         candidates: listing.paths.len(),
         selected: selected.len(),
         extension_count: extensions.iter().count(),
     };
+    let files = selected
+        .into_iter()
+        .map(|(candidate, identity)| {
+            selected_input(
+                &root,
+                &canonical_root,
+                &candidate,
+                Utf8Path::new(identity.as_str()),
+            )
+        })
+        .collect::<Result<Vec<_>, ProbeFailure>>()?;
+    let guard = guard(settings, mode, working_directory)?;
+    root.verify()?;
     Ok(GitSelection {
-        inputs: Inputs::Files(
-            selected
-                .into_iter()
-                .map(|candidate| Utf8PathBuf::from(candidate.as_str()))
-                .collect(),
-        ),
-        guard: guard(settings, mode, working_directory)?,
+        inputs: Inputs::Files(files),
+        guard,
         skipped_non_utf8: listing.skipped_non_utf8,
         selection,
+    })
+}
+
+/// Bind a canonical identity to the root that will serve the driver.
+///
+/// For example, an alias `docs/a.md` can display that spelling while the
+/// selected file is accessed through `manual/a.md` below the same root.
+fn selected_input(
+    root: &Arc<GitRoot>,
+    canonical_root: &Utf8Path,
+    candidate: &CandidatePath,
+    identity: &Utf8Path,
+) -> Result<FileInput, ProbeFailure> {
+    let relative = identity
+        .strip_prefix(canonical_root)
+        .map_err(|error| ProbeFailure::unreadable(candidate.clone(), error.to_string()))?;
+    let binding = GitBinding::select(Arc::clone(root), relative)
+        .map_err(|error| ProbeFailure::unreadable(candidate.clone(), error.to_string()))?;
+    Ok(FileInput::Git {
+        display: Utf8PathBuf::from(candidate.as_str()),
+        binding,
     })
 }
 

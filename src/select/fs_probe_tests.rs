@@ -81,6 +81,7 @@ fn selected_in(root: &Utf8Path, candidates: &[CandidatePath]) -> Result<Vec<Cand
         &AmbientPathProbe::new(root),
     )
     .context("select fixture candidates")
+    .map(|selected| selected.into_iter().map(|(path, _)| path).collect())
 }
 
 #[rstest]

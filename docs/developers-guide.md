@@ -417,13 +417,13 @@ rendering and renumbering retain their own state.
 
 `src/driver/run.rs` file-output functions:
 
-- `open_file_parent(path) -> anyhow::Result<(Dir, Utf8PathBuf)>` is the CLI's
-  sole ambient filesystem boundary. It opens the selected file's parent
-  directory and returns a relative UTF-8 path for capability-scoped handling.
-- `analyse_one(mode, path, format)` names the file in any error and delegates
-  the work to `driver::analyse` through the capability `open_file_parent`
-  returned. `run_stdin`, `run_files` and `execute` are the command boundaries
-  built on those pieces.
+- `open_file_parent(path)` opens the parent of a positional argument.
+  `open_selected_parent(root, relative)` instead resolves Git inputs under
+  their retained directory capability and validates the leaf.
+- `analyse_one(mode, guard, input, format)` names the file in any error and
+  delegates to `driver::analyse` with that parent and relative file name.
+  `run_stdin`, `run_files` and `execute` are the command boundaries built on
+  those pieces.
 
 These moved out of `src/main.rs` when settings resolution took over the
 argument parse: `main.rs` now only resolves `Settings`, selects inputs and
@@ -767,11 +767,11 @@ src/select/repository_state.rs  Git operation-state probing and ConflictGuard
 Dependencies point inwards, in one direction only. `policy` names the
 `PathProbe` port and imports neither `std::fs`, `std::process`, nor `cap_std`,
 so the rule it states can be read and tested without a filesystem; the adapters
-and the composition root depend on the policy, never the reverse. Nothing in
-the tree holds a directory capability: the paths it returns are relative to the
-working directory, and `main` opens each file's parent as it does for a path
-the user typed, so a `--git` run reaches the same capability-scoped writer as
-every other run.
+and the composition root depend on the policy, never the reverse. The policy
+returns each candidate with its canonical identity. Only the Git composition
+root converts that identity to a storage key relative to the retained working
+directory. Keep the listed spelling for reporting. Never reopen it as an
+ambient path during analysis or replacement.
 
 The selection is tested at three levels. The sibling `*_tests.rs` files beside
 each module cover the policy and its adapters as unit tests, and the boundary
