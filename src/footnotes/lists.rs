@@ -45,12 +45,29 @@ pub(super) fn footnote_block_range(lines: &[String]) -> Option<(usize, usize)> {
     }
 }
 
-/// Determine whether a second-level heading precedes the block.
-pub(super) fn has_h2_heading_before(lines: &[String], start: usize) -> bool {
-    lines[..start]
-        .iter()
-        .rfind(|l| !l.trim().is_empty())
-        .is_some_and(|l| l.trim_start().starts_with("## "))
+/// Require the heading and every row selected for layout to be outside fences.
+///
+/// A heading inside an unclosed fence can precede a list-shaped payload.
+/// Observe the prefix too, because starting at that heading loses the opener.
+fn has_unfenced_heading_and_list(lines: &[String], start: usize, end: usize) -> bool {
+    let Some(heading) = lines
+        .get(..start)
+        .and_then(|prefix| prefix.iter().rposition(|line| !line.trim().is_empty()))
+    else {
+        return false;
+    };
+    if !lines
+        .get(heading)
+        .is_some_and(|line| line.trim_start().starts_with("## "))
+    {
+        return false;
+    }
+
+    let mut fences = FenceTracker::default();
+    lines.iter().take(end).enumerate().all(|(index, line)| {
+        let fence = fences.observe_source_line(line);
+        index < heading || !(fence.is_fence_marker || fence.is_in_fence)
+    })
 }
 
 /// Check for existing footnote definitions before the block.
@@ -145,7 +162,9 @@ fn replace_footnote_line(line: &str, number: usize) -> String {
 /// For example, a single item after a heading occupies `1..2`.
 fn convert_block(lines: &mut [String]) -> Option<std::ops::Range<usize>> {
     let (start, end) = footnote_block_range(lines)?;
-    if !has_h2_heading_before(lines, start) || has_existing_footnote_block(lines, start) {
+    if !has_unfenced_heading_and_list(lines, start, end)
+        || has_existing_footnote_block(lines, start)
+    {
         return None;
     }
     let mut number = 1;
@@ -179,4 +198,23 @@ pub(crate) fn finish_definitions(mut out: Vec<String>, width: Option<usize>) -> 
         "converting footnote definitions"
     );
     out
+}
+
+#[cfg(test)]
+mod tests {
+    //! The trailing range can absorb indented fence markers as continuations.
+
+    use super::convert_block;
+
+    #[test]
+    fn list_with_an_indented_fence_is_not_partially_folded() {
+        let original = ["## Notes", "1. first", "   ```", "2. code"].map(String::from);
+        let mut lines = original.clone();
+        assert_eq!(
+            convert_block(&mut lines),
+            None,
+            "a fence must prevent layout"
+        );
+        assert_eq!(lines, original, "the fold must leave every row untouched");
+    }
 }

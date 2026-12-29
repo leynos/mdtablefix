@@ -341,76 +341,83 @@ has a complete production proof or per-row mutation control. Regular expression
 recognition, Unicode display width, text wrapping and native adapters still
 need contracts connecting their local results to these rows.
 
+The definition stage is the CLI's `finish_definitions`, including its optional
+layout of newly folded definitions when wrapping is enabled. The public
+`convert_footnote_definitions` wrapper supplies no wrap width and has a
+narrower domain. The rows below concern enabled stages in the CLI body path.
+Stage trace events are checked against this inventory by an all-enabled command
+test. This checks execution order, not preservation or stability.
+
 Table: Body transformation obligations in execution order.
 
-| Earlier pass                   | Executable function            | Status             | Basis |
-| ------------------------------ | ------------------------------ | ------------------ | ----- |
-| `normalize_fences`             | `normalize_fences`             | open               | #486  |
-| `normalize_fences`             | `convert_html_tables`          | open               | #486  |
-| `normalize_fences`             | `convert_footnote_references`  | open               | #486  |
-| `normalize_fences`             | `walk_fences_and_tables`       | open               | #486  |
-| `normalize_fences`             | `convert_setext_headings`      | open               | #486  |
-| `normalize_fences`             | `fix_code_emphasis`            | open               | #486  |
-| `normalize_fences`             | `renumber_lists`               | open               | #486  |
-| `normalize_fences`             | `replace_ellipsis`             | open               | #486  |
-| `normalize_fences`             | `wrap_text`                    | open               | #486  |
-| `normalize_fences`             | `convert_footnote_definitions` | open               | #486  |
-| `normalize_fences`             | `format_breaks`                | open               | #486  |
-| `convert_html_tables`          | `convert_html_tables`          | open               | #494  |
-| `convert_html_tables`          | `convert_footnote_references`  | open               | #494  |
-| `convert_html_tables`          | `walk_fences_and_tables`       | open               | #494  |
-| `convert_html_tables`          | `convert_setext_headings`      | open               | #494  |
-| `convert_html_tables`          | `fix_code_emphasis`            | open               | #494  |
-| `convert_html_tables`          | `renumber_lists`               | open               | #494  |
-| `convert_html_tables`          | `replace_ellipsis`             | open               | #494  |
-| `convert_html_tables`          | `wrap_text`                    | open               | #494  |
-| `convert_html_tables`          | `convert_footnote_definitions` | open               | #494  |
-| `convert_html_tables`          | `format_breaks`                | open               | #494  |
-| `convert_footnote_references`  | `convert_footnote_references`  | open               | #490  |
-| `convert_footnote_references`  | `walk_fences_and_tables`       | consumed-by-layout | #484  |
-| `convert_footnote_references`  | `convert_setext_headings`      | open               | #490  |
-| `convert_footnote_references`  | `fix_code_emphasis`            | open               | #490  |
-| `convert_footnote_references`  | `renumber_lists`               | open               | #490  |
-| `convert_footnote_references`  | `replace_ellipsis`             | open               | #490  |
-| `convert_footnote_references`  | `wrap_text`                    | open               | #490  |
-| `convert_footnote_references`  | `convert_footnote_definitions` | open               | #490  |
-| `convert_footnote_references`  | `format_breaks`                | open               | #490  |
-| `walk_fences_and_tables`       | `walk_fences_and_tables`       | open               | #585  |
-| `walk_fences_and_tables`       | `convert_setext_headings`      | open               | #585  |
-| `walk_fences_and_tables`       | `fix_code_emphasis`            | open               | #585  |
-| `walk_fences_and_tables`       | `renumber_lists`               | open               | #585  |
-| `walk_fences_and_tables`       | `replace_ellipsis`             | open               | #585  |
-| `walk_fences_and_tables`       | `wrap_text`                    | open               | #585  |
-| `walk_fences_and_tables`       | `convert_footnote_definitions` | open               | #585  |
-| `walk_fences_and_tables`       | `format_breaks`                | open               | #585  |
-| `convert_setext_headings`      | `convert_setext_headings`      | open               | #485  |
-| `convert_setext_headings`      | `fix_code_emphasis`            | open               | #485  |
-| `convert_setext_headings`      | `renumber_lists`               | open               | #485  |
-| `convert_setext_headings`      | `replace_ellipsis`             | open               | #485  |
-| `convert_setext_headings`      | `wrap_text`                    | open               | #485  |
-| `convert_setext_headings`      | `convert_footnote_definitions` | open               | #485  |
-| `convert_setext_headings`      | `format_breaks`                | open               | #485  |
-| `fix_code_emphasis`            | `fix_code_emphasis`            | open               | #494  |
-| `fix_code_emphasis`            | `renumber_lists`               | open               | #494  |
-| `fix_code_emphasis`            | `replace_ellipsis`             | open               | #494  |
-| `fix_code_emphasis`            | `wrap_text`                    | consumed-by-layout | #484  |
-| `fix_code_emphasis`            | `convert_footnote_definitions` | open               | #494  |
-| `fix_code_emphasis`            | `format_breaks`                | open               | #494  |
-| `renumber_lists`               | `renumber_lists`               | open               | #489  |
-| `renumber_lists`               | `replace_ellipsis`             | open               | #489  |
-| `renumber_lists`               | `wrap_text`                    | consumed-by-layout | #484  |
-| `renumber_lists`               | `convert_footnote_definitions` | open               | #489  |
-| `renumber_lists`               | `format_breaks`                | open               | #489  |
-| `replace_ellipsis`             | `replace_ellipsis`             | open               | #491  |
-| `replace_ellipsis`             | `wrap_text`                    | consumed-by-layout | #484  |
-| `replace_ellipsis`             | `convert_footnote_definitions` | open               | #491  |
-| `replace_ellipsis`             | `format_breaks`                | open               | #491  |
-| `wrap_text`                    | `wrap_text`                    | open               | #488  |
-| `wrap_text`                    | `convert_footnote_definitions` | open               | #488  |
-| `wrap_text`                    | `format_breaks`                | open               | #488  |
-| `convert_footnote_definitions` | `convert_footnote_definitions` | open               | #490  |
-| `convert_footnote_definitions` | `format_breaks`                | open               | #490  |
-| `format_breaks`                | `format_breaks`                | open               | #580  |
+| Earlier pass                  | Executable function           | Status             | Basis |
+| ----------------------------- | ----------------------------- | ------------------ | ----- |
+| `normalize_fences`            | `normalize_fences`            | open               | #486  |
+| `normalize_fences`            | `convert_html_tables`         | open               | #486  |
+| `normalize_fences`            | `convert_footnote_references` | open               | #486  |
+| `normalize_fences`            | `walk_fences_and_tables`      | open               | #486  |
+| `normalize_fences`            | `convert_setext_headings`     | open               | #486  |
+| `normalize_fences`            | `fix_code_emphasis`           | open               | #486  |
+| `normalize_fences`            | `renumber_lists`              | open               | #486  |
+| `normalize_fences`            | `replace_ellipsis`            | open               | #486  |
+| `normalize_fences`            | `wrap_text`                   | open               | #486  |
+| `normalize_fences`            | `finish_definitions`          | open               | #486  |
+| `normalize_fences`            | `format_breaks`               | open               | #486  |
+| `convert_html_tables`         | `convert_html_tables`         | open               | #494  |
+| `convert_html_tables`         | `convert_footnote_references` | open               | #494  |
+| `convert_html_tables`         | `walk_fences_and_tables`      | open               | #494  |
+| `convert_html_tables`         | `convert_setext_headings`     | open               | #494  |
+| `convert_html_tables`         | `fix_code_emphasis`           | open               | #494  |
+| `convert_html_tables`         | `renumber_lists`              | open               | #494  |
+| `convert_html_tables`         | `replace_ellipsis`            | open               | #494  |
+| `convert_html_tables`         | `wrap_text`                   | open               | #494  |
+| `convert_html_tables`         | `finish_definitions`          | open               | #494  |
+| `convert_html_tables`         | `format_breaks`               | open               | #494  |
+| `convert_footnote_references` | `convert_footnote_references` | open               | #490  |
+| `convert_footnote_references` | `walk_fences_and_tables`      | consumed-by-layout | #484  |
+| `convert_footnote_references` | `convert_setext_headings`     | open               | #490  |
+| `convert_footnote_references` | `fix_code_emphasis`           | open               | #490  |
+| `convert_footnote_references` | `renumber_lists`              | open               | #490  |
+| `convert_footnote_references` | `replace_ellipsis`            | open               | #490  |
+| `convert_footnote_references` | `wrap_text`                   | open               | #490  |
+| `convert_footnote_references` | `finish_definitions`          | open               | #490  |
+| `convert_footnote_references` | `format_breaks`               | open               | #490  |
+| `walk_fences_and_tables`      | `walk_fences_and_tables`      | open               | #585  |
+| `walk_fences_and_tables`      | `convert_setext_headings`     | open               | #585  |
+| `walk_fences_and_tables`      | `fix_code_emphasis`           | open               | #585  |
+| `walk_fences_and_tables`      | `renumber_lists`              | open               | #585  |
+| `walk_fences_and_tables`      | `replace_ellipsis`            | open               | #585  |
+| `walk_fences_and_tables`      | `wrap_text`                   | open               | #585  |
+| `walk_fences_and_tables`      | `finish_definitions`          | open               | #585  |
+| `walk_fences_and_tables`      | `format_breaks`               | open               | #585  |
+| `convert_setext_headings`     | `convert_setext_headings`     | open               | #485  |
+| `convert_setext_headings`     | `fix_code_emphasis`           | open               | #485  |
+| `convert_setext_headings`     | `renumber_lists`              | open               | #485  |
+| `convert_setext_headings`     | `replace_ellipsis`            | open               | #485  |
+| `convert_setext_headings`     | `wrap_text`                   | open               | #485  |
+| `convert_setext_headings`     | `finish_definitions`          | open               | #485  |
+| `convert_setext_headings`     | `format_breaks`               | open               | #485  |
+| `fix_code_emphasis`           | `fix_code_emphasis`           | open               | #494  |
+| `fix_code_emphasis`           | `renumber_lists`              | open               | #494  |
+| `fix_code_emphasis`           | `replace_ellipsis`            | open               | #494  |
+| `fix_code_emphasis`           | `wrap_text`                   | consumed-by-layout | #484  |
+| `fix_code_emphasis`           | `finish_definitions`          | open               | #494  |
+| `fix_code_emphasis`           | `format_breaks`               | open               | #494  |
+| `renumber_lists`              | `renumber_lists`              | open               | #489  |
+| `renumber_lists`              | `replace_ellipsis`            | open               | #489  |
+| `renumber_lists`              | `wrap_text`                   | consumed-by-layout | #484  |
+| `renumber_lists`              | `finish_definitions`          | open               | #489  |
+| `renumber_lists`              | `format_breaks`               | open               | #489  |
+| `replace_ellipsis`            | `replace_ellipsis`            | open               | #491  |
+| `replace_ellipsis`            | `wrap_text`                   | consumed-by-layout | #484  |
+| `replace_ellipsis`            | `finish_definitions`          | open               | #491  |
+| `replace_ellipsis`            | `format_breaks`               | open               | #491  |
+| `wrap_text`                   | `wrap_text`                   | open               | #488  |
+| `wrap_text`                   | `finish_definitions`          | open               | #488  |
+| `wrap_text`                   | `format_breaks`               | open               | #488  |
+| `finish_definitions`          | `finish_definitions`          | open               | #490  |
+| `finish_definitions`          | `format_breaks`               | open               | #490  |
+| `format_breaks`               | `format_breaks`               | open               | #580  |
 
 ## Executable evidence
 

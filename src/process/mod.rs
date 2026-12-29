@@ -98,36 +98,56 @@ pub struct Options {
 /// ```
 #[must_use]
 pub fn process_stream_inner(lines: &[String], opts: Options) -> Vec<String> {
-    let pre = convert_html_tables(&normalize_fences(lines, opts));
+    tracing::debug!(composition_stage = "normalize_fences", "pipeline stage");
+    let normalized = normalize_fences(lines, opts);
+    tracing::debug!(composition_stage = "convert_html_tables", "pipeline stage");
+    let pre = convert_html_tables(&normalized);
+    tracing::debug!(
+        composition_stage = "convert_footnote_references",
+        "pipeline stage"
+    );
     let pre = convert_footnote_references(pre, opts);
 
+    tracing::debug!(
+        composition_stage = "walk_fences_and_tables",
+        "pipeline stage"
+    );
     let (mut out, table_lines) = walk_fences_and_tables(pre, opts);
 
     if opts.headings {
+        tracing::debug!(
+            composition_stage = "convert_setext_headings",
+            "pipeline stage"
+        );
         out = crate::headings::convert_setext_headings(&out);
     }
     if opts.code_emphasis {
+        tracing::debug!(composition_stage = "fix_code_emphasis", "pipeline stage");
         let (protected_lines, protected) = protect_table_lines(out, &table_lines);
         out = crate::code_emphasis::fix_code_emphasis(&protected_lines);
         out = restore_table_lines(out, &protected);
     }
     if opts.renumber {
+        tracing::debug!(composition_stage = "renumber_lists", "pipeline stage");
         out = renumber_lists(&out);
     }
 
     // Layout is the final content-changing step for the blocks it owns. Each
     // normalizer above runs first so wrapping measures its final text.
     if opts.ellipsis {
+        tracing::debug!(composition_stage = "replace_ellipsis", "pipeline stage");
         out = replace_ellipsis(&out);
     }
 
     if opts.wrap {
+        tracing::debug!(composition_stage = "wrap_text", "pipeline stage");
         out = wrap_text(&out, WRAP_COLS);
     }
 
     // The definition fold appends lines to the block structure the layout has
     // settled, so it runs last of all.
     if opts.footnotes {
+        tracing::debug!(composition_stage = "finish_definitions", "pipeline stage");
         out = finish_definitions(out, opts.wrap.then_some(WRAP_COLS));
     }
 

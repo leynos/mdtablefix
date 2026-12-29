@@ -271,6 +271,7 @@ fn process_lines(lines: &[String], opts: FormatOpts) -> Vec<String> {
     process_with_frontmatter(lines, |body| {
         let mut out = process_stream_inner(body, opts.into());
         if opts.breaks {
+            tracing::debug!(composition_stage = "format_breaks", "pipeline stage");
             out = format_breaks(&out)
                 .into_iter()
                 .map(Cow::into_owned)
@@ -297,3 +298,7 @@ pub fn format_lines(content: &str, opts: FormatOpts) -> Vec<String> {
 pub fn formatting_closure(opts: FormatOpts) -> impl Fn(&SourceDocument<'_>) -> String + Sync {
     move |document| document.render(&format_lines(document.body(), opts))
 }
+
+#[cfg(test)]
+#[path = "command/composition_order_tests.rs"]
+mod composition_order_tests;

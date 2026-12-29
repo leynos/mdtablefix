@@ -5,7 +5,9 @@ BEGIN {
     FS = "[|]"
     order = "normalize_fences convert_html_tables convert_footnote_references"
     order = order " walk_fences_and_tables convert_setext_headings fix_code_emphasis"
-    order = order " renumber_lists replace_ellipsis wrap_text convert_footnote_definitions format_breaks"
+    order = order " renumber_lists replace_ellipsis wrap_text finish_definitions format_breaks"
+    if (observed_order != "" && observed_order != order)
+        reject("observed execution order differs from inventory")
     count = split(order, stages, " ")
     for (i = 1; i <= count; i++) {
         for (j = i; j <= count; j++) {
