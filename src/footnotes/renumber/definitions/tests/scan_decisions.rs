@@ -77,6 +77,46 @@ fn collection_records_fenced_candidates_without_emitting_tracing_events() {
     );
 }
 
+#[traced_test]
+#[test]
+fn collection_does_not_log_fence_events_from_definition_bodies() {
+    let lines = strings(&["[^7]: ```rust"]);
+    let mut mapping = HashMap::new();
+    let mut next = 1;
+    let mut state = DefinitionScanState {
+        mapping: &mut mapping,
+        next_number: &mut next,
+        numeric_list_conversion: NumericListConversion::Absent,
+        definitions: Vec::new(),
+        is_definition_line: vec![false; lines.len()],
+        numeric_candidates: Vec::new(),
+        skipped: Vec::new(),
+    };
+
+    collect_scan_updates(&lines, &mut state);
+
+    assert_eq!(
+        state.definitions.len(),
+        1,
+        "the fence-shaped body must pass through definition collection"
+    );
+    assert_eq!(
+        state.definitions.first().map(|row| row.line.as_str()),
+        Some("[^1]: ```rust"),
+        "nonlogging body tokenization must preserve the rewritten source"
+    );
+    assert!(
+        !logs_contain("fence state changed"),
+        "definition-body tokenization must not report fence transitions during collection"
+    );
+
+    drop(crate::wrap::tokenize_markdown("```rust"));
+    assert!(
+        logs_contain("fence state changed"),
+        "ordinary tokenization must retain fence transition reporting"
+    );
+}
+
 #[derive(Clone, Copy)]
 enum ScanLine {
     Prose,

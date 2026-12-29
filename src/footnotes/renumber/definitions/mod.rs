@@ -20,6 +20,7 @@ use super::{
     is_definition_continuation,
     parse_definition,
     rewrite_tokens,
+    rewrite_tokens_without_logging,
 };
 use crate::wrap::FenceTracker;
 
@@ -161,7 +162,8 @@ fn assign_new_number(
 /// Builds a rewritten definition header from parsed source parts.
 ///
 /// The prefix remains byte-for-byte intact while the identifier and body are
-/// rewritten through the shared mapping.
+/// rewritten through the shared mapping. Body tokenization does not report
+/// fence transitions because this helper runs during collection.
 fn definition_line_from_parts(
     index: usize,
     parts: super::parsing::DefinitionParts<'_>,
@@ -169,7 +171,7 @@ fn definition_line_from_parts(
     next_number: &mut usize,
 ) -> DefinitionLine {
     let new_number = assign_new_number(mapping, parts.number, next_number);
-    let rewritten_rest = rewrite_tokens(parts.rest, mapping);
+    let rewritten_rest = rewrite_tokens_without_logging(parts.rest, mapping);
     let mut line = String::with_capacity(parts.prefix.len() + rewritten_rest.len() + 8);
     line.push_str(parts.prefix);
     let header = format!("[^{new_number}]:");
