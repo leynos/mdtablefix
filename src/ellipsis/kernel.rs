@@ -1,4 +1,9 @@
-//! Emit one maximal unprotected dot run, independently of Markdown parsing.
+//! Emit the scalar output for one maximal unprotected ASCII dot run.
+//!
+//! Use this pure kernel after the Markdown scanner has identified a prose gap.
+//! `replace_dot_runs` in `src/ellipsis/mod.rs` owns regex-based segmentation
+//! and calls `emit_run` for each maximal run. `verus/lib.rs` includes this
+//! module to verify that the production emitter matches its specification.
 
 #[cfg(verus_keep_ghost)]
 use vstd::prelude::*;

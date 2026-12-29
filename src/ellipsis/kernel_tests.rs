@@ -1,4 +1,9 @@
-//! Exercise the seams between segmentation, the emitter and rescanning.
+//! Exercise the production emitter and its interaction with rescanning.
+//!
+//! Use these tests to check the examples shared with the Verus specification,
+//! generated prose inputs, and literal-region stability. The tests call
+//! `replace_dot_runs` and `replace_ellipsis`, which connect the scalar emitter
+//! to production segmentation and whole-document literal protection.
 
 use proptest::prelude::*;
 use rstest::rstest;

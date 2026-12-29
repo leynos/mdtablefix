@@ -1,17 +1,34 @@
-//! Dot-run correctness and normalization of unprotected prose.
+//! Specify dot-run emission and normalization within a supplied partition.
+//!
+//! Use these definitions to verify the production emitter and its byte-width
+//! and fixed-point properties. `verus/lib.rs` includes this specification with
+//! the production ellipsis kernel so the proof checks the same emission rule.
 
 use vstd::prelude::*;
 
 verus! {
 
+/// Describe the emitted characters for a maximal run of `n` ASCII dots.
+///
+/// Each complete group of three becomes one ellipsis scalar. A remainder of
+/// one or two dots stays literal. For example, `run(5)` is `…..` and `run(6)`
+/// is `……`.
 pub open spec fn run(n: nat) -> Seq<char> {
     Seq::new(n / 3 + n % 3, |i: int| if i < n / 3 { '…' } else { '.' })
 }
 
+/// Return whether the first three characters of `s` are ASCII dots.
+///
+/// For example, `triple("...x")` is true and `triple("..x.")` is false.
 pub open spec fn triple(s: Seq<char>) -> bool {
     s.len() >= 3 && s[0] == '.' && s[1] == '.' && s[2] == '.'
 }
 
+/// Normalize every complete ASCII dot triple in one supplied region.
+///
+/// This function does not join adjacent regions before normalization. For
+/// example, normalizing `".."` and `"."` separately leaves both regions
+/// unchanged, while normalizing `"..."` emits one ellipsis scalar.
 pub open spec fn normalize_runs(s: Seq<char>) -> Seq<char>
     decreases s.len(),
 {
@@ -116,6 +133,11 @@ pub struct Region {
     pub text: Seq<char>,
 }
 
+/// Count the UTF-8 bytes represented by the characters in `s`.
+///
+/// This count measures encoded bytes, not terminal or display columns. For
+/// example, an ASCII dot contributes one byte and an ellipsis contributes
+/// three.
 pub open spec fn bytes(s: Seq<char>) -> nat
     decreases s.len(),
 {
@@ -156,6 +178,12 @@ pub open spec fn protected(parts: Seq<Region>, i: nat) -> Option<(Seq<char>, nat
     }
 }
 
+/// Normalize each prose region while preserving the supplied partition.
+///
+/// Literal regions are copied unchanged. The result retains one output region
+/// for each input region and is not rescanned to discover new boundaries. For
+/// example, a literal `".."` region next to a prose `"."` region remains two
+/// regions and does not become an ellipsis.
 pub open spec fn render(parts: Seq<Region>) -> Seq<Region>
     decreases parts.len(),
 {
