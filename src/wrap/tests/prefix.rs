@@ -117,6 +117,18 @@ fn wrap_text_repeats_nested_blockquote_prefix() {
     Some("- starts `an open span closes here`")
 )]
 #[case::footnote("[^7]: starts `an open span\n      closes here`", None)]
+// Match only the outer quote on input, then emit the list indent on overflow.
+#[case::matching_quoted_list(
+    concat!(
+        "> - starts `an open span\n",
+        "> closes here` with plenty of trailing prose to force ",
+        "the continuation prefix to appear on another line and again"
+    ),
+    Some(concat!(
+        "> - starts `an open span closes here` with plenty of trailing prose to force\n",
+        ">   the continuation prefix to appear on another line and again"
+    ))
+)]
 #[case::nested_list_in_quote("> - starts `an open span\n>   closes here`", None)]
 #[case::nested_footnote_in_quote("> [^7]: starts `an open span\n>       closes here`", None)]
 #[case::blockquote(
