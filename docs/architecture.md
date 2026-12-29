@@ -418,10 +418,14 @@ table.
 Each `HtmlTableState` owns one `html::budget::SourceBudget`. It charges each
 line and joining newline before copying the line into the conversion buffer. On
 refusal the state moves buffered lines to output and emits subsequent lines
-directly. The constant-space `html::boundary` scanner retains comment, quoted
-attribute and raw-text contexts across lines, including across refusal. It
-keeps counting table tags so that nested tables cannot restart conversion
-inside the rejected block. An outer close or a raw flush resets the allowance.
+directly. While refused, a block consumes fence-shaped lines as HTML. The
+constant-space `html::boundary` scanner counts tags only at an unquoted closing
+angle bracket. It retains comments, quoted attributes, CDATA and raw-text
+contexts across lines. It conservatively treats CDATA as opaque without
+resolving namespaces. An outer close or a raw flush resets the allowance. If
+extracted text contains a backslash immediately before a pipe, the adapter
+preserves the source block because Markdown parsers disagree on the
+interpretation of that escape.
 
 The parsed document also passes a depth-first admission check that shares one
 node counter across siblings and separate template document fragments. Each

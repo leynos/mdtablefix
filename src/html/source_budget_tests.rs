@@ -41,6 +41,12 @@ fn rejected_outer_table_keeps_nested_tables_raw_then_resumes_conversion() {
     let mut input = vec![
         "<table>".to_owned(),
         "x".repeat(8 * 1024 * 1024),
+        "<svg><![CDATA[</table>]]></svg>".to_owned(),
+        "<svg><![CDATA[".to_owned(),
+        "</table>".to_owned(),
+        "]]></svg>".to_owned(),
+        "```".to_owned(),
+        "```".to_owned(),
         "<!-- </table> -->".to_owned(),
         "<script>const text = '</table>';</script>".to_owned(),
         "<!--".to_owned(),
@@ -132,7 +138,6 @@ fn template_fragment_counts_towards_the_depth_limit() {
 
 #[rstest::rstest]
 #[case::ordinary("B|C".to_owned())]
-#[case::escaped(r"B\|C".to_owned())]
 #[case::dense("x|".repeat(4096))]
 fn nested_pipes_remain_in_one_cell(#[case] payload: String) {
     let source =
@@ -144,5 +149,47 @@ fn nested_pipes_remain_in_one_cell(#[case] payload: String) {
         crate::split_cells(row),
         [format!("A {payload} D")],
         "payload pipes must stay literal"
+    );
+}
+
+#[test]
+fn multiline_table_tags_include_their_terminators() {
+    let source = [
+        "<table",
+        " class='a>b'>",
+        "<tr><td>cell</td></tr></table",
+        ">",
+    ];
+    assert_eq!(
+        convert_html_tables(&source.map(String::from)),
+        ["| cell |"],
+        "both halves of each tag belong to the same table"
+    );
+}
+
+#[test]
+fn markdown_fences_still_exclude_table_examples() {
+    let input = ["```html", "<table><tr><td>example</td></tr></table>", "```"].map(String::from);
+    assert_eq!(
+        convert_html_tables(&input),
+        input,
+        "an enclosing Markdown fence must protect the HTML example"
+    );
+}
+
+#[rstest::rstest]
+#[case(r"B\|C")]
+#[case(r"B\\|C")]
+#[case("B&#92;&#124;C")]
+fn ambiguous_pipe_escapes_preserve_the_source_block(#[case] payload: &str) {
+    let input = [
+        "<table><tr><th>Title</th></tr>".to_owned(),
+        format!("<tr><td><table><tr><td>{payload}</td></tr></table></td></tr>"),
+        "</table>".to_owned(),
+    ];
+    assert_eq!(
+        convert_html_tables(&input),
+        input,
+        "keep the original HTML rather than risk losing a literal backslash"
     );
 }

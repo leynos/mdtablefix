@@ -913,7 +913,9 @@ tracked by depth, so the buffered structure is converted only once the outermost
 Nested tables become plain text in the enclosing cell. For example, adjacent
 inner cells containing `red` and `blue` contribute `red blue` once. Earlier
 versions could also repeat that text as separate rows and tables. Literal pipes
-in cell text are escaped so that `B|C` stays in one column.
+in cell text are escaped so that `B|C` stays in one column. If a backslash
+immediately precedes a pipe, as in `B\|C`, conversion preserves the HTML block
+to avoid losing the backslash or splitting the cell.
 
 Conversion preserves the original HTML block if its source exceeds 8 MiB
 (including joining newlines), a generated table exceeds 8 MiB before reflow,

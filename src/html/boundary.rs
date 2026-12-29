@@ -9,15 +9,31 @@ pub(super) enum Boundary {
     /// Ordinary text between tags.
     #[default]
     Text,
-    /// Comments do not expose their contents as markup.
-    Comment,
+    /// Comments and CDATA hide markup until their respective terminators.
+    Opaque(&'static [u8]),
     /// An unfinished tag, optionally inside a quoted attribute.
-    Tag(Option<u8>, Option<&'static [u8]>),
+    Tag(Option<u8>, Tag),
     /// A raw-text or escapable raw-text element until its matching end tag.
     Raw(&'static [u8]),
 }
 
+/// A tag affects the scanner only when its unquoted terminator arrives.
+#[derive(Clone, Copy)]
+pub(super) enum Tag {
+    /// A table opener increases the nesting depth.
+    Open,
+    /// A table end tag closes one nesting level.
+    Close,
+    /// The named element hides markup until its matching end tag.
+    Raw(&'static [u8]),
+    /// An ordinary tag leaves the table depth unchanged.
+    Other,
+}
+
 impl Boundary {
+    /// An opening table tag may continue on the next source line.
+    pub(super) fn pending_open(&self) -> bool { matches!(self, Self::Tag(_, Tag::Open)) }
+
     /// Count table tags while advancing past complete or partial markup.
     ///
     /// For example, `<td title="</table>">` contributes no closing tag.
@@ -27,12 +43,19 @@ impl Boundary {
         let mut closes = 0;
         while let Some((&byte, rest)) = bytes.split_first() {
             bytes = match self {
-                Self::Comment if bytes.starts_with(b"-->") => {
+                Self::Opaque(end) if bytes.starts_with(end) => {
+                    let tail = bytes.get(end.len()..).unwrap_or_default();
                     *self = Self::Text;
-                    bytes.get(3..).unwrap_or_default()
+                    tail
                 }
-                Self::Tag(quote, raw) => {
-                    *self = advance_tag(*quote, *raw, byte);
+                Self::Tag(None, tag) if byte == b'>' => {
+                    opens += usize::from(matches!(tag, Tag::Open));
+                    closes += usize::from(matches!(tag, Tag::Close));
+                    *self = Self::after_tag(*tag);
+                    rest
+                }
+                Self::Tag(quote, _) => {
+                    *quote = advance_quote(*quote, byte);
                     rest
                 }
                 Self::Raw(name) => {
@@ -40,40 +63,54 @@ impl Boundary {
                         .strip_prefix(b"</")
                         .is_some_and(|tail| named(tail, name))
                     {
-                        *self = Self::Tag(None, None);
+                        *self = Self::Tag(None, Tag::Other);
                     }
                     rest
                 }
-                Self::Text if bytes.starts_with(b"<!--") => {
-                    *self = Self::Comment;
-                    bytes.get(4..).unwrap_or_default()
-                }
-                Self::Text if byte == b'<' => {
-                    let (open, close) = self.start_tag(rest);
-                    opens += open;
-                    closes += close;
-                    rest
-                }
-                Self::Comment | Self::Text => rest,
+                Self::Text if byte == b'<' => self.begin_markup(rest),
+                Self::Opaque(_) | Self::Text => rest,
             };
         }
         (opens, closes)
     }
 
-    /// The caller consumed a less-than sign. Only a name begins a tag.
-    fn start_tag(&mut self, rest: &[u8]) -> (usize, usize) {
-        let name = rest.strip_prefix(b"/").unwrap_or(rest);
-        if !name.first().is_some_and(u8::is_ascii_alphabetic) {
-            return (0, 0);
-        }
-        let raw = RAW.iter().copied().find(|tag| named(rest, tag));
-        *self = Self::Tag(None, raw);
-        if !named(name, b"table") {
-            (0, 0)
-        } else if rest.starts_with(b"/") {
-            (0, 1)
+    /// After a less-than sign, distinguish opaque sections from ordinary tags.
+    fn begin_markup<'a>(&mut self, rest: &'a [u8]) -> &'a [u8] {
+        if let Some(tail) = rest.strip_prefix(b"!--") {
+            *self = Self::Opaque(b"-->");
+            tail
+        } else if let Some(tail) = rest.strip_prefix(b"![CDATA[") {
+            *self = Self::Opaque(b"]]>");
+            tail
         } else {
-            (1, 0)
+            self.start_tag(rest);
+            rest
+        }
+    }
+
+    /// Only a completed raw-text opener changes how the next byte is read.
+    fn after_tag(tag: Tag) -> Self {
+        match tag {
+            Tag::Raw(name) => Self::Raw(name),
+            _ => Self::Text,
+        }
+    }
+
+    /// The caller consumed a less-than sign. Only a name begins a tag.
+    fn start_tag(&mut self, rest: &[u8]) {
+        let name = rest.strip_prefix(b"/").unwrap_or(rest);
+        if name.first().is_some_and(u8::is_ascii_alphabetic) {
+            let tag = if named(rest, b"table") {
+                Tag::Open
+            } else if named(rest, b"/table") {
+                Tag::Close
+            } else {
+                RAW.iter()
+                    .copied()
+                    .find(|tag| named(rest, tag))
+                    .map_or(Tag::Other, Tag::Raw)
+            };
+            *self = Self::Tag(None, tag);
         }
     }
 }
@@ -88,13 +125,12 @@ const RAW: &[&[u8]] = &[
     b"xmp",
 ];
 
-/// Only an unquoted greater-than sign completes the current tag.
-fn advance_tag(quote: Option<u8>, raw: Option<&'static [u8]>, byte: u8) -> Boundary {
+/// Keep the current delimiter until the matching quote.
+fn advance_quote(quote: Option<u8>, byte: u8) -> Option<u8> {
     match (quote, byte) {
-        (Some(delimiter), ch) if delimiter == ch => Boundary::Tag(None, raw),
-        (None, b'"' | b'\'') => Boundary::Tag(Some(byte), raw),
-        (None, b'>') => raw.map_or(Boundary::Text, Boundary::Raw),
-        _ => Boundary::Tag(quote, raw),
+        (Some(delimiter), ch) if delimiter == ch => None,
+        (None, b'"' | b'\'') => Some(byte),
+        _ => quote,
     }
 }
 

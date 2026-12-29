@@ -127,21 +127,20 @@ fn contains_strong(handle: &Handle) -> bool {
 }
 
 /// Extracts cell text from a row and reports whether all cells are header cells.
-fn parse_row(row: &Handle) -> (Vec<String>, bool) {
+fn parse_row(row: &Handle) -> Option<(Vec<String>, bool)> {
     let mut cells = Vec::new();
     let mut all_header = true;
-    for child in row.children.borrow().iter() {
-        if is_table_cell(child) {
-            let is_header = if is_element(child, "th") {
-                true
-            } else {
-                contains_strong(child)
-            };
-            all_header &= is_header;
-            cells.push(crate::reflow::escape_literal_pipes(&node_text(child)));
+    let children = row.children.borrow();
+    for child in children.iter().filter(|child| is_table_cell(child)) {
+        all_header &= is_element(child, "th") || contains_strong(child);
+        let text = node_text(child);
+        // Markdown parsers disagree on backslash parity before a pipe.
+        if text.contains(r"\|") {
+            return None;
         }
+        cells.push(crate::reflow::escape_literal_pipes(&text));
     }
-    (cells, all_header)
+    Some((cells, all_header))
 }
 
 /// Converts a `<table>` DOM node into Markdown table lines and calls
@@ -153,7 +152,7 @@ fn table_node_to_markdown(table: &Handle, costs: LayoutCosts) -> Option<Vec<Stri
         return Some(Vec::new());
     }
 
-    let (first_cells, explicit_header) = parse_row(&row_handles[0]);
+    let (first_cells, explicit_header) = parse_row(&row_handles[0])?;
     let col_count = first_cells.len();
     let fallback_header = !explicit_header && row_handles.len() > 1;
     let has_header = explicit_header || fallback_header;
@@ -161,7 +160,7 @@ fn table_node_to_markdown(table: &Handle, costs: LayoutCosts) -> Option<Vec<Stri
     let mut out = Vec::new();
     out.push(format!("| {} |", first_cells.join(" | ")));
     for row in row_handles.iter().skip(1) {
-        let (cells, _) = parse_row(row);
+        let (cells, _) = parse_row(row)?;
         out.push(format!("| {} |", cells.join(" | ")));
     }
 
@@ -232,7 +231,10 @@ struct HtmlTableState {
 
 impl HtmlTableState {
     /// Tracks the outer block even after the buffer has been released.
-    fn in_html(&self) -> bool { self.depth != 0 }
+    fn in_html(&self) -> bool { self.depth != 0 || self.boundary.pending_open() }
+
+    /// After source refusal, only the boundary scanner owns the remaining lines.
+    fn passing_through(&self) -> bool { self.in_html() && self.buf.is_empty() }
 
     /// Flushes buffered source lines unchanged when the block cannot be converted safely.
     fn flush_raw(&mut self, out: &mut Vec<String>) {
@@ -250,8 +252,9 @@ impl HtmlTableState {
     /// Adds one source line, converting the block when the outermost table closes.
     fn push_html_line(&mut self, line: &str, out: &mut Vec<String>) {
         let previous_depth = self.depth;
+        let continuation = self.in_html();
         let (start_count, end_count) = self.boundary.counts(line);
-        if self.source.admit(line.len(), self.in_html()) {
+        if self.source.admit(line.len(), continuation) {
             self.buf.push(line.to_owned());
         } else {
             // Release the prefix once and keep counting tags in raw mode.
@@ -270,7 +273,7 @@ impl HtmlTableState {
             buffered_lines = self.buf.len(),
             "updated HTML table buffer depth"
         );
-        if self.depth == 0 {
+        if !self.in_html() {
             self.source = budget::SourceBudget::default();
             self.boundary = boundary::Boundary::default();
             if self.buf.is_empty() {
@@ -354,11 +357,14 @@ pub fn convert_html_tables(lines: &[String]) -> Vec<String> {
     let mut fences = FenceTracker::new();
 
     for line in lines {
+        // Refused blocks own their contents through the outer closing tag.
+        if html_state.passing_through() {
+            html_state.push_html_line(line, &mut out);
+            continue;
+        }
         let fence = fences.observe_source_line(line);
         if fence.is_fence_marker {
-            if html_state.in_html() {
-                html_state.flush_raw(&mut out);
-            }
+            html_state.flush_raw(&mut out);
             out.push(line.clone());
             continue;
         }
@@ -368,12 +374,7 @@ pub fn convert_html_tables(lines: &[String]) -> Vec<String> {
             continue;
         }
 
-        if html_state.in_html() {
-            html_state.push_html_line(line, &mut out);
-            continue;
-        }
-
-        if TABLE_START_RE.is_match(line.trim_start()) {
+        if html_state.in_html() || TABLE_START_RE.is_match(line.trim_start()) {
             html_state.push_html_line(line, &mut out);
             continue;
         }
