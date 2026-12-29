@@ -218,8 +218,15 @@ the original absolute column into the transition.
 
 The kernel measures the emitted number and dot, then advances spaces and tabs
 under the same rule as `classify::list_content_indent`. The latter remains the
-fallback for other whitespace accepted by the numbered-item regex. Measuring
-the emitted marker keeps the next pass on the same item boundary.
+fallback for other Unicode whitespace. Measuring the emitted marker keeps the
+next pass on the same item boundary.
+
+The private `lists::marker` kernel scans an ASCII decimal prefix through its
+dot, advances the active stack and renders the canonical digits and dot. The
+adapter splits the surrounding whitespace and reuses the original indentation,
+separator and payload. The scanner never converts a source number to a machine
+integer, so marker length cannot overflow the counter. Only emitted counts need
+a decimal conversion. They fit in at most twenty digits on supported targets.
 
 Every non-item boundary goes through `ListState::apply_block`. The private
 `lists::containment` kernel pairs the absolute column with a block kind and

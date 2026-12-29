@@ -2706,6 +2706,10 @@ unchanged while prose outside those blocks remains eligible for renumbering.
 `ListState` keeps a stack of ordered-list levels. Each level holds a marker
 depth, the next number and the content column of its current item.
 
+- `marker_end` scans a positive decimal marker on the unindented byte slice.
+  A nonzero result points just past the dot. `parse_numbered` additionally
+  requires a whitespace separator. `render_marker` replaces only the digits and
+  dot, independently of the source marker width.
 - `next_number(indent, sep, rest)` prunes deeper levels, then resumes the
   current depth or starts at one. `number_item` measures the emitted marker
   with its separator. Non-Markdown whitespace uses the classifier fallback.
