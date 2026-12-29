@@ -325,13 +325,18 @@ external first-fit algorithm must split only between fragments and preserve
 their order. Display widths come from `unicode-width`. Neither contract proves
 that postprocessing preserves words, or that layout depends only on words.
 Repeated spaces can affect widths. The native adapters, tail rebalancing and
-the pending-prefix path (#611) remain outside this proof.
+the pending-prefix path remain outside this proof. Issue #564 records the
+reopened code-span example, now tracked with #611. The seam interpretation
+assumes nonempty grouped fragments and accurate whitespace flags. The kernel
+does not establish these properties of the adapter.
 
 `make verus-seam-mutation` changes the seam conjunction and separately retains
-a multi-space suffix. Each change must fail its own postcondition. The
-generated grouped-fragment test checks partition and Unicode edges.
-`tests/issue_561_wrap_never_breaks_without_whitespace.rs` remains the
-executable oracle for word preservation and repeated layout.
+a multi-space suffix. Each change must fail its own postcondition. These local
+checks exercise the kernels. Hosted verification does not run this target.
+Neither mutation changes the fragment adapter or establishes a fixed point for
+the #504 example. The generated grouped-fragment test checks partition and
+Unicode edges. `tests/issue_561_wrap_never_breaks_without_whitespace.rs`
+remains the executable oracle for word preservation and repeated layout.
 
 ## Executable evidence
 
