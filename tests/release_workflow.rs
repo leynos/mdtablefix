@@ -130,7 +130,13 @@ fn assert_checkout_ref(job: &Mapping) -> Result<()> {
         "checkout step",
     )?;
     ensure!(get_string(checkout, "uses") == Some(CHECKOUT_ACTION));
-    ensure!(nested_string(checkout, "with", "ref") == Some("${{ env.RELEASE_TAG }}"));
+    ensure!(
+        nested_string(checkout, "with", "ref")
+            == Some(concat!(
+                "${{ github.event_name == 'push' && github.sha || ",
+                "format('refs/tags/{0}', env.RELEASE_TAG) }}"
+            ))
+    );
     Ok(())
 }
 
@@ -297,7 +303,7 @@ fn assert_create_command(step: &Value) -> Result<()> {
 #[test]
 fn release_actions_use_immutable_commit_pins() -> Result<()> {
     let workflow = parse_workflow()?;
-    for job_name in ["prepare-release", "build"] {
+    for job_name in ["prepare-release", "build", "publish"] {
         for reference in job_action_references(job(&workflow, job_name)?)? {
             ensure_commit_pinned(reference)?;
         }
@@ -327,3 +333,54 @@ fn ensure_commit_pinned(reference: &str) -> Result<()> {
     );
     Ok(())
 }
+
+/// The token is scoped to the upload after every target has succeeded.
+#[test]
+fn crate_publication_requires_a_successful_tag_build() -> Result<()> {
+    let workflow = parse_workflow()?;
+    let publish = job(&workflow, "publish")?;
+    ensure!(get_string(publish, "needs") == Some("build"));
+    let trigger = "github.event_name == 'push' && github.repository == 'leynos/mdtablefix'";
+    ensure!(get_string(publish, "if") == Some(trigger));
+    ensure!(get_string(publish, "environment") == Some("crates-io"));
+    ensure!(nested_string(publish, "permissions", "id-token") == Some("write"));
+    let sequence = steps(publish)?;
+    let checkout = step_mapping(sequence.first().context("missing checkout")?, "checkout")?;
+    ensure!(nested_string(checkout, "with", "ref") == Some("${{ github.sha }}"));
+    let upload = named_step(sequence, "Publish the tagged crate")?;
+    ensure!(get_string(upload, "if") == Some("steps.check.outputs.publish == 'true'"));
+    ensure!(command(upload)? == "cargo publish --locked --package mdtablefix --registry crates-io");
+    Ok(())
+}
+
+#[cfg(target_family = "unix")]
+#[rstest::rstest]
+#[case::complete("tool-1.0.0-host.tar.gz\ntool-1.0.0-host.tar.gz.sha256", true)]
+#[case::missing_archive("tool-1.0.0-host.tar.gz.sha256", false)]
+#[case::missing_checksum("tool-1.0.0-host.tar.gz", false)]
+#[case::wrong_target("tool-1.0.0-other.tar.gz\ntool-1.0.0-other.tar.gz.sha256", false)]
+fn every_target_checks_its_uploaded_assets(
+    #[case] assets: &str,
+    #[case] accepted: bool,
+) -> Result<()> {
+    let workflow = parse_workflow()?;
+    let build = steps(job(&workflow, "build")?)?;
+    let script = command(named_step(build, "Verify published archive and checksum")?)?;
+    let result = Command::new("bash")
+        .args(["-c", &format!("gh() {{ echo \"$ASSETS\"; }}\n{script}")])
+        .env("ASSETS", assets)
+        .env("GITHUB_REPOSITORY", "owner/tool")
+        .env("TARGET", "host")
+        .env("REPO_NAME", "tool")
+        .env("RELEASE_TAG", "v1.0.0")
+        .output()?;
+    ensure!(
+        result.status.success() == accepted,
+        "unexpected asset decision for {assets:?}: {result:?}"
+    );
+    Ok(())
+}
+
+#[cfg(target_family = "unix")]
+#[path = "support/release_registry.rs"]
+mod release_registry;

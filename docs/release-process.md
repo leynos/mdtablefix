@@ -127,3 +127,24 @@ target's failure cannot cancel another target or suppress assets that were
 built successfully. On a retry, an identical existing release asset is reused.
 Conflicting content fails the job without deleting or replacing the published
 asset.
+
+## Publish the crate
+
+Before the first automated release, the crate owner must register a trusted
+publisher for `mdtablefix` on crates.io. Select the GitHub repository
+`leynos/mdtablefix`, workflow `release.yml` and environment `crates-io`.
+Configure that GitHub environment to admit only protected release tags matching
+`v*.*.*`. The workflow exchanges its OpenID Connect identity for a short-lived
+token, so no long-lived registry secret is needed.
+
+Push a version tag on a commit already reachable from `main`. Each matrix job
+checks that the GitHub release lists its non-empty archive and checksum as
+uploaded. Only after every job succeeds does the `publish` job check the tagged
+commit and query crates.io. An absent version triggers
+`cargo publish --locked --package mdtablefix --registry crates-io` with the
+tagged toolchain and warnings denied. An existing, unyanked version needs no
+upload. A yanked version or unexpected registry response stops publication.
+
+If publication fails after the assets have landed, correct the cause and rerun
+the failed jobs of the original tag push. Manual dispatch only backfills binary
+assets and never obtains a publishing token.
