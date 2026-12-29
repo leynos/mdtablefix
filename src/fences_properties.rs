@@ -2,6 +2,10 @@
 //!
 //! These tests generate syntactically valid fence lines to verify the private
 //! `Strategy` dispatch contract independently of matched-block tracking.
+//! They also compare `rewrite_marker` under `Strategy::Compress` with
+//! structural recognition in `crate::wrap` and check that `compress_fences`
+//! preserves literal regions even when a line resembles a closing marker.
+//!
 //! Kani is deliberately not used: the project has no Kani dev-dependency or
 //! harness infrastructure, while these generated cases cover both finite
 //! strategy states across the bounded marker lengths relevant to this module.

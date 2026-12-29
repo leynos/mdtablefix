@@ -1,4 +1,10 @@
-//! Unit tests for the production structural scanner kernel.
+//! Unit and differential tests for the production structural scanner kernel.
+//!
+//! The scalar grammar in `classify_kernel` and the source-line state in
+//! `crate::wrap::FenceTracker` recognize fences independently. The tests
+//! compare scalar decisions with `crate::wrap::classify_regions` across
+//! indentation, delimiter families and closing tails. The caller supplies
+//! the quote-depth check because the scalar context stores no depth.
 
 use proptest::prelude::*;
 use rstest::rstest;
