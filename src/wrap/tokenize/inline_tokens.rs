@@ -226,6 +226,8 @@ fn scan_plain_text_end(text: &str, bytes: &[u8], mut index: usize) -> usize {
         }
 
         // A non-backslash ends the run even when that character was escaped.
+        #[cfg(test)]
+        super::tests::PARITY_WORK.with(|work| work.set(work.get() + 1));
         is_escaped = advance_escape(is_escaped, bytes[index]);
         index += current.len_utf8();
     }

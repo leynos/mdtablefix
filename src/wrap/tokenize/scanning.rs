@@ -112,6 +112,8 @@ pub(crate) fn has_odd_backslash_escape_bytes(bytes: &[u8], mut idx: usize) -> bo
     let mut count = 0;
     while idx > 0 {
         idx -= 1;
+        #[cfg(test)]
+        super::tests::PARITY_WORK.with(|work| work.set(work.get() + 1));
         if bytes.get(idx) == Some(&BACKSLASH_BYTE) {
             count += 1;
         } else {

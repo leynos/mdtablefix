@@ -635,6 +635,12 @@ backslashes therefore costs _n_ forward updates. A bracket after an exclamation
 mark or opening parenthesis can inspect that preceding run once more to
 distinguish an escaped image or citation opener.
 
+Tokenizer tests count forward parity updates and backwards byte probes on the
+current thread. The bound covers parity work on increasing escaped image and
+citation inputs. It does not bound total parsing time. Generated tests build
+expected tokens from paired backslashes and literal or active markup, checking
+the surrounding scanner independently of the byte-level proof.
+
 The `backticks::runs` iterator owns maximal inline runs. It delegates to
 `inline_kernel::scan_run` for progress, byte bounds and escape parity. The
 first escaped tick stays literal. Any remaining ticks may open a span, while a

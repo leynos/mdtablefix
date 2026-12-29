@@ -1,5 +1,8 @@
 //! Unit tests for inline Markdown tokenization.
 
+use std::cell::Cell;
+
+use proptest::prelude::*;
 use rstest::rstest;
 
 use super::*;
@@ -154,5 +157,64 @@ fn plain_text_tracks_escape_parity_across_long_runs(#[case] opener: &str) {
             [prefix.as_str(), opener],
             "an even escape run should leave the opener active after {pairs} pairs"
         );
+    }
+}
+
+thread_local! {
+    /// Count forward parity updates and every byte inspected in a backwards
+    /// escape check on this test thread, including unsuccessful probes.
+    pub(super) static PARITY_WORK: Cell<usize> = const { Cell::new(0) };
+}
+
+#[rstest]
+#[case("![λ](url)")]
+#[case("([λ](url))")]
+fn escaped_opener_has_linear_parity_work(#[case] opener: &str) {
+    for length in [33, 257, 2049, 32769] {
+        let text = format!("é{}{opener}", "\\".repeat(length));
+        PARITY_WORK.set(0);
+        let tokens = segment_inline(&text);
+        let work = PARITY_WORK.get();
+        assert_eq!(tokens, [text.as_str()], "escaped opener split at {length}");
+        // One forward pass and at most one lookbehind at the bracket.
+        assert!(
+            (2 * length..=2 * text.len()).contains(&work),
+            "expected linear parity work for {length} backslashes before {opener}, saw {work}"
+        );
+    }
+}
+
+proptest! {
+    #[test]
+    fn plain_text_boundaries_follow_escape_pairs(
+        pairs in 0_usize..128,
+        prefix in "[é界🦀]{1,8}",
+        label in "[λ字🦀]{1,8}",
+    ) {
+        // Build expected tokens from the grammar before concatenation. The
+        // multibyte prefix must clear the initial unmatched backslash.
+        let plain = format!("\\{prefix}{}", "\\\\".repeat(pairs));
+        let link = format!("[{label}](url)");
+        let image = format!("!{link}");
+        for construct in [
+            vec![link.as_str()],
+            vec![image.as_str()],
+            vec!["(", link.as_str(), ")"],
+        ] {
+            let markup = construct.concat();
+            let even = format!("{plain}{markup}界");
+            let mut expected = vec![plain.as_str()];
+            expected.extend(construct);
+            expected.push("界");
+            prop_assert_eq!(segment_inline(&even), expected, "active markup in {:?}", even);
+
+            let literal = format!("{plain}\\{markup}界");
+            let odd = format!("{literal}{link}");
+            prop_assert_eq!(
+                segment_inline(&odd),
+                [literal.as_str(), link.as_str()],
+                "escaped markup followed by active link in {:?}", odd
+            );
+        }
     }
 }
