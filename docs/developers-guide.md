@@ -2703,25 +2703,20 @@ unchanged while prose outside those blocks remains eligible for renumbering.
 
 ### 1.5. `ListState` (`src/lists.rs`)
 
-`ListState` maintains an indent stack, a per-indent counter map and a
-per-indent content column for ordered-list renumbering.
+`ListState` keeps a stack of ordered-list levels. Each level holds a marker
+depth, the next number and the content column of its current item.
 
-- `next_number(indent)` first prunes indent levels deeper than `indent` (their
-  counters disappear so a future deeper level restarts at 1), pushes `indent`
-  onto the stack if it is new, and returns the next sequential number for that
-  level. `record_content_column` then stores where the item's content starts,
-  measured on the emitted marker so a second pass agrees.
-- `end_lists_at(column)` is the one boundary transition. It pops every list
-  whose current item cannot contain a block at `column`, that is, whose content
-  column is right of it, and drops their counters. `containing_content_column`
-  returns the innermost item that does contain an indent, so a heading or break
-  is classified relative to that item.
-- `apply_block(indent, line, prev_blank)` decides for any other block. After a
-  blank line it calls `end_lists_at`. Without one it does so only when
-  `list_interrupt::interrupts_paragraph` says the line can interrupt a
-  paragraph (a bullet item with text, a block quote, an HTML block of start
-  conditions 1 to 6); a fence marker always calls it. Anything else is a lazy
-  continuation and prunes only deeper lists.
+- `next_number(indent, sep, rest)` prunes deeper levels, then resumes the
+  current depth or starts at one. `number_item` measures the emitted marker
+  with its separator. Non-Markdown whitespace uses the classifier fallback.
+- `containing_content_column` finds the greatest content column in the
+  containing prefix so the classifier can read a heading or break relative to
+  its enclosing item.
+- `apply_block(block, prev_blank)` receives a kind and absolute column.
+  Fences, headings, breaks and the starts from `list_interrupt::interruption`
+  always call `end_lists_at`, which drops the first level whose content is
+  farther right and all its descendants. Paragraphs and table rows do the same
+  after a blank. Otherwise they prune only deeper marker levels.
 - `continues_paragraph` sits in front of the numbered-item path: a numbered
   line that is not a `1.`, directly below paragraph text, with no active list
   at its column, is paragraph text and is left as written.
