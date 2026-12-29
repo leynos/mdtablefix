@@ -3,6 +3,7 @@
 mod containment;
 #[path = "list_interrupt.rs"]
 mod list_interrupt;
+mod recognition;
 
 use containment::{Block, Kind, Level, block_event, prefix_width, retained};
 use list_interrupt::interruption;
@@ -10,7 +11,7 @@ use regex::Regex;
 use tracing::debug;
 
 use crate::{
-    classify::{ClassifyCtx, LineClass, classify_line_with_body, list_content_indent},
+    classify::{ClassifyCtx, classify_line_with_body, list_content_indent},
     wrap::{FenceObservation, FenceTracker},
 };
 
@@ -50,10 +51,8 @@ fn relative_to(line: &str, indent: usize, strip: usize) -> String {
 /// context-free classifier would otherwise read as indented code. A bullet
 /// item's first line is its paragraph's first line too.
 fn holds_paragraph_text(line: &str) -> bool {
-    matches!(
-        classify_line_with_body(line.trim_start(), &ClassifyCtx::default()).class,
-        LineClass::ParagraphText | LineClass::ListItem
-    )
+    let classified = classify_line_with_body(line.trim_start(), &ClassifyCtx::default());
+    recognition::holds_text(classified.class)
 }
 
 /// Returns whether a fenced or blank line passes through untouched, and if so whether it is blank.
@@ -63,17 +62,6 @@ fn holds_paragraph_text(line: &str) -> bool {
 fn passes_through(fence: FenceObservation, line: &str) -> Option<bool> {
     let is_blank = line.trim().is_empty();
     (fence.is_fence_marker || fence.is_in_fence || is_blank).then_some(is_blank)
-}
-
-/// Reports whether a numbered line directly below paragraph text continues that paragraph.
-///
-/// It does when its marker is not `1.` and no active list at its column
-/// continues: only a list starting at 1 can interrupt a paragraph.
-fn continues_paragraph(state: &ListState, line: &str) -> bool {
-    parse_numbered(line).is_some_and(|(indent, ..)| {
-        let starts_at_one = line.trim_start().split('.').next() == Some("1");
-        !starts_at_one && !state.has_list_at(indent)
-    })
 }
 
 /// Measures indentation in parser columns, expanding tabs to four columns.
@@ -96,11 +84,6 @@ struct ListState {
 }
 
 impl ListState {
-    /// Check for a marker at this exact depth.
-    fn has_list_at(&self, indent: usize) -> bool {
-        self.levels.iter().any(|level| level.depth == indent)
-    }
-
     /// Resume the surviving level or start a fresh sequence at one.
     fn next_number(&mut self, indent: usize, sep: &str, rest: &str) -> usize {
         let _ = containment::prune_deeper(&mut self.levels, indent);
@@ -191,15 +174,14 @@ pub fn renumber_lists(lines: &[String]) -> Vec<String> {
             prev_text = false;
             continue;
         }
-        if prev_text && continues_paragraph(&state, line) {
-            // Only a list starting at 1 can interrupt a paragraph (issue
-            // #573), so this line continues the paragraph above it.
-            // Renumbering it to `1.` would turn the text into a list item.
-            out.push(line.clone());
-            prev_blank = false;
-            continue;
-        }
         if let Some((indent, indent_str, sep, rest)) = parse_numbered(line) {
+            let one = recognition::starts_at_one(&line.as_bytes()[indent_str.len()..]);
+            if !recognition::recognise_numbered(&state.levels, indent, prev_text, one) {
+                // Rewriting lazy text to 1. would create a new list on the next pass.
+                out.push(line.clone());
+                prev_blank = false;
+                continue;
+            }
             let current = state.next_number(indent, sep, rest);
             out.push(format!("{indent_str}{current}.{sep}{rest}"));
             prev_blank = false;

@@ -73,6 +73,26 @@ fn classifies_relative_block_at_source_column(#[case] text: &str, #[case] kind: 
     assert_eq!(block, Block { column: 4, kind }, "wrong event for {line:?}");
 }
 
+#[rstest::rstest]
+#[case(&["text", "12. Evidence"], "12. Evidence")]
+#[case(&["text", "1. b"], "1. b")]
+#[case(&["1. a", "   2. b"], "   2. b")]
+#[case(&["1. a", "5. b"], "2. b")]
+#[case(&["1. a", "   1. b", "5. c"], "2. c")]
+fn preserves_numbered_candidates(#[case] input: &[&str], #[case] last: &str) {
+    let output = renumber_lists(&owned(input));
+    assert_eq!(
+        output.last().map(String::as_str),
+        Some(last),
+        "wrong classification for {input:?}"
+    );
+    assert_eq!(
+        renumber_lists(&output),
+        output,
+        "itemhood changed on a second pass"
+    );
+}
+
 /// Returns owned lines for a renumbering case.
 fn owned(lines: &[&str]) -> Vec<String> { lines.iter().map(|line| (*line).to_owned()).collect() }
 
@@ -120,7 +140,7 @@ fn list_state_next_number_increments_and_prunes_deeper_indents() {
     // Returning to the original indent prunes the deeper one and continues
     // counting from where the outer level left off.
     assert_eq!(state.next_number(0, " ", "item"), 3);
-    assert!(!state.has_list_at(4));
+    assert!(!recognition::has_list_at(&state.levels, 4));
 }
 
 mod proptest_tests {
@@ -131,7 +151,7 @@ mod proptest_tests {
 
     use proptest::prelude::*;
 
-    use super::{Block, Kind, ListState, parse_numbered, renumber_lists};
+    use super::{Block, Kind, ListState, parse_numbered, recognition, renumber_lists};
 
     /// One step of a generated list history: an item at a marker column with
     /// its content offset, or a block at a column.
@@ -239,7 +259,7 @@ mod proptest_tests {
                 // Capture absence before the call: `next_number` may
                 // prune deeper counters, but the counter for `indent`
                 // itself is only removed by an earlier shallower call.
-                let was_absent = !state.has_list_at(indent);
+                let was_absent = !recognition::has_list_at(&state.levels, indent);
                 let returned = state.next_number(indent, " ", "item");
                 if was_absent {
                     prop_assert_eq!(
@@ -267,7 +287,7 @@ mod proptest_tests {
             }
 
             prop_assert_eq!(state.next_number(0, " ", "item"), outer_count + 1);
-            prop_assert!(!state.has_list_at(4));
+            prop_assert!(!recognition::has_list_at(&state.levels, 4));
             prop_assert_eq!(state.levels.first().map(|level| level.next), Some(outer_count + 2));
         }
 

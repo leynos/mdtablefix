@@ -42,6 +42,9 @@ pub mod production_table;
 pub mod containment;
 pub mod list_spec;
 pub mod block_spec;
+#[path = "../src/lists/recognition.rs"]
+pub mod recognition;
+pub mod recognition_spec;
 
 use production_classify::LineClass;
 
