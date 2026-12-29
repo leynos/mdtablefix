@@ -236,3 +236,13 @@ fn canonical_break_is_not_consumed_as_setext_text() {
 
     assert_eq!(convert_setext_headings(&input), input);
 }
+
+#[test]
+fn setext_underline_cannot_double_as_the_next_heading_text() {
+    let lines = ["Arc Gambit", "==========", "===", "", "Title", "---"].map(str::to_owned);
+    assert_eq!(
+        super::setext_heading_lines(&lines),
+        [true, true, false, false, true, true],
+        "the detector consumes each pair before scanning for another heading"
+    );
+}

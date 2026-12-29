@@ -68,6 +68,9 @@ pub use classify_spec::*;
 #[path = "setext_spec.rs"]
 pub mod setext_spec;
 
+#[path = "setext_preservation.rs"]
+mod setext_preservation;
+
 #[path = "fence_spec.rs"]
 pub mod fence_spec;
 pub use fence_spec::*;

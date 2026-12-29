@@ -124,3 +124,27 @@ proptest! {
         prop_assert_eq!(format(&first, &flags), first);
     }
 }
+
+#[rstest]
+#[case("===")]
+#[case("---")]
+#[case("====")]
+fn an_underline_word_cannot_turn_prose_into_a_heading(#[case] word: &str) {
+    let source = vec![format!("a {word} b"), String::new(), "x y".to_owned()];
+    let output = mdtablefix::wrap_text(&source, 2);
+    assert_eq!(
+        output,
+        [
+            format!("a {word} b"),
+            String::new(),
+            "x".to_owned(),
+            "y".to_owned()
+        ],
+        "only the segment containing {word} should decline its unsafe layout"
+    );
+    assert_eq!(
+        mdtablefix::wrap_text(&output, 2),
+        output,
+        "the safe layout should be stable"
+    );
+}

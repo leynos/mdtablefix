@@ -203,15 +203,7 @@ fn is_setext_text_line(fence: FenceObservation, candidate: SetextCandidate<'_>) 
 /// is. `format_breaks` makes the matching decision for a `---` underline
 /// through the line classifier.
 pub(crate) fn setext_heading_lines(lines: &[String]) -> Vec<bool> {
-    let mut heading = vec![false; lines.len()];
-    for (index, is_text) in setext_text_lines(lines).into_iter().enumerate() {
-        if is_text {
-            for slot in heading.iter_mut().skip(index).take(2) {
-                *slot = true;
-            }
-        }
-    }
-    heading
+    crate::classify_kernel::consumers::setext_verbatim_mask(&setext_text_lines(lines))
 }
 
 /// Parses a Setext pair into its level, retained prefix, text, and actual underline context.

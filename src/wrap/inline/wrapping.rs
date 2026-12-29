@@ -265,5 +265,17 @@ pub(in crate::wrap) fn wrap_preserving_code_observed(
         lines.push(render_line(&buffer, true, !lines.is_empty()));
     }
 
+    // A soft break on either side of an underline word can turn prose
+    // into a heading. Keep only this segment together when that happens.
+    if lines.len() > 1
+        && lines.iter().any(|line| {
+            (line.contains("===") || line.contains("---"))
+                && !crate::classify_kernel::consumers::safe_setext_continuation(
+                    &line.chars().collect::<Vec<_>>(),
+                )
+        })
+    {
+        return vec![text.to_owned()];
+    }
     lines
 }
