@@ -210,6 +210,8 @@ fails when the blank-tag disjunct is deleted, as
 
 | Claim                                                  | Executable function                             | Input domain                                                                                                                       | Unverified external contracts                                                                                           | Result class                                                                                                                                                |
 | ------------------------------------------------------ | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Inline run partition                                   | `run_end`                                       | Valid start in a sequence of nonempty fragment edges                                                                               | First and last scalar classification by the adapter                                                                     | Strict progress, solid interior seams and a whitespace edge at every nonterminal cut                                                                        |
+| Broken line trimming                                   | `render_end`                                    | Byte slices and a final-line flag                                                                                                  | Native string concatenation and truncation                                                                              | Exact removal of the ASCII space suffix on broken lines, identity on final lines                                                                            |
 | Canonical table rendering                              | `canonical_render`                              | Well-formed tables with rectangular rows, at least one column, one alignment per column, edge-space-free payloads, and no CR or LF | `display_width` whole-string measurement contract                                                                       | Local functional correctness: executable body refines the render specification; the round-trip theorem composes render and parse                            |
 | Canonical table parsing                                | `canonical_parse`                               | Rendered line sequences with a header, delimiter row, rectangular body, arbitrary payload characters except CR and LF              | None                                                                                                                    | Local functional correctness: executable body refines the parse specification; `parse(render(t)) == Some(t)` for every well-formed table                    |
 | Canonical malformed-input repair                       | `canonical_repair`                              | Arbitrary input lines                                                                                                              | None                                                                                                                    | Well-formedness only. The result satisfies `wf`. The normalization and recovery policy is unproved.                                                         |
@@ -305,6 +307,38 @@ the canonical rendering and restoration of the two extra columns separately.
 This is a local table theorem. It does not establish that layout is the final
 content-changing pass in the formatter. That ordering claim remains tracked by
 [issue #484](https://github.com/leynos/mdtablefix/issues/484).
+
+### Inline whitespace boundaries
+
+The shared kernel in `src/wrap/inline/seams.rs` chooses the maximal run
+starting at each cursor. Its postcondition bounds the next cursor and excludes
+every solid seam as a cut. `lemma_run_partition` establishes the sequence
+decomposition at each such step. The adapter supplies the edge bits with
+`char::is_whitespace`, consumes the selected number of fragments and
+concatenates their strings. The render kernel removes only ASCII spaces, so
+truncation preserves a UTF-8 boundary. When the final-line flag is set, the
+kernel returns the full input length. The caller can still trim leading
+whitespace, which also removes the suffix of an all-whitespace line.
+
+Issue #571 remains open for composition. Exact partition starts at grouped
+fragments. Earlier normalization can remove whitespace before punctuation, so
+unrestricted byte equality to the original input would be too strong. The
+external first-fit algorithm must split only between fragments and preserve
+their order. Display widths come from `unicode-width`. Neither contract proves
+that postprocessing preserves words, or that layout depends only on words.
+Repeated spaces can affect widths. The native adapters, tail rebalancing and
+the pending-prefix path remain outside this proof. Issue #564 records the
+reopened code-span example, now tracked with #611. The seam interpretation
+assumes nonempty grouped fragments and accurate whitespace flags. The kernel
+does not establish these properties of the adapter.
+
+`make verus-seam-mutation` changes the seam conjunction and separately retains
+a multi-space suffix. Each change must fail its own postcondition. These local
+checks exercise the kernels. Hosted verification does not run this target.
+Neither mutation changes the fragment adapter or establishes a fixed point for
+the #504 example. The generated grouped-fragment test checks partition and
+Unicode edges. `tests/issue_561_wrap_never_breaks_without_whitespace.rs`
+remains the executable oracle for word preservation and repeated layout.
 
 ## Executable evidence
 

@@ -19,6 +19,7 @@ mod coupling_report;
 mod observer_props;
 mod postprocess;
 mod predicates;
+mod seams;
 mod span_grouping;
 mod span_helpers;
 #[cfg(test)]

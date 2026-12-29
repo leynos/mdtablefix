@@ -142,9 +142,10 @@ fn render_line(
     // A break the wrapper made must render as a soft break, so every trailing
     // space goes: two or more left at a line end would read as a hard break.
     // Only the final line keeps them, since there they are the source's own.
-    if !is_final_output_line {
-        text.truncate(text.trim_end_matches(' ').len());
-    }
+    text.truncate(super::seams::render_end(
+        text.as_bytes(),
+        is_final_output_line,
+    ));
 
     if strip_leading_carry_whitespace {
         text = text.trim_start().to_string();
