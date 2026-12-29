@@ -328,8 +328,13 @@ change the encounter stream and lies outside this theorem.
 
 The integration suite in `tests/footnote_fixed_point.rs` serializes the first
 and second pass over every footnote-named fixture under `tests/data`, including
-nested fixtures, and compares their output bytes. It also checks an earlier
-definition and two continuation lines. The
+nested fixtures, and compares their output bytes. Targeted public regressions
+check definition-first input, continuation target preservation, and bare
+references in ordinary, quoted, and indented fenced blocks. They provide
+executable evidence for those native paths and sampled inputs, while the scalar
+proofs cover the stated model contracts. These checks do not prove all
+generated documents stable. The suite also checks an earlier definition and two
+continuation lines. The
 [continuation-reference counterexample](https://github.com/leynos/mdtablefix/issues/490#issuecomment-8166286000)
 shows how reordering can change assignments on replay. The test checks that
 each continuation still refers to its intended definition on both passes. This
@@ -588,3 +593,11 @@ unexamined assumption.
 
 The ledger check invoked by `make lint` rejects a claim whose executable
 function name does not occur in `src/`.
+
+Generated native footnote ordering checks distinguish terminal blocks from
+definitions followed by prose. They compare repeated unused labels against an
+independent first-occurrence grouping oracle, retaining the minimal sequence
+`479, 20, 479`. The definition-first reverse-order witness retains physical
+positions while updating ranks. Both examples check replay and payload
+preservation. They exclude references in continuation payloads, whose known
+encounter-order counterexample remains open in #490.

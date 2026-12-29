@@ -379,6 +379,22 @@ rendering and renumbering retain their own state.
   crate-private `leading_indent`, which recognizes only spaces and tabs and
   returns both column width and byte offset.
 
+`src/footnotes/renumber/kernel.rs` contains scalar decisions shared with the
+Verus proof harness. `label(existing, next)` keeps an existing assignment and
+uses `next` only when no assignment exists. `order_key(settled, source)` sorts
+by settled label and then source row.
+`protected_row(marker, fenced, definition)` marks rows prose rewriting must
+skip, including closing fence markers. `assign_new_number` delegates label
+choice to `kernel::label`. `verus/lib.rs` includes the shared file as
+`production_footnotes`, while `verus/footnote_spec.rs` proves the model
+contracts. Native recognition, map updates, segmentation, sorting, and
+rendering remain outside the proof. Run `make verus` to check the proof
+contracts.
+
+`convert_inline_footnotes` tracks source lines with `FenceTracker` before
+per-line tokenization, preserving bare references inside fenced code. This
+records the observation boundary without claiming whole-document idempotence.
+
 `src/footnotes/mod.rs`:
 
 - `strip_blockquote_markers(s: &str) -> &str`: Returns a borrowed, idempotent
@@ -3173,3 +3189,11 @@ change what the lint reports). CI installs the same pinned versions with the
 `install-yaml-lint` action of `leynos/shared-actions` before it runs
 `make lint`. The `YAMLLINT` and `ACTIONLINT` variables name the commands when
 they are not on `PATH`.
+
+The private inline-footnote guard in `src/footnotes/fences.rs` owns the check
+that indented code cannot open a persistent source fence. Its only caller is
+inline footnote conversion. It uses `BlockquotePrefix` to find the container
+boundary and delegates active fence transitions to `FenceTracker`. Before
+opening a persistent backtick fence, it rejects an info string containing
+backticks. The shared `is_fence` capture API retains its documented round-trip
+contract for arbitrary info text.

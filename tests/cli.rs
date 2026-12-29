@@ -20,6 +20,8 @@ use test_fs::TestDir;
 mod ellipsis;
 #[path = "support/fixtures.rs"]
 mod fixtures;
+#[path = "cli/footnote_proofs.rs"]
+mod footnote_proofs;
 use fixtures::broken_table;
 
 /// Verifies that the CLI fails when the `--in-place` flag is used without specifying a file.

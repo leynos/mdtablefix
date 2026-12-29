@@ -1,9 +1,20 @@
-//! First encounter numbering over the adapter's reference-first event stream.
+//! Specification and proofs for numeric footnote renumbering.
+//!
+//! `verus/lib.rs` includes this file in `production_footnotes`; the Cargo build
+//! does not compile it. The model defines assignment and rank invariants, then
+//! proves encounter-order assignment, sorted-header replay, and block-copy
+//! properties. The included production kernel supplies the shared scalar
+//! decisions. Native recognition, fence observation, map updates, segmentation,
+//! sorting, and rendering remain adapter responsibilities, so these proofs do
+//! not establish whole-document idempotence.
 
 use vstd::prelude::*;
 
 verus! {
 
+/// Select an existing label or the next candidate.
+///
+/// For example, an existing label of 2 remains 2 when the next candidate is 4.
 pub open spec fn assigned(old: Option<usize>, next: usize) -> usize {
     match old {
         Some(n) => n,
@@ -11,6 +22,7 @@ pub open spec fn assigned(old: Option<usize>, next: usize) -> usize {
     }
 }
 
+/// Check whether the map assigns rank `k` to some identifier.
 pub open spec fn has_rank(m: Map<usize, usize>, k: usize) -> bool {
     exists|a: usize| m.dom().contains(a) && #[trigger] m[a] == k
 }
@@ -23,14 +35,19 @@ pub open spec fn ranks(m: Map<usize, usize>, n: nat) -> bool {
     &&& forall|k: usize| 1 <= k <= n ==> #[trigger] has_rank(m, k)
 }
 
+/// Return an identifier's rank when the map contains it.
 pub open spec fn lookup(m: Map<usize, usize>, id: usize) -> Option<usize> {
     if m.dom().contains(id) { Some(m[id]) } else { None }
 }
 
+/// Insert an identifier with its next rank, preserving an existing assignment.
 pub open spec fn extend(m: Map<usize, usize>, id: usize, n: nat) -> Map<usize, usize> {
     m.insert(id, assigned(lookup(m, id), (n + 1) as usize))
 }
 
+/// Prove that one model assignment preserves consecutive injective ranks.
+///
+/// This requires `n < usize::MAX` and does not prove native map updates.
 pub proof fn lemma_assignment(m: Map<usize, usize>, id: usize, n: nat)
     requires ranks(m, n), n < usize::MAX,
     ensures
@@ -271,6 +288,9 @@ pub proof fn lemma_block_copy(before: Seq<Seq<char>>, block: Seq<Seq<char>>, aft
         (before.len() + block.len()) as int) =~= block);
 }
 
+/// Prove a model witness for references encountered before reversed headers.
+///
+/// Native block selection and sorting remain outside this lemma.
 pub proof fn lemma_reverse_definitions_witness()
 {
     let refs = seq![9usize, 3usize];

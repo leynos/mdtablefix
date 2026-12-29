@@ -1,0 +1,16 @@
+error: no rules expected `unsupported_marker`
+ --> tests/ui/verified_function_marker_fail.rs:4:44
+  |
+4 |     #[cfg_attr(verus_keep_ghost, verifier::unsupported_marker)]
+  |                                            ^^^^^^^^^^^^^^^^^^ no rules expected this token in macro call
+  |
+ ::: tests/ui/../../src/verified_function_macros.rs
+  |
+  | macro_rules! verified_kernel_function {
+  | ------------------------------------- when calling this macro
+  |
+note: while trying to match `external_body`
+ --> tests/ui/../../src/verified_function_macros.rs
+  |
+  |         #[cfg_attr(verus_keep_ghost, verifier::external_body)]
+  |                                                ^^^^^^^^^^^^^

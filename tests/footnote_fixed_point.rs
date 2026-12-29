@@ -1,4 +1,9 @@
-//! Public conversion's footnote replay is checked against fixtures and a counterexample.
+//! Check public footnote conversion against fixtures and targeted regressions.
+//!
+//! Fixture replay compares bytes on the covered inputs. The continuation
+//! regression preserves reference targets across passes while recording a
+//! known whole-document replay counterexample. These tests provide executable
+//! evidence for sampled native paths, not universal idempotence.
 
 use mdtablefix::convert_footnotes;
 use rstest::rstest;
@@ -129,6 +134,10 @@ fn continuation_references_retain_their_targets_across_passes() {
     );
     let rows = input.lines().map(String::from).collect::<Vec<_>>();
     let once = convert_footnotes(&rows);
+    assert_ne!(
+        once, rows,
+        "the fixture must exercise renumbering on its first pass"
+    );
     let twice = convert_footnotes(&once);
 
     for pass in [&once, &twice] {
@@ -167,5 +176,138 @@ fn fenced_bare_references_are_preserved(#[case] block: &str) {
         convert_footnotes(&with_prose),
         expected,
         "prose after the closing marker must still convert and renumber"
+    );
+}
+
+proptest::proptest! {
+    #[test]
+    fn generated_definition_orders_replay_with_continuations(
+        count in 1usize..20, reverse in proptest::bool::ANY,
+        definition_first in proptest::bool::ANY,
+    ) {
+        let references = (1..=count).map(|n| format!("[^{}]", n * 3)).collect::<Vec<_>>().join(" ");
+        let order: Vec<_> = if reverse { (1..=count).rev().collect() } else { (1..=count).collect() };
+        let mut definitions = Vec::new();
+        for &n in &order {
+            definitions.push(format!("[^{}]: body {n}", n * 3));
+            definitions.push("    continuation without references".to_owned());
+        }
+        let mut input = vec!["```".to_owned(), "note.999".to_owned(), "```".to_owned(), String::new()];
+        if definition_first {
+            input.extend(definitions); input.push(String::new()); input.push(references);
+        } else {
+            input.push(references); input.push(String::new()); input.extend(definitions);
+        }
+        let once = convert_footnotes(&input);
+        let actual: Vec<_> = once.iter().filter(|line| line.starts_with("[^" ) && line.contains(": body")).cloned().collect();
+        // Only a terminal definition block is reordered. Earlier definitions
+        // keep their physical positions while their labels are rewritten.
+        let expected_order: Vec<_> = if definition_first { order } else { (1..=count).collect() };
+        let expected: Vec<_> = expected_order.iter().map(|n| format!("[^{n}]: body {n}")).collect();
+        proptest::prop_assert_eq!(actual, expected, "definition bodies must follow settled reference ranks");
+        proptest::prop_assert_eq!(convert_footnotes(&once), once,
+            "generated documents without continuation references must replay");
+    }
+
+    #[test]
+    fn generated_fenced_references_preserve_payload(number in 1usize..10000, tildes in proptest::bool::ANY) {
+        let marker = if tildes { "~~~" } else { "```" };
+        let literal = format!("note.{number}");
+        let input = [marker.to_owned(), literal.clone(), marker.to_owned(), literal.clone()];
+        let output = convert_footnotes(&input);
+        proptest::prop_assert_eq!(output, vec![marker.to_owned(), literal, marker.to_owned(), "note.[^1]".to_owned()],
+            "only prose after the closing fence should change");
+    }
+}
+
+proptest::proptest! {
+    #[test]
+    fn generated_ties_and_unreferenced_definitions_preserve_source_order(
+        unused in proptest::collection::vec(20usize..1000, 1..16),
+    ) {
+        let mut input = vec!["Text [^9].".to_owned(), String::new(),
+            "[^9]: first duplicate".to_owned(), "[^9]: second duplicate".to_owned()];
+        for (index, label) in unused.iter().enumerate() {
+            input.push(format!("[^{label}]: unused-{index}"));
+        }
+        let output = convert_footnotes(&input);
+        let bodies: Vec<_> = output.iter().filter_map(|row| row.split_once(": ").map(|(_, body)| body)).collect();
+        let expected = duplicate_definition_oracle(&unused);
+        let expected_refs: Vec<_> = expected.iter().map(String::as_str).collect();
+        proptest::prop_assert_eq!(bodies, expected_refs,
+            "settled label groups follow first occurrence, with source order inside each group");
+        proptest::prop_assert_eq!(convert_footnotes(&output), output,
+            "duplicate label groups without continuation references must replay");
+    }
+}
+
+/// Model first occurrence ranks and stable source ordering without formatter helpers.
+fn duplicate_definition_oracle(unused: &[usize]) -> Vec<String> {
+    let mut order: Vec<_> = (0..unused.len()).collect();
+    order.sort_by_key(|&index| {
+        (
+            unused.iter().position(|label| *label == unused[index]),
+            index,
+        )
+    });
+    let mut expected = vec!["first duplicate".to_owned(), "second duplicate".to_owned()];
+    expected.extend(order.into_iter().map(|index| format!("unused-{index}")));
+    expected
+}
+
+/// Retain the minimal generated witnesses for positional and duplicate-label contracts.
+#[test]
+fn minimal_ordering_witnesses_preserve_definitions_and_replay() {
+    let early = [
+        "[^6]: body 2",
+        "    continuation",
+        "[^3]: body 1",
+        "    continuation",
+        "",
+        "Text [^3] [^6].",
+    ]
+    .map(String::from);
+    let early_once = convert_footnotes(&early);
+    assert_eq!(
+        early_once,
+        [
+            "[^2]: body 2",
+            "    continuation",
+            "[^1]: body 1",
+            "    continuation",
+            "",
+            "Text [^1] [^2]."
+        ],
+        "nonterminal definitions retain positions and continuation payload"
+    );
+    assert_eq!(
+        convert_footnotes(&early_once),
+        early_once,
+        "nonterminal witness must replay"
+    );
+    let duplicates = [
+        "Text [^9].",
+        "",
+        "[^9]: first duplicate",
+        "[^9]: second duplicate",
+        "[^479]: unused-0",
+        "[^20]: unused-1",
+        "[^479]: unused-2",
+    ]
+    .map(String::from);
+    let once = convert_footnotes(&duplicates);
+    let bodies: Vec<_> = once
+        .iter()
+        .filter_map(|row| row.split_once(": ").map(|(_, body)| body.to_owned()))
+        .collect();
+    assert_eq!(
+        bodies,
+        duplicate_definition_oracle(&[479, 20, 479]),
+        "repeated unused labels share their first assigned rank"
+    );
+    assert_eq!(
+        convert_footnotes(&once),
+        once,
+        "duplicate witness must replay"
     );
 }

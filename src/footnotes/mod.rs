@@ -6,6 +6,7 @@
 
 #[cfg(test)]
 mod blockquote_tests;
+mod fences;
 mod inline;
 mod lists;
 mod parsing;
@@ -109,8 +110,7 @@ fn convert_inline_footnotes_inner(
     // Per-line tokenization cannot see a fence opened on a previous line.
     let mut fences = FenceTracker::default();
     for (index, line) in lines.iter().enumerate() {
-        let fence = fences.observe_source_line(line);
-        if fence.is_fence_marker || fence.is_in_fence {
+        if fences::inline_literal_line(&mut fences, line) {
             out.push(line.clone());
             continue;
         }

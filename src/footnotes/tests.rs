@@ -362,17 +362,4 @@ fn map_footnote_lines_edits_a_copy() {
     );
 }
 
-#[rstest]
-#[case::close(["```rust", "note.7", "```"])]
-#[case::quote_exit(["> ~~~", "> note.7", "> note.8"])]
-fn inline_conversion_resumes_after_fenced_text(#[case] literal: [&str; 3]) {
-    let mut source = literal.map(String::from).to_vec();
-    source.push("note.7".to_owned());
-    let mut expected = literal.map(String::from).to_vec();
-    expected.push("note.[^7]".to_owned());
-    assert_eq!(
-        convert_inline_footnotes(&source),
-        expected,
-        "only prose after the fence should be converted"
-    );
-}
+mod fence_admission;
