@@ -18,8 +18,10 @@ macro_rules! assert_borrowed_break {
 
 macro_rules! assert_borrowed_value {
     ($line:expr, $expected:expr $(,)?) => {
-        match &$line {
-            std::borrow::Cow::Borrowed(value) => assert_eq!(*value, $expected),
+        match $line {
+            std::borrow::Cow::Borrowed(value) => {
+                assert_eq!(*value, $expected, "borrowed line differs")
+            }
             std::borrow::Cow::Owned(value) => {
                 panic!("expected borrowed value, got owned {value:?}")
             }
@@ -32,9 +34,9 @@ fn test_format_breaks_basic() {
     let input = lines_vec!["foo", "***", "bar"];
     let output = format_breaks(&input);
 
-    assert_borrowed_value!(output[0], "foo");
-    assert_borrowed_break!(output[1]);
-    assert_borrowed_value!(output[2], "bar");
+    assert_borrowed_value!(output.first().expect("first output line"), "foo");
+    assert_borrowed_break!(output.get(1).expect("thematic break line"));
+    assert_borrowed_value!(output.get(2).expect("third output line"), "bar");
 }
 
 #[test]
@@ -42,8 +44,15 @@ fn test_format_breaks_preserves_blockquote_prefix() {
     let input = lines_vec!["> ---", "> > ***"];
     let output = format_breaks(&input);
 
-    assert_eq!(output[0], format!("> {}", "_".repeat(THEMATIC_BREAK_LEN)));
-    assert_eq!(output[1], format!("> > {}", "_".repeat(THEMATIC_BREAK_LEN)));
+    let [single, nested] = output.as_slice() else {
+        panic!("expected two quoted breaks, got {output:?}");
+    };
+    assert_eq!(single.as_ref(), indented_break("> "), "lost quote prefix");
+    assert_eq!(
+        nested.as_ref(),
+        indented_break("> > "),
+        "lost nested quote prefix"
+    );
 }
 
 /// A Setext underline remains borrowed source text without the headings pass.
@@ -55,9 +64,14 @@ fn leaves_setext_underlines_unchanged(#[case] title: &str, #[case] underline: &s
     let input = lines_vec![title, underline];
     let output = format_breaks(&input);
 
-    assert_borrowed_value!(output[0], title);
-    assert_borrowed_value!(output[1], underline);
-    assert!(std::ptr::eq(output[1].as_ref(), input[1].as_str()));
+    assert_borrowed_value!(output.first().expect("first output line"), title);
+    let original = input.get(1).expect("input underline");
+    let preserved = output.get(1).expect("output underline");
+    assert_borrowed_value!(preserved, underline);
+    assert!(
+        std::ptr::eq(preserved.as_ref(), original.as_str()),
+        "underline must borrow the original text"
+    );
 }
 
 /// A blank line breaks the Setext pair, leaving a standalone thematic break.
@@ -66,8 +80,8 @@ fn normalizes_break_after_blank_line() {
     let input = lines_vec!["Title", "", "---"];
     let output = format_breaks(&input);
 
-    assert_borrowed_value!(output[1], "");
-    assert_borrowed_break!(output[2]);
+    assert_borrowed_value!(output.get(1).expect("second output line"), "");
+    assert_borrowed_break!(output.get(2).expect("thematic break line"));
 }
 
 /// An outdented break ends a list continuation rather than underlining it.
@@ -76,9 +90,9 @@ fn normalizes_break_after_outdented_list_continuation() {
     let input = lines_vec!["- item", "  continuation", "---"];
     let output = format_breaks(&input);
 
-    assert_borrowed_value!(output[0], "- item");
-    assert_borrowed_value!(output[1], "  continuation");
-    assert_borrowed_break!(output[2]);
+    assert_borrowed_value!(output.first().expect("first output line"), "- item");
+    assert_borrowed_value!(output.get(1).expect("second output line"), "  continuation");
+    assert_borrowed_break!(output.get(2).expect("thematic break line"));
 }
 
 /// Multiple marker separators move the list content beyond a two-space break.
@@ -87,8 +101,8 @@ fn normalizes_break_below_wide_list_separator() {
     let input = lines_vec!["-   Bar", "  ---"];
     let output = format_breaks(&input);
 
-    assert_borrowed_value!(output[0], "-   Bar");
-    assert_borrowed_break!(output[1]);
+    assert_borrowed_value!(output.first().expect("first output line"), "-   Bar");
+    assert_borrowed_break!(output.get(1).expect("thematic break line"));
 }
 
 /// A lazy paragraph continuation still carries the list's content column.
@@ -97,8 +111,11 @@ fn normalizes_break_after_lazy_list_continuation() {
     let input = lines_vec!["- item", "lazy continuation", "---"];
     let output = format_breaks(&input);
 
-    assert_borrowed_value!(output[1], "lazy continuation");
-    assert_borrowed_break!(output[2]);
+    assert_borrowed_value!(
+        output.get(1).expect("second output line"),
+        "lazy continuation"
+    );
+    assert_borrowed_break!(output.get(2).expect("thematic break line"));
 }
 
 /// An indented item continuation remains in the list after a blank line.
@@ -107,8 +124,8 @@ fn normalizes_break_after_blank_list_continuation() {
     let input = lines_vec!["- item", "", "  continuation", "---"];
     let output = format_breaks(&input);
 
-    assert_borrowed_value!(output[2], "  continuation");
-    assert_borrowed_break!(output[3]);
+    assert_borrowed_value!(output.get(2).expect("third output line"), "  continuation");
+    assert_borrowed_break!(output.get(3).expect("thematic break line"));
 }
 
 /// A link definition is a block start, not Setext heading text.
@@ -117,8 +134,8 @@ fn normalizes_break_after_link_definition() {
     let input = lines_vec!["[a]: /url", "---"];
     let output = format_breaks(&input);
 
-    assert_borrowed_value!(output[0], "[a]: /url");
-    assert_borrowed_break!(output[1]);
+    assert_borrowed_value!(output.first().expect("first output line"), "[a]: /url");
+    assert_borrowed_break!(output.get(1).expect("thematic break line"));
 }
 
 /// An outdented break ends the list rather than underlining its link-shaped line.
@@ -132,8 +149,10 @@ fn normalizes_break_below_outdented_list_item_link(
     let input = source.iter().map(ToString::to_string).collect::<Vec<_>>();
     let output = format_breaks(&input);
 
-    assert_borrowed_value!(output[index - 1], source[index - 1]);
-    assert_borrowed_break!(output[index]);
+    let previous = index.checked_sub(1).expect("break must follow a link");
+    let link = source.get(previous).expect("input link line");
+    assert_borrowed_value!(output.get(previous).expect("output link line"), *link);
+    assert_borrowed_break!(output.get(index).expect("thematic break line"));
 }
 
 /// A link-shaped line after paragraph text remains part of that paragraph.
@@ -142,8 +161,13 @@ fn preserves_setext_after_paragraph_link_shape() {
     let input = lines_vec!["Title", "[a]: /url", "---"];
     let output = format_breaks(&input);
 
-    assert_borrowed_value!(output[2], "---");
-    assert!(std::ptr::eq(output[2].as_ref(), input[2].as_str()));
+    let original = input.get(2).expect("input underline");
+    let preserved = output.get(2).expect("output underline");
+    assert_borrowed_value!(preserved, "---");
+    assert!(
+        std::ptr::eq(preserved.as_ref(), original.as_str()),
+        "underline must borrow the original text"
+    );
 }
 
 /// A link-shaped line continues a list item's paragraph under its own indent.
@@ -154,8 +178,13 @@ fn preserves_setext_after_list_item_link_shape(#[case] source: Vec<&str>, #[case
     let input = source.iter().map(ToString::to_string).collect::<Vec<_>>();
     let output = format_breaks(&input);
 
-    assert_borrowed_value!(output[index], "  ---");
-    assert!(std::ptr::eq(output[index].as_ref(), input[index].as_str()));
+    let original = input.get(index).expect("input underline");
+    let preserved = output.get(index).expect("output underline");
+    assert_borrowed_value!(preserved, "  ---");
+    assert!(
+        std::ptr::eq(preserved.as_ref(), original.as_str()),
+        "underline must borrow the original text"
+    );
 }
 
 /// Underlines at a list item's content column stay inside that item.
@@ -166,11 +195,13 @@ fn preserves_list_content_underlines(#[case] source: Vec<&str>, #[case] underlin
     let input = source.iter().map(ToString::to_string).collect::<Vec<_>>();
     let output = format_breaks(&input);
 
-    assert_borrowed_value!(output[underline_index], "  ---");
-    assert!(std::ptr::eq(
-        output[underline_index].as_ref(),
-        input[underline_index].as_str()
-    ));
+    let original = input.get(underline_index).expect("input underline");
+    let preserved = output.get(underline_index).expect("output underline");
+    assert_borrowed_value!(preserved, "  ---");
+    assert!(
+        std::ptr::eq(preserved.as_ref(), original.as_str()),
+        "underline must borrow the original text"
+    );
 }
 
 #[test]
@@ -178,9 +209,9 @@ fn test_format_breaks_ignores_code() {
     let input = lines_vec!["```", "---", "```"];
     let output = format_breaks(&input);
 
-    assert_borrowed_value!(output[0], "```");
-    assert_borrowed_value!(output[1], "---");
-    assert_borrowed_value!(output[2], "```");
+    assert_borrowed_value!(output.first().expect("first output line"), "```");
+    assert_borrowed_value!(output.get(1).expect("second output line"), "---");
+    assert_borrowed_value!(output.get(2).expect("third output line"), "```");
 }
 
 #[test]
@@ -188,7 +219,7 @@ fn test_format_breaks_mixed_chars() {
     let input = lines_vec!["-*-*-"];
     let output = format_breaks(&input);
 
-    assert_borrowed_value!(output[0], "-*-*-");
+    assert_borrowed_value!(output.first().expect("first output line"), "-*-*-");
 }
 
 #[test]
@@ -196,7 +227,7 @@ fn test_format_breaks_with_spaces_and_indent() {
     let input = lines_vec!["  -  -  -  "];
     let output = format_breaks(&input);
 
-    assert_borrowed_break!(output[0]);
+    assert_borrowed_break!(output.first().expect("first output line"));
 }
 
 /// Leaves a tab-prefixed apparent break untouched as indented code.
@@ -205,7 +236,7 @@ fn leaves_tab_prefixed_break_as_indented_code() {
     let input = lines_vec!["\t_\t_\t_\t"];
     let output = format_breaks(&input);
 
-    assert_borrowed_value!(output[0], "\t_\t_\t_\t");
+    assert_borrowed_value!(output.first().expect("first output line"), "\t_\t_\t_\t");
 }
 
 #[test]
@@ -213,7 +244,7 @@ fn test_format_breaks_mixed_chars_excessive_length() {
     let input = lines_vec!["***---___"];
     let output = format_breaks(&input);
 
-    assert_borrowed_value!(output[0], "***---___");
+    assert_borrowed_value!(output.first().expect("first output line"), "***---___");
 }
 
 /// Tests the CLI `--breaks` option to ensure thematic breaks are normalized.
@@ -272,8 +303,8 @@ fn breaks_issue_572_break_in_item_keeps_its_indentation(
 ) {
     let once = formatted(&input);
     let mut expected = input.clone();
-    expected[break_index] = indented_break(indent);
-    assert_eq!(once, expected);
+    *expected.get_mut(break_index).expect("fixture break line") = indented_break(indent);
+    assert_eq!(once, expected, "only the indented break should change");
     assert_eq!(formatted(&once), once, "a second pass changes nothing");
 }
 
@@ -298,7 +329,11 @@ fn breaks_issue_572_break_outside_an_item_is_emitted_at_column_zero(
     #[case] break_index: usize,
 ) {
     let once = formatted(&input);
-    assert_eq!(once[break_index], indented_break(""));
+    assert_eq!(
+        once.get(break_index),
+        Some(&indented_break("")),
+        "expected a break at column zero"
+    );
     assert_eq!(formatted(&once), once, "a second pass changes nothing");
 }
 
