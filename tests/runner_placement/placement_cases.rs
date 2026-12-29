@@ -30,7 +30,7 @@ const ESTATE: &str = concat!(
 ///
 /// The inventory is exact, so a new Ubicloud lane without a ceiling, or a class
 /// or ceiling changed, fails here until the change is reviewed.
-const PLACEMENTS: [(&str, &str, &str, u64); 2] = [
+const PLACEMENTS: [(&str, &str, &str, u64); 3] = [
     ("ci.yml", "build-test", "ubicloud-standard-4", 25),
     (
         "coverage-main.yml",
@@ -38,6 +38,7 @@ const PLACEMENTS: [(&str, &str, &str, u64); 2] = [
         "ubicloud-standard-2",
         10,
     ),
+    ("coverage-main.yml", "seed-cache", "ubicloud-standard-4", 25),
 ];
 
 /// Scenario: the runner-selection expression is evaluated for each kind of run.
