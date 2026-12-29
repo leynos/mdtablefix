@@ -663,6 +663,22 @@ then trims every trailing space from a line the wrapper broke, because two or
 more would render as a hard break; only the final line keeps the source's own
 trailing spaces.
 
+Before line fitting, the inline joiner also retains a whitespace fragment and a
+following hash, quote or list marker in the preceding run. The link
+continuation scanner and the joiner share `is_list_marker_word` for complete
+marker tokens. The joiner preserves the original separator bytes. The
+classifier handles genuine headings before the joiner sees any prose. A proof
+of the marker predicate alone cannot establish the interaction between token
+grouping, layout and Markdownlint autofix. The native string and external
+layout adapters would need a separate refinement, so
+`tests/wrap_block_markers.rs` exercises the composed behaviour with generated
+paragraphs and a command-line regression.
+
+The downstream [Lading issue](https://github.com/leynos/lading/issues/268)
+concerns the same MD018 interaction. Lading linked the affected reference and
+runs `make check-fmt` in continuous integration. When adopting the corrected
+formatter, reflow the paragraph once with `make fmt` and retain that check.
+
 ### Wrap flow
 
 The higher-level `wrap_text` entry point combines block classification,
