@@ -5,6 +5,8 @@ use std::collections::HashMap;
 
 use rstest::rstest;
 
+mod scan_decisions;
+
 use super::{
     DefinitionLine,
     assign_new_number,
@@ -165,45 +167,4 @@ fn rewrite_definition_headers_updates_only_known_definition_lines() {
     rewrite_definition_headers(&mut lines, &definitions);
 
     assert_eq!(lines, strings(&["[^1]: New", "text"]));
-}
-
-#[rstest]
-#[case(1)]
-#[case(5)]
-fn scan_records_skips_before_later_definitions(#[case] prose_rows: usize) {
-    use super::{DefinitionScanState, SkippedCandidate, collect_scan_updates};
-
-    let mut lines = vec!["prose".to_owned(); prose_rows];
-    lines.extend(strings(&["1. early", "[^7]: later"]));
-    let mut mapping = HashMap::new();
-    let mut next = 1;
-    let mut state = DefinitionScanState {
-        mapping: &mut mapping,
-        next_number: &mut next,
-        numeric_list_conversion: NumericListConversion::Eligible(prose_rows..lines.len()),
-        definitions: Vec::new(),
-        is_definition_line: vec![false; lines.len()],
-        numeric_candidates: Vec::new(),
-        skipped: Vec::new(),
-    };
-
-    collect_scan_updates(&lines, &mut state);
-
-    let mut expected = (0..prose_rows)
-        .map(SkippedCandidate::Policy)
-        .collect::<Vec<_>>();
-    expected.push(SkippedCandidate::NoMapping(prose_rows));
-    assert_eq!(
-        state.skipped, expected,
-        "preserve each decision in source order"
-    );
-    assert_eq!(
-        state.mapping.get(&7),
-        Some(&1),
-        "the later definition creates a mapping"
-    );
-    assert!(
-        state.numeric_candidates.is_empty(),
-        "the earlier candidate stays skipped"
-    );
 }

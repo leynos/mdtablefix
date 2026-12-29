@@ -102,7 +102,9 @@ struct DefinitionScanState<'a> {
     is_definition_line: Vec<bool>,
     /// Numeric-list candidates held until explicit mappings are assigned.
     numeric_candidates: Vec<NumericCandidate>,
-    /// Capture the reason before later rows change the mapping.
+    /// Capture each numeric candidate's reason before later rows change the mapping.
+    ///
+    /// Ordinary prose rows are not candidates and do not allocate skip records.
     skipped: Vec<SkippedCandidate>,
 }
 
@@ -217,13 +219,16 @@ fn capture_boundaries_are_ordered(sep_start: usize, rest_start: usize, line_len:
 
 /// Collect eligible definitions and numeric candidates outside fenced blocks.
 ///
+/// This command records candidate skips for later reporting without emitting
+/// tracing events during collection.
+///
 /// For example, a definition following a matching closer is collected, while
 /// a definition-shaped line within the fence remains literal payload.
 fn collect_scan_updates(lines: &[String], state: &mut DefinitionScanState<'_>) {
     let mut fences = FenceTracker::default();
 
     for (index, line) in lines.iter().enumerate() {
-        let fence = fences.observe_source_line(line);
+        let fence = fences.observe_source_line_without_logging(line);
         if fence.is_fence_marker || fence.is_in_fence {
             continue;
         }
@@ -239,6 +244,9 @@ fn collect_scan_updates(lines: &[String], state: &mut DefinitionScanState<'_>) {
             continue;
         }
 
+        let Some(candidate) = numeric_candidate_from_line(line, index) else {
+            continue;
+        };
         if !state.numeric_list_conversion.allows_row(index) {
             state.skipped.push(SkippedCandidate::Policy(index));
             continue;
@@ -247,9 +255,7 @@ fn collect_scan_updates(lines: &[String], state: &mut DefinitionScanState<'_>) {
             state.skipped.push(SkippedCandidate::NoMapping(index));
             continue;
         }
-        if let Some(candidate) = numeric_candidate_from_line(line, index) {
-            state.numeric_candidates.push(candidate);
-        }
+        state.numeric_candidates.push(candidate);
     }
 }
 

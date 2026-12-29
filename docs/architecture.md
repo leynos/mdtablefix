@@ -618,10 +618,13 @@ pipeline rather than becoming continuation rows.
 The `footnotes::renumber::definitions` submodule owns definition scanning and
 rewriting. `DefinitionScanState` coordinates the number mapping, collects
 already-parsed definitions, and stages numeric candidates for later conversion
-without cluttering the top-level renumber flow. The three footnote passes call
-`FenceTracker::observe_source_line`, so they share marker-family compatibility,
-run-length, blank-info-closer, and blockquote-depth rules with the wrapping
-pipeline.
+without cluttering the top-level renumber flow. The three footnote passes share
+the `FenceTracker` source-line classifier, so they use the same marker-family
+compatibility, run-length, blank-info-closer, and blockquote-depth rules as the
+wrapping pipeline. Definition collection uses the nonlogging observer and
+records skip decisions in source order; a separate reporting step emits those
+diagnostics after the scan. Only actual numeric-list candidates receive skip
+records, so ordinary prose does not grow the retained decision list.
 
 The sibling `footnotes::renumber::reorder` submodule consumes the
 `DefinitionLine` rewrite plan once scanning is complete, then reorders the
