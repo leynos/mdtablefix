@@ -6,10 +6,9 @@
 //! `format(format(x))` would differ from `format(x)` and the formatter would
 //! never reach a fixed point.
 //!
-//! Folding only happens when the tail re-parses as paragraph text. A nested
-//! tail indented by four columns is an indented code block, a blockquote tail
-//! repeats its marker, and a footnote tail is indented past the code threshold,
-//! so those blocks keep the source lines below them separate.
+//! Matching quote prefixes allow prose to reflow across a soft break. A
+//! nested tail indented by four columns or a footnote tail beyond the code
+//! threshold keeps the following source line separate.
 
 use rstest::rstest;
 
@@ -99,20 +98,24 @@ fn wrap_text_folds_a_lazy_continuation_into_a_wrapped_ordered_item() {
 #[case::blockquote_repeating_its_marker(
     "> a quote line long enough to push this text far past the eighty column limit yes\n> next \
      quote line",
-    "> a quote line long enough to push this text far past the eighty column limit\n> yes\n> next \
+    "> a quote line long enough to push this text far past the eighty column limit\n> yes next \
      quote line"
 )]
 #[case::blockquote_span_closed_on_a_continuation(
     "> a quote with `an open span\n> which closes here`\nlazy quote continuation",
     "> a quote with `an open span which closes here`\nlazy quote continuation"
 )]
-fn wrap_text_keeps_lines_separate_when_the_tail_does_not_reflow(
+fn wrap_text_respects_the_continuation_policy_for_each_prefix(
     #[case] text: &str,
     #[case] expected: &str,
 ) {
     let input = lines(text);
     let expected = lines(expected);
 
-    assert_eq!(wrap_text(&input, 80), expected);
+    assert_eq!(
+        wrap_text(&input, 80),
+        expected,
+        "wrong boundary for {text:?}"
+    );
     assert_fixed_point(&input);
 }

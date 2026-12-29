@@ -371,3 +371,15 @@ fn pending_prefix(prefix: &str, continuation: PrefixContinuation<'static>) -> Pe
         tail_reflow: TailReflow::Allowed,
     }
 }
+
+#[rstest]
+#[case::spaces("> first  ")]
+#[case::backslash("> first\\")]
+fn quoted_hard_break_ends_a_segment(#[case] end: &str) {
+    let source = [end, "> next", "> line"].map(str::to_owned);
+    assert_eq!(
+        wrap_text(&source, WRAP_COLS),
+        [end, "> next line"],
+        "quoted text after a hard break must refill independently",
+    );
+}

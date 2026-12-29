@@ -287,8 +287,8 @@ impl<'a> ParagraphWriter<'a> {
     /// Flushes any active paragraph and wraps `prefix_line`.
     ///
     /// `state` is flushed first so prefixed lines never join the preceding
-    /// paragraph buffer. This method returns no value and emits the wrapped
-    /// output directly into `out`.
+    /// paragraph buffer. Quoted prose stays pending across soft breaks even
+    /// when the first line fits, since the next line repeats its prefix.
     pub(super) fn handle_prefix_line(
         &mut self,
         state: &mut ParagraphState,
@@ -309,6 +309,17 @@ impl<'a> ParagraphWriter<'a> {
                 opener_at_eol, fence_len, "selected pending-prefix continuation mode"
             );
             self.defer_prefix_line(state, prefix_line, Some(fence_len), continuation_mode);
+            return;
+        }
+
+        if prefix_line.continuation.repeats_whole_prefix() {
+            let (text, hard_break) = super::line_break_parts(prefix_line.rest);
+            if hard_break {
+                self.wrap_with_prefix(&prefix_line.prefix, &prefix_line.prefix, &text);
+                self.ensure_trailing_hard_break_on_last_line();
+            } else {
+                self.defer_prefix_line(state, prefix_line, None, ContinuationMode::Normalize);
+            }
             return;
         }
 

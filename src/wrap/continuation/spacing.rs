@@ -43,7 +43,11 @@ pub(super) fn should_emit_verbatim_for_width(text: &str, state: &ParagraphState)
         return false;
     };
 
-    let open_fence_len = pending.open_fence_len.unwrap_or(0);
+    // Only a closing span needs a width check. Repeatedly measuring the
+    // growing buffer for ordinary quoted prose would be quadratic.
+    let Some(open_fence_len) = pending.open_fence_len else {
+        return false;
+    };
     let is_tight_code_span = pending.continuation_mode == ContinuationMode::TightCodeSpan;
     let leading_run_len = tokenize::opening_fence_run_len(text.as_bytes(), text);
     let needs_space = !is_tight_code_span

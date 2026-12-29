@@ -606,6 +606,11 @@ matching use the same semantic variant. Both paragraph fitting paths use the
 private `ParagraphWriter::emit_prefixed_lines` method to apply the selected
 prefixes after fitting, including the marker of an empty item.
 
+For `RepeatWhole`, the writer buffers ordinary prose even when its first line
+fits. A matching prefix continues that paragraph only after checking for
+verbatim boundaries such as a quoted blank line or a table. Hard breaks flush
+the current segment. A different prefix starts a new block.
+
 Plain paragraph buffers retain their source segments until flush. The
 `wrap::paragraph::spanning_code` fallback inspects only source boundaries
 inside matched inline-code spans. If joining such a span would exceed the width

@@ -103,6 +103,17 @@ pub(super) fn handle_pending_continuation(
     link_matcher: LinkReferenceMatcher,
     link_title_window: &mut link_reference::LinkTitleWindow,
 ) -> bool {
+    // A quoted blank, table, or heading can carry the same literal prefix
+    // as surrounding prose. Resolve these boundaries before matching it.
+    if state
+        .pending_prefix
+        .as_ref()
+        .is_some_and(|pending| pending.continuation.repeats_whole_prefix())
+        && try_passthrough_block(line, writer, state, link_matcher, link_title_window)
+    {
+        return true;
+    }
+
     if try_blockquote_fast_path(line, writer, state) {
         return true;
     }

@@ -671,12 +671,12 @@ Both headings above come out of `--wrap --breaks` exactly as written.
 When the first line of a prefixed block spills past the target width, the
 wrapper keeps that block open so its continuation and lazy continuation lines
 reflow with the tail in the same pass rather than being joined to it on a later
-run. The prefixed forms are list items, task items, ordered items, blockquotes,
-and footnote definitions. Folding only happens when the tail would reparse as
-paragraph text, so a tail indented by four or more columns (indented code), a
-tail that repeats its blockquote marker, and a footnote definition tail stay
-separate blocks. The formatter therefore reaches its final form in one pass, so
-a second run makes no further changes.
+run. The prefixed forms are list items, task items, ordered items, and footnote
+definitions. Folding only happens when the tail would reparse as paragraph
+text, so a tail indented by four or more columns (indented code), a list tail
+inside a blockquote, and a footnote definition tail stay separate blocks. The
+formatter therefore reaches its final form in one pass, so a second run makes
+no further changes.
 
 The wrapper never introduces a new line break inside an inline-code span. When
 joining the span would exceed the configured width and each authored line
@@ -791,8 +791,13 @@ nesting depth, including compact (`>>`) and spaced (`> >`) forms. Fenced code
 blocks, inline code spans, task-list item markers (`- [ ]`, `- [x]`), ordinary
 list markers, and footnote definition labels (`[^n]:`) therefore retain their
 usual meaning inside blockquotes. Wrapped prose repeats the complete blockquote
-prefix. For a list inside a blockquote, continuations repeat the blockquote
-portion and replace only the list marker with an alignment indent.
+prefix. Consecutive prose lines with the same literal quote prefix reflow as
+one paragraph, even when each line fits. To preserve a line break in quoted
+verse, end the line with two spaces or a backslash. A bare `>`, a change of
+quote prefix, a list, or a fenced block ends the paragraph.
+
+For a list inside a blockquote, continuations repeat the blockquote portion and
+replace only the list marker with an alignment indent.
 
 Fenced code blocks, HTML blocks, indented code blocks (four or more leading
 spaces or a leading tab), and table rows are passed through unchanged. Wrapping
