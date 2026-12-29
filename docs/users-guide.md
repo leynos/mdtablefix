@@ -800,10 +800,12 @@ line. Raw HTML such as `<pre><code>` keeps its line breaks through the closing
 tag, including blank lines. This protection is part of `--wrap` and requires no
 `--fences` option. With wrapping enabled, HTML blocks also protect table-shaped
 code, ellipses and list numbers from earlier passes. List markers before HTML
-openers still participate in renumbering. A block can start on a continuation
-line indented to the item's content column. Outdenting from the item resumes
-ordinary processing. Thematic-break formatting leaves raw text untouched even
-when wrapping is disabled. HTML tables outside raw text still convert.
+openers still participate in renumbering. When a number grows or shrinks, the
+following HTML lines move with the item's content column. A block can start on
+a continuation line indented to the item's content column. Outdenting from the
+item resumes ordinary processing. Thematic-break formatting leaves raw text
+untouched even when wrapping is disabled. HTML tables outside raw text still
+convert.
 
 An HTML comment opener (`<!--`) at the start of a line, after up to three
 spaces, interrupts a paragraph. Wrapping preserves the entire block through the

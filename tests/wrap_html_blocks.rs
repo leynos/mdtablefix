@@ -42,10 +42,41 @@ fn ordinary_text_still_joins(#[case] source: &str) {
     );
 }
 
+/// Supported combinations of passes that must leave HTML payloads alone.
+#[derive(Clone, Copy, Debug)]
+enum Passes {
+    /// Wrap without optional passes.
+    Wrap,
+    /// Normalize fenced code.
+    Fences,
+    /// Renumber ordered lists.
+    Lists,
+    /// Format thematic breaks.
+    Breaks,
+    /// Replace ellipses.
+    Ellipsis,
+    /// Enable all four optional passes together.
+    Combined,
+}
+
+impl Passes {
+    /// Every case includes wrapping, with the selected earlier passes enabled.
+    fn flags(self) -> &'static [&'static str] {
+        match self {
+            Self::Wrap => &["--wrap"],
+            Self::Fences => &["--wrap", "--fences"],
+            Self::Lists => &["--wrap", "--renumber"],
+            Self::Breaks => &["--wrap", "--breaks"],
+            Self::Ellipsis => &["--wrap", "--ellipsis"],
+            Self::Combined => &["--wrap", "--renumber", "--breaks", "--ellipsis", "--fences"],
+        }
+    }
+}
+
 #[rstest]
-#[case::wrap(&["--wrap"])]
-#[case::combined(&["--wrap", "--renumber", "--breaks", "--ellipsis", "--fences"])]
-fn cli_preserves_image_and_code_blocks(#[case] flags: &[&str]) {
+#[case::wrap(Passes::Wrap)]
+#[case::combined(Passes::Combined)]
+fn cli_preserves_image_and_code_blocks(#[case] passes: Passes) {
     let source = concat!(
         "<img align=\"right\" width=\"100px\" height=\"100px\" ",
         "src=\"https://example.org/image.png\" alt=\"Logo\">\n\n",
@@ -53,7 +84,7 @@ fn cli_preserves_image_and_code_blocks(#[case] flags: &[&str]) {
     );
     Command::cargo_bin("mdtablefix")
         .expect("the mdtablefix binary builds")
-        .args(flags)
+        .args(passes.flags())
         .write_stdin(source)
         .assert()
         .success()
@@ -103,13 +134,13 @@ fn raw_blocks_own_setext_and_list_content(#[case] block: &str) {
 }
 
 #[rstest]
-#[case::wrap(&["--wrap"])]
-#[case::fences(&["--wrap", "--fences"])]
-#[case::lists(&["--wrap", "--renumber"])]
-#[case::breaks(&["--wrap", "--breaks"])]
-#[case::ellipsis(&["--wrap", "--ellipsis"])]
-#[case::combined(&["--wrap", "--renumber", "--breaks", "--ellipsis", "--fences"])]
-fn cli_keeps_raw_content_across_passes(#[case] flags: &[&str]) {
+#[case::wrap(Passes::Wrap)]
+#[case::fences(Passes::Fences)]
+#[case::lists(Passes::Lists)]
+#[case::breaks(Passes::Breaks)]
+#[case::ellipsis(Passes::Ellipsis)]
+#[case::combined(Passes::Combined)]
+fn cli_keeps_raw_content_across_passes(#[case] passes: Passes) {
     let source = concat!(
         "<!--\u{E000}mdtablefix-table-0\u{E001}raw-1-->\n",
         "<pre>\n===\none\ntwo\n| a | b |\n|---|---|\n| x | y |\nwait...\n***\n</pre>\n",
@@ -118,7 +149,7 @@ fn cli_keeps_raw_content_across_passes(#[case] flags: &[&str]) {
     );
     Command::cargo_bin("mdtablefix")
         .expect("the mdtablefix binary builds")
-        .args(flags)
+        .args(passes.flags())
         .write_stdin(source)
         .assert()
         .success()
@@ -126,6 +157,8 @@ fn cli_keeps_raw_content_across_passes(#[case] flags: &[&str]) {
 }
 
 #[rstest]
+#[case::definition("[foo]: /url\n<custom>\nwait...\n</custom>\n")]
+#[case::continued_definition("[foo]:\n  /url\n  \"title\"\n<custom>\nwait...\n</custom>\n")]
 #[case::heading("# Heading\n<custom>\nwait...\n</custom>\n")]
 #[case::heading_table("# Heading\n<custom>\n| a | b |\n|---|---|\n| x | y |\n</custom>\n")]
 #[case::mixed("- > <pre><code>\n  > wait...\n  > </code></pre>\n")]
@@ -187,4 +220,78 @@ fn standalone_tables_still_convert_after_protected_html() {
         text.contains("Name") && text.contains("Value"),
         "preserve both headings: {text}"
     );
+}
+
+/// Construct the same numbered list before or after changing its final marker.
+fn numbered_block(position: usize, marker: usize) -> String {
+    let mut lines: Vec<_> = (1..position)
+        .map(|index| format!("{index}. first"))
+        .collect();
+    let indent = " ".repeat(marker.to_string().len() + 2);
+    lines.push(format!(
+        "{marker}. <pre>\n{indent}wait...\n{indent}</pre>\n"
+    ));
+    lines.join("\n")
+}
+
+#[rstest]
+#[case::grows(10, 1)]
+#[case::shrinks(2, 10)]
+fn renumbered_html_keeps_its_item(#[case] position: usize, #[case] marker: usize) {
+    check_twice(Transformation {
+        source: numbered_block(position, marker),
+        expected: numbered_block(position, position),
+    });
+}
+
+#[test]
+fn quote_after_list_exit_is_markdown() {
+    check_twice(Transformation {
+        source: "- > <pre>\n  > code\n> outside wait...\n".to_owned(),
+        expected: "- > <pre>\n  > code\n> outside wait…\n".to_owned(),
+    });
+}
+
+/// A document and the fixed point expected after the first CLI pass.
+struct Transformation {
+    /// Unformatted Markdown.
+    source: String,
+    /// Expected output of both passes.
+    expected: String,
+}
+
+/// Check the intended transformation first, then feed real CLI output back in.
+fn check_twice(case: Transformation) {
+    let mut input = case.source.into_bytes();
+    for _ in 0..2 {
+        let output = Command::cargo_bin("mdtablefix")
+            .expect("the mdtablefix binary builds")
+            .args(["--wrap", "--renumber", "--ellipsis"])
+            .write_stdin(input)
+            .assert()
+            .success()
+            .stdout(case.expected.clone());
+        input = output.get_output().stdout.clone();
+    }
+}
+
+proptest! {
+    #[test]
+    fn list_width_and_quote_exit_survive_reprocessing(
+        position in 1_usize..14,
+        marker in 1_usize..120,
+        depth in 1_usize..4,
+    ) {
+        let quotes = "> ".repeat(depth);
+        let source = numbered_block(position, marker);
+        let expected = numbered_block(position, position);
+        let suffix = format!("\n- {quotes}<pre>\n  {quotes}wait...\n{quotes}outside");
+        let input: Vec<_> = format!("{source}{suffix}...").lines().map(str::to_owned).collect();
+        let opts = mdtablefix::Options {
+            wrap: true, renumber: true, ellipsis: true, ..Default::default()
+        };
+        let once = mdtablefix::process_stream_opts(&input, opts);
+        prop_assert_eq!(once.join("\n"), format!("{expected}{suffix}…"));
+        prop_assert_eq!(mdtablefix::process_stream_opts(&once, opts), once);
+    }
 }

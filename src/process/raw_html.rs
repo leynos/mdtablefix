@@ -3,7 +3,10 @@
 use std::collections::HashMap;
 
 use super::table_line_protection::unused_placeholder_prefix;
-use crate::wrap::{LiteralLine, LiteralTracker};
+use crate::{
+    classify::{list_content_indent, structural_content_indent},
+    wrap::{LiteralLine, LiteralTracker},
+};
 
 /// Hide each contiguous raw region behind a standalone, self-closing comment.
 /// For example, a delimiter row inside a pre block never reaches table parsing.
@@ -68,15 +71,46 @@ fn restore(
         let Some((opener, body)) = region.split_first() else {
             return lines.to_vec();
         };
-        let Some((_, tag)) = opener.split_once('<') else {
+        let Some((original, tag)) = opener.split_once('<') else {
             return lines.to_vec();
         };
         restored.push(format!("{container}<{tag}"));
-        restored.extend_from_slice(body);
+        restore_body(&mut restored, original, container, body);
     }
     if regions.is_empty() {
         restored
     } else {
         lines.to_vec()
+    }
+}
+
+/// Rebase only the structural indentation of a renumbered item's body.
+/// For example, replacing `9.` with `10.` moves a three-space body right once.
+fn restore_body(out: &mut Vec<String>, original: &str, container: &str, body: &[String]) {
+    if original == container {
+        out.extend_from_slice(body);
+        return;
+    }
+    let before = list_content_indent(original, structural_content_indent(original, original));
+    let after = list_content_indent(container, structural_content_indent(container, container));
+    if before == after {
+        out.extend_from_slice(body);
+        return;
+    }
+    for line in body {
+        let indent = structural_content_indent(line, line);
+        if indent < before || line.trim().is_empty() {
+            out.push(line.clone());
+        } else if let Some(payload) = line.get(before..).filter(|_| {
+            line.as_bytes()
+                .iter()
+                .take(before)
+                .all(|byte| *byte == b' ')
+        }) {
+            out.push(format!("{}{payload}", " ".repeat(after)));
+        } else {
+            let padding = " ".repeat(after + (indent - before));
+            out.push(format!("{padding}{}", line.trim_start_matches([' ', '\t'])));
+        }
     }
 }

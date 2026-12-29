@@ -315,7 +315,7 @@ fn wrap_lines(lines: &[String], width: usize) -> Vec<String> {
 
         // Literal HTML may itself contain a fence marker. Only the opening
         // line of a new block should be offered to the Markdown tracker.
-        if html.continues(inner_content, current_depth) {
+        if html.continues(line, inner_content, current_depth) {
             writer.push_verbatim(&mut state, line);
             continue;
         }
