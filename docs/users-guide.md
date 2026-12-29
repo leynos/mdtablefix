@@ -711,6 +711,12 @@ Ordered-list renumbering runs before wrapping. Continuation indentation is
 therefore measured from the final marker width, including when renumbering
 changes a marker from one digit to two, such as `9.` to `10.`.
 
+Positive ordered-list markers with a period and leading zeroes, such as `08.`
+and `010.`, stay in the same list during renumbering and are emitted without
+padding. A marker such as `01.` has the same paragraph-interruption meaning as
+`1.`. All-zero markers such as `0.` and `00.`, and markers ending in `)`, are
+left unchanged. When a block ends a list, the next list still restarts at one.
+
 A heading or thematic break ends every ordered list whose current item it is
 not indented into. One indented to an item's content column, which is three
 spaces under `1.`, belongs to that item, and the list keeps counting past it.

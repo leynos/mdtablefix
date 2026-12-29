@@ -6,9 +6,13 @@ use crate::list_spec::{number, numbered};
 use crate::block_spec::lazy_cut;
 
 verus! {
+pub open spec fn positive(body: Seq<u8>, end: int) -> bool {
+    exists|j: int| 0 <= j < end && body[j] != 48
+}
+
 pub open spec fn marker(body: Seq<u8>, k: int) -> bool {
     &&& 2 <= k <= body.len()
-    &&& 49 <= body[0] <= 57
+    &&& positive(body, k - 1)
     &&& forall|j: int| 0 <= j < k - 1 ==> 48 <= #[trigger] body[j] <= 57
     &&& body[k - 1] == 46
 }
@@ -18,10 +22,10 @@ pub proof fn lemma_scan(body: Seq<u8>, i: int)
         forall|j: int| 0 <= j < i ==> 48 <= #[trigger] body[j] <= 57,
         i < body.len() ==> !(48 <= body[i] <= 57),
     ensures forall|k: int| marker(body, k) <==>
-        (k == i + 1 && i > 0 && i < body.len() && body[i] == 46 && body[0] != 48),
+        (k == i + 1 && i > 0 && i < body.len() && body[i] == 46 && positive(body, i)),
 {
     assert forall|k: int| marker(body, k) implies
-        (k == i + 1 && i > 0 && i < body.len() && body[i] == 46 && body[0] != 48) by {
+        (k == i + 1 && i > 0 && i < body.len() && body[i] == 46 && positive(body, i)) by {
         if k - 1 < i { assert(48 <= body[k - 1] <= 57); }
         if k - 1 > i { assert(48 <= body[i] <= 57); }
     }
@@ -96,6 +100,8 @@ pub proof fn lemma_render_preserves_event(n: usize, tail: Seq<u8>)
     let body = render(n, tail);
     assert forall|j: int| 0 <= j < digits.len() implies body[j] == digits[j] by {}
     assert(body[digits.len() as int] == 46);
+    assert(body[0] != 48);
+    crate::recognition_spec::lemma_unpadded(body);
     assert(body.skip(digits.len() as int + 1) =~= tail);
     if n == 1 { reveal_with_fuel(decimal, 2); }
     if digits.len() >= 2 { assert(48 <= digits[1] <= 57); }

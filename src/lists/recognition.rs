@@ -11,14 +11,20 @@ use crate::production_classify::LineClass;
 
 include!("../verified_kernel_macros.rs");
 
-verified_kernel_function! {
-/// Only the unpadded `1.` marker can begin a list immediately after text.
-/// For example, `12. Evidence` fails this test.
+verified_loop_function! {
+/// A positive marker of numeric value one can interrupt a paragraph.
+/// For example, `001. text` qualifies and `010. text` does not.
 pub(super) fn starts_at_one(body: &[u8]) -> bool;
 ensures(result => result == crate::recognition_spec::one(body@));
-{
-    body.len() >= 2 && body[0] == 49 && body[1] == 46
+before { let mut i = 0usize; }
+while (i < body.len() && body[i] == 48) invariant(
+    i <= body@.len(),
+    forall|j: int| 0 <= j < i ==> body@[j] == 48,
+) decreases(body.len() - i) {
+    i += 1;
 }
+proof_after { crate::recognition_spec::lemma_one_at(body@, i as int); }
+after { body.len() - i >= 2 && body[i] == 49 && body[i + 1] == 46 }
 }
 
 verified_loop_function! {

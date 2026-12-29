@@ -228,6 +228,13 @@ separator and payload. The scanner never converts a source number to a machine
 integer, so marker length cannot overflow the counter. Only emitted counts need
 a decimal conversion. They fit in at most twenty digits on supported targets.
 
+A positive marker may have any number of leading zeroes. The scanner requires
+at least one nonzero digit. The interruption decision skips the zero prefix
+before testing for `1.`, so `001.` can open a list after text and `010.`
+cannot. Output uses the unpadded counter. The separate structural classifier
+retains its nine-digit limit and accepts both period and parenthesis
+delimiters. Renumbering requires a period and leaves all-zero markers alone.
+
 Every non-item boundary goes through `ListState::apply_block`. The private
 `lists::containment` kernel pairs the absolute column with a block kind and
 applies a single rule. After a blank line every kind checks content columns.
