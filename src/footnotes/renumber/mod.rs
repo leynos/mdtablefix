@@ -4,19 +4,12 @@ use std::{collections::HashMap, sync::LazyLock};
 
 use regex::{Captures, Match, Regex};
 
-/// Owns the footnote-definition parsing and scanning machinery, delegated
-/// from the parent module so each source file remains readable and within
-/// the repository size limit.
+/// Footnote definition parsing and scanning.
 mod definitions;
-/// Owns footnote-definition block reordering, kept separate from the
-/// scanning machinery in [`definitions`] so each source file stays within
-/// the repository size limit.
+/// Footnote-definition block reordering.
 mod reorder;
 mod parsing {
-    //! Re-exports [`DefinitionParts`](super::super::parsing::DefinitionParts)
-    //! from the parent module so [`definitions`](super::definitions) can use
-    //! `super::parsing::DefinitionParts` without depending directly on its
-    //! grandparent path. This is an internal alias; no new types belong here.
+    //! Internal alias for the parent module's definition parts.
 
     pub(super) use super::super::parsing::DefinitionParts;
 }
@@ -61,75 +54,61 @@ fn matches_definition_prefix(prefix: &str) -> bool { strip_blockquote_markers(pr
 ///
 /// This guard prevents renumbering the identifier in `[^n]:` before the
 /// definition rewrite has applied the shared mapping.
-fn is_definition_like(text: &str, mat: &Match) -> bool {
-    let Some(prefix) = text.get(..mat.start()) else {
-        debug!(
-            operation = "is_definition_like",
-            match_start = mat.start(),
-            text_bytes = text.len(),
-            "definition prefix range unavailable",
-        );
-        return false;
-    };
+fn is_definition_like(text: &str, mat: &Match) -> Option<bool> {
+    let prefix = text.get(..mat.start())?;
     if !matches_definition_prefix(prefix) {
-        return false;
+        return Some(false);
     }
-    let Some(suffix) = text.get(mat.end()..) else {
-        debug!(
-            operation = "is_definition_like",
-            match_end = mat.end(),
-            text_bytes = text.len(),
-            "definition suffix range unavailable",
-        );
-        return false;
-    };
+    let suffix = text.get(mat.end()..)?;
     let trimmed = suffix.trim_start_matches(char::is_whitespace);
     if !trimmed.starts_with(':') {
-        return false;
+        return Some(false);
     }
     if suffix.len() == trimmed.len() && trimmed.starts_with("::") {
-        return false;
+        return Some(false);
     }
-    parse_definition(text.trim_end()).is_some()
+    Some(parse_definition(text.trim_end()).is_some())
+}
+
+/// Rewrites one reference match, or reports an unavailable required capture.
+fn rewrite_reference_match(
+    text: &str,
+    caps: &Captures<'_>,
+    mapping: &HashMap<usize, usize>,
+) -> Option<String> {
+    let matched = caps.get(0)?;
+    if is_definition_like(text, &matched)? {
+        return Some(matched.as_str().to_owned());
+    }
+    let number = caps.name("num")?.as_str().parse::<usize>().ok();
+    Some(
+        number
+            .and_then(|number| mapping.get(&number).copied())
+            .map_or_else(
+                || matched.as_str().to_owned(),
+                |new_number| format!("[^{new_number}]"),
+            ),
+    )
 }
 
 /// Rewrites prose references in one token text segment using `mapping`.
 ///
 /// Definition-shaped matches are retained so headers and their bodies can be
-/// rewritten as a unit by the definition scanner.
-fn rewrite_refs_in_segment(text: &str, mapping: &HashMap<usize, usize>) -> String {
-    FOOTNOTE_REF_RE
+/// rewritten as a unit by the definition scanner. Returns `None` if a match
+/// lacks a required capture or byte boundary, allowing the caller to retain
+/// the whole original segment.
+fn rewrite_refs_in_segment(text: &str, mapping: &HashMap<usize, usize>) -> Option<String> {
+    let mut missing_capture = false;
+    let rewritten = FOOTNOTE_REF_RE
         .replace_all(text, |caps: &Captures| {
-            let Some(mat) = caps.get(0) else {
-                debug!(
-                    operation = "rewrite_refs_in_segment",
-                    capture = "0",
-                    "whole footnote reference match missing",
-                );
-                return String::new();
-            };
-            if is_definition_like(text, &mat) {
-                return mat.as_str().to_owned();
-            }
-            let Some(number_capture) = caps.name("num") else {
-                debug!(
-                    operation = "rewrite_refs_in_segment",
-                    capture = "num",
-                    "required footnote reference capture missing",
-                );
-                return mat.as_str().to_owned();
-            };
-            number_capture
-                .as_str()
-                .parse::<usize>()
-                .ok()
-                .and_then(|number| mapping.get(&number).copied())
-                .map_or_else(
-                    || mat.as_str().to_owned(),
-                    |new_number| format!("[^{new_number}]"),
-                )
+            rewrite_reference_match(text, caps, mapping).unwrap_or_else(|| {
+                missing_capture = true;
+                caps.get(0)
+                    .map_or_else(String::new, |mat| mat.as_str().to_owned())
+            })
         })
-        .into_owned()
+        .into_owned();
+    (!missing_capture).then_some(rewritten)
 }
 
 /// Rewrites references in text tokens while preserving non-text Markdown.
@@ -138,13 +117,26 @@ fn rewrite_refs_in_segment(text: &str, mapping: &HashMap<usize, usize>) -> Strin
 /// string inside them remains literal content.
 fn rewrite_tokens(text: &str, mapping: &HashMap<usize, usize>) -> String {
     let mut rewritten = String::with_capacity(text.len());
+    let mut missing_capture = false;
     for token in tokenize_markdown(text) {
         match token {
             Token::Text(segment) => {
-                rewritten.push_str(&rewrite_refs_in_segment(segment, mapping));
+                if let Some(replacement) = rewrite_refs_in_segment(segment, mapping) {
+                    rewritten.push_str(&replacement);
+                } else {
+                    missing_capture = true;
+                    rewritten.push_str(segment);
+                }
             }
             other => push_original_token(&other, &mut rewritten),
         }
+    }
+    if missing_capture {
+        debug!(
+            operation = "rewrite_tokens",
+            "one or more footnote text segments were preserved because a capture or range was \
+             unavailable",
+        );
     }
     rewritten
 }
@@ -157,6 +149,7 @@ fn collect_reference_mapping(lines: &[String]) -> HashMap<usize, usize> {
     let mut mapping = HashMap::new();
     let mut next = 1;
     let mut fences = FenceTracker::default();
+    let mut missing_capture = false;
     for line in lines {
         let fence = fences.observe_source_line(line);
         if fence.is_fence_marker || fence.is_in_fence {
@@ -164,9 +157,16 @@ fn collect_reference_mapping(lines: &[String]) -> HashMap<usize, usize> {
         }
         for token in tokenize_markdown(line) {
             if let Token::Text(text) = token {
-                collect_reference_mapping_from_text(text, &mut mapping, &mut next);
+                missing_capture |=
+                    collect_reference_mapping_from_text(text, &mut mapping, &mut next).is_none();
             }
         }
+    }
+    if missing_capture {
+        debug!(
+            operation = "collect_reference_mapping",
+            "one or more footnote matches lacked a required capture or byte boundary",
+        );
     }
     mapping
 }
@@ -174,30 +174,29 @@ fn collect_reference_mapping(lines: &[String]) -> HashMap<usize, usize> {
 /// Adds first-seen references from a text segment to the shared mapping.
 ///
 /// Definition headers are excluded because their numbers describe definitions,
-/// not the document order in which references are encountered.
+/// not the document order in which references are encountered. Returns `None`
+/// when a match has a missing capture or unavailable byte boundary.
 fn collect_reference_mapping_from_text(
     text: &str,
     mapping: &mut HashMap<usize, usize>,
     next: &mut usize,
-) {
+) -> Option<()> {
+    let mut missing_capture = false;
     for caps in FOOTNOTE_REF_RE.captures_iter(text) {
         let Some(mat) = caps.get(0) else {
-            debug!(
-                operation = "collect_reference_mapping_from_text",
-                capture = "0",
-                "whole footnote reference match missing",
-            );
+            missing_capture = true;
             continue;
         };
-        if is_definition_like(text, &mat) {
-            continue;
+        match is_definition_like(text, &mat) {
+            Some(true) => continue,
+            Some(false) => {}
+            None => {
+                missing_capture = true;
+                continue;
+            }
         }
         let Some(number_capture) = caps.name("num") else {
-            debug!(
-                operation = "collect_reference_mapping_from_text",
-                capture = "num",
-                "required footnote reference capture missing",
-            );
+            missing_capture = true;
             continue;
         };
         let Ok(number) = number_capture.as_str().parse::<usize>() else {
@@ -209,6 +208,7 @@ fn collect_reference_mapping_from_text(
         mapping.insert(number, *next);
         *next += 1;
     }
+    (!missing_capture).then_some(())
 }
 
 /// Locates the trailing contiguous block containing footnote definitions.
@@ -221,16 +221,7 @@ fn footnote_definition_block_range(lines: &[String]) -> Option<(usize, usize)> {
             || parse_definition(line).is_some()
             || is_definition_continuation(line)
     });
-    let Some(block) = lines.get(start..end) else {
-        debug!(
-            operation = "footnote_definition_block_range",
-            start,
-            end,
-            lines = lines.len(),
-            "derived definition block range unavailable",
-        );
-        return None;
-    };
+    let block = lines.get(start..end)?;
     let leading = block
         .iter()
         .take_while(|line| is_non_definition_prefix_line(line))
@@ -251,39 +242,55 @@ fn is_non_definition_prefix_line(line: &str) -> bool {
     parse_definition(line).is_none() && !line.trim().is_empty()
 }
 
-/// Reports whether a line must be left exactly as written.
-///
-/// Fence delimiters and fenced content are literal code, and definition lines
-/// are rewritten by their own pass; rewriting either here would either corrupt
-/// code or duplicate work.
+/// Reports whether a fence or definition line must remain unchanged.
 fn is_literal_or_definition(fence: FenceObservation, is_definition_line: bool) -> bool {
     fence.is_fence_marker || fence.is_in_fence || is_definition_line
+}
+
+/// Outcome of applying reference mappings to source lines.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum MappingApplication {
+    /// The line slice and definition bitmap had matching lengths.
+    Applied,
+    /// Rewriting proceeded despite a mismatched definition bitmap.
+    AppliedWithBitmapMismatch {
+        /// Number of source lines being rewritten.
+        lines: usize,
+        /// Number of definition flags available.
+        flags: usize,
+    },
 }
 
 /// Rewrite eligible prose references while preserving definitions and fences.
 ///
 /// For example, a reference after a blockquote fence ends is rewritten, while
-/// a reference within that fence remains unchanged.
+/// a reference within that fence remains unchanged. Returns the bitmap
+/// alignment outcome for the operation boundary to report.
 fn apply_mapping_to_lines(
     lines: &mut [String],
     mapping: &HashMap<usize, usize>,
     is_definition_line: &[bool],
-) {
-    if is_definition_line.len() != lines.len() {
-        debug!(
-            operation = "apply_mapping_to_lines",
-            lines = lines.len(),
-            definition_flags = is_definition_line.len(),
-            "definition bitmap length mismatch",
-        );
-    }
+) -> MappingApplication {
+    let bitmap_matches = is_definition_line.len() == lines.len();
     let mut fences = FenceTracker::default();
     for (idx, line) in lines.iter_mut().enumerate() {
         let fence = fences.observe_source_line(line);
-        if is_literal_or_definition(fence, is_definition_line.get(idx).copied().unwrap_or(false)) {
+        let is_definition = match is_definition_line.get(idx) {
+            Some(flag) => *flag,
+            None => false,
+        };
+        if is_literal_or_definition(fence, is_definition) {
             continue;
         }
         *line = rewrite_tokens(line, mapping);
+    }
+    if bitmap_matches {
+        MappingApplication::Applied
+    } else {
+        MappingApplication::AppliedWithBitmapMismatch {
+            lines: lines.len(),
+            flags: is_definition_line.len(),
+        }
     }
 }
 
@@ -295,7 +302,18 @@ fn apply_mapping_to_lines(
 /// the references pointing at that list are left alone.
 fn plan_renumbering(lines: &[String]) -> Option<(HashMap<usize, usize>, DefinitionUpdates)> {
     let mut mapping = collect_reference_mapping(lines);
-    let definitions = collect_definition_updates(lines, &mut mapping);
+    let definitions = match collect_definition_updates(lines, &mut mapping) {
+        Ok(definitions) => definitions,
+        Err(error) => {
+            debug!(
+                operation = "plan_renumbering",
+                definition_index = error.index,
+                lines = error.lines,
+                "definition scan produced an unavailable source row",
+            );
+            return None;
+        }
+    };
 
     if mapping.is_empty() && definitions.definitions.is_empty() {
         return None;
@@ -310,35 +328,28 @@ fn plan_renumbering(lines: &[String]) -> Option<(HashMap<usize, usize>, Definiti
     Some((mapping, definitions))
 }
 
-/// Rewrites footnote labels — references and definition headers — in place.
-///
-/// This is the length-changing half of the footnote pipeline: a reference such
-/// as `[^10]` becomes `[^1]` once the distinct references are numbered by first
-/// encounter, and a definition header is rewritten from the same mapping, so
-/// both narrow the line they sit on and every pass that measures text has to run
-/// after them. [`reorder_footnotes`] settles the block afterwards; it is separate
-/// so the caller can place the two halves either side of those passes. See
-/// `process_stream_inner`.
-///
-/// The mapping is applied in full, which is what leaves the document's numbers
-/// final and lets [`reorder_footnotes`] treat every header as settled.
-/// Rewriting the references without the headers would not, because a definition
-/// header keeps the number the mapping gave the reference that pointed at it,
-/// and a header nobody referenced keeps its own — after the references have
-/// moved, the two are indistinguishable to a second scan.
-///
-/// Lines inside fenced code blocks, and the definition rows themselves, are
-/// never rewritten as references; a definition header is rewritten from its
-/// parsed parts instead.
-///
-/// The scan promotes a trailing ordered-list item whose number some reference
-/// shares into a definition header, because the two are matched by that number
-/// — a bare `error.3` and the item `3.` are one footnote — and the match only
-/// holds while the reference still carries the number it was written with.
+/// Rewrites mapped references and definition headers while keeping fenced
+/// content literal and promoting matching trailing list items when eligible.
 pub(super) fn renumber_labels(lines: &mut [String]) {
     if let Some((mapping, definitions)) = plan_renumbering(lines) {
-        apply_mapping_to_lines(lines, &mapping, &definitions.is_definition_line);
-        rewrite_definition_headers(lines, &definitions.definitions);
+        if let MappingApplication::AppliedWithBitmapMismatch { lines, flags } =
+            apply_mapping_to_lines(lines, &mapping, &definitions.is_definition_line)
+        {
+            debug!(
+                operation = "renumber_labels",
+                lines,
+                definition_flags = flags,
+                "definition bitmap does not align with source lines; available flags were applied",
+            );
+        }
+        if rewrite_definition_headers(lines, &definitions.definitions).is_err() {
+            debug!(
+                operation = "renumber_labels",
+                lines = lines.len(),
+                definitions = definitions.definitions.len(),
+                "definition rewrite plan contains an unavailable source row",
+            );
+        }
         debug!(
             references = mapping.len(),
             definitions = definitions.definitions.len(),
@@ -366,7 +377,16 @@ pub(super) fn reorder_footnotes(lines: &mut [String]) {
 
     let definitions = settled_definitions(lines);
 
-    reorder_definition_block(lines, start, end, &definitions);
+    if reorder_definition_block(lines, start, end, &definitions).is_none() {
+        debug!(
+            operation = "reorder_footnotes",
+            start,
+            end,
+            lines = lines.len(),
+            "definition reorder could not be applied because a range or segment was unavailable",
+        );
+        return;
+    }
 
     debug!(
         start,

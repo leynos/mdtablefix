@@ -16,6 +16,7 @@ use super::{
         rewrite_tokens,
     },
     DefinitionLine,
+    DefinitionLineIndexError,
     DefinitionUpdates,
     NumericCandidate,
 };
@@ -23,8 +24,8 @@ use crate::wrap::FenceTracker;
 
 /// Mutable state shared by definition scanning and candidate finalisation.
 ///
-/// The vectors are kept aligned with source rows so later passes can update
-/// headers without rewriting prose or fenced code payload.
+/// Rewrite plans retain source indices; the matching line bitmap is assembled
+/// from those plans after scanning so its alignment is checked at one boundary.
 struct DefinitionScanState<'a> {
     /// Mapping from source footnote numbers to their sequential replacements.
     mapping: &'a mut HashMap<usize, usize>,
@@ -36,8 +37,6 @@ struct DefinitionScanState<'a> {
     skip_numeric_conversion: bool,
     /// Rewrite plans for explicit and promoted definition headers.
     definitions: Vec<DefinitionLine>,
-    /// Bitmap marking source rows whose headers must not receive prose rewrites.
-    is_definition_line: Vec<bool>,
     /// Numeric-list candidates held until explicit mappings are assigned.
     numeric_candidates: Vec<NumericCandidate>,
 }
@@ -95,52 +94,17 @@ pub(in crate::footnotes::renumber) fn numeric_candidate_from_line(
     index: usize,
 ) -> Option<NumericCandidate> {
     let caps = FOOTNOTE_LINE_RE.captures(line)?;
-    let indent = caps
-        .name("indent")
-        .map_or("", |matched| matched.as_str())
-        .to_owned();
-    let Some(num_match) = caps.name("num") else {
-        debug!(
-            operation = "numeric_candidate_from_line",
-            capture = "num",
-            "required list capture missing",
-        );
-        return None;
-    };
-    let Some(rest_match) = caps.name("rest") else {
-        debug!(
-            operation = "numeric_candidate_from_line",
-            capture = "rest",
-            "required list capture missing",
-        );
-        return None;
-    };
+    let indent = caps.name("indent")?.as_str().to_owned();
+    let num_match = caps.name("num")?;
+    let rest_match = caps.name("rest")?;
     let number = num_match.as_str().parse::<usize>().ok()?;
     let rest = rest_match.as_str().to_owned();
-    let separator_start = num_match.end().saturating_add(1);
+    let separator_start = num_match.end().checked_add(1)?;
     let rest_start = rest_match.start();
     if !capture_boundaries_are_ordered(separator_start, rest_start, line.len()) {
-        debug!(
-            operation = "numeric_candidate_from_line",
-            index,
-            separator_start,
-            rest_start,
-            line_bytes = line.len(),
-            "numeric footnote capture boundaries are inconsistent",
-        );
         return None;
     }
-    let Some(whitespace) = line.get(separator_start..rest_start) else {
-        debug!(
-            operation = "numeric_candidate_from_line",
-            index,
-            separator_start,
-            rest_start,
-            line_bytes = line.len(),
-            "numeric footnote separator range unavailable",
-        );
-        return None;
-    };
+    let whitespace = line.get(separator_start..rest_start)?;
     Some(NumericCandidate {
         index,
         number,
@@ -174,16 +138,6 @@ fn collect_explicit_definition(
         state.mapping,
         state.next_number,
     ));
-    if let Some(is_definition_line) = state.is_definition_line.get_mut(index) {
-        *is_definition_line = true;
-    } else {
-        debug!(
-            operation = "collect_explicit_definition",
-            definition_index = index,
-            definition_flags = state.is_definition_line.len(),
-            "definition row missing from bitmap",
-        );
-    }
     true
 }
 
@@ -216,18 +170,8 @@ fn collect_numeric_candidate(line: &str, index: usize, state: &mut DefinitionSca
 
 /// Scans eligible lines, leaving fence contents untouched.
 fn collect_scan_updates(lines: &[String], state: &mut DefinitionScanState<'_>) {
-    if state.is_definition_line.len() != lines.len() {
-        debug!(
-            operation = "collect_scan_updates",
-            lines = lines.len(),
-            definition_flags = state.is_definition_line.len(),
-            "definition bitmap length mismatch",
-        );
-    }
-
     let mut fences = FenceTracker::default();
-    let scan_count = lines.len().min(state.is_definition_line.len());
-    for (index, line) in lines.iter().take(scan_count).enumerate() {
+    for (index, line) in lines.iter().enumerate() {
         let fence = fences.observe_source_line(line);
         if fence.is_fence_marker || fence.is_in_fence {
             continue;
@@ -256,44 +200,57 @@ fn finalize_numeric_candidates(state: &mut DefinitionScanState<'_>) {
             new_number,
             line,
         });
-        if let Some(is_definition_line) = state.is_definition_line.get_mut(candidate.index) {
-            *is_definition_line = true;
-        } else {
-            debug!(
-                operation = "finalize_numeric_candidates",
-                candidate_index = candidate.index,
-                definition_flags = state.is_definition_line.len(),
-                "numeric candidate row missing from definition bitmap",
-            );
-        }
     }
 }
 
 /// Scans `lines` for footnote definitions and numeric candidates, updating
-/// the shared reference `mapping` as numbers are assigned.
+/// the shared reference `mapping` as numbers are assigned. Returns an error if
+/// a generated definition index cannot be marked in the source-line bitmap.
 pub(in crate::footnotes::renumber) fn collect_definition_updates(
     lines: &[String],
     mapping: &mut HashMap<usize, usize>,
-) -> DefinitionUpdates {
+) -> Result<DefinitionUpdates, DefinitionLineIndexError> {
     let mut next_number = mapping.values().copied().max().unwrap_or(0) + 1;
     let numeric_list_range = footnote_block_range(lines);
-    let skip_numeric_conversion = numeric_list_range
-        .as_ref()
-        .is_some_and(|(start, _)| has_existing_footnote_block(lines, *start));
+    let skip_numeric_conversion = if let Some((start, _)) = numeric_list_range {
+        if let Some(has_definitions) = has_existing_footnote_block(lines, start) {
+            has_definitions
+        } else {
+            debug!(
+                operation = "collect_definition_updates",
+                start,
+                lines = lines.len(),
+                "numeric-list prefix range unavailable; skipping conversion",
+            );
+            true
+        }
+    } else {
+        false
+    };
     let mut state = DefinitionScanState {
         mapping,
         next_number: &mut next_number,
         numeric_list_range,
         skip_numeric_conversion,
         definitions: Vec::new(),
-        is_definition_line: vec![false; lines.len()],
         numeric_candidates: Vec::new(),
     };
     collect_scan_updates(lines, &mut state);
     finalize_numeric_candidates(&mut state);
 
-    DefinitionUpdates {
-        definitions: state.definitions,
-        is_definition_line: state.is_definition_line,
+    let mut is_definition_line = vec![false; lines.len()];
+    for definition in &state.definitions {
+        let Some(flag) = is_definition_line.get_mut(definition.index) else {
+            return Err(DefinitionLineIndexError {
+                index: definition.index,
+                lines: lines.len(),
+            });
+        };
+        *flag = true;
     }
+
+    Ok(DefinitionUpdates {
+        definitions: state.definitions,
+        is_definition_line,
+    })
 }

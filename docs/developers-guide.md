@@ -2686,7 +2686,7 @@ DOM conversion uses `collect_tables` and `collect_rows` as semantic entry
 points. Both delegate traversal to the canonical `collect_matching` walker, so
 pre-order traversal, handle cloning, and child borrowing remain consistent.
 
-### 1.4. `DefinitionScanState` (`src/footnotes/renumber/definitions/mod.rs`)
+### 1.4. `DefinitionScanState` (`src/footnotes/renumber/definitions/scan.rs`)
 
 `DefinitionScanState` accumulates the footnote-definition rewrite plan during a
 single scan over the input. It borrows the shared `(original → new)` mapping

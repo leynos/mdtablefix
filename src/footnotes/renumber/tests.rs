@@ -7,9 +7,9 @@
 use std::collections::HashMap;
 
 use rstest::rstest;
-use test_macros::traced_test;
 
 use super::{
+    MappingApplication,
     apply_mapping_to_lines,
     footnote_definition_block_range,
     numeric_candidate_from_line,
@@ -159,34 +159,22 @@ fn footnote_definition_block_range_rejects_a_continuation_without_definitions() 
     );
 }
 
-#[traced_test]
 #[test]
-fn missing_definition_flags_do_not_skip_reference_rewriting() {
+fn missing_definition_flags_are_reported_while_references_are_rewritten() {
     let mut lines = strings(&["private note text.[^7]"]);
     let mapping = HashMap::from([(7, 1)]);
 
-    apply_mapping_to_lines(&mut lines, &mapping, &[]);
+    let outcome = apply_mapping_to_lines(&mut lines, &mapping, &[]);
 
+    assert_eq!(
+        outcome,
+        MappingApplication::AppliedWithBitmapMismatch { lines: 1, flags: 0 },
+        "the fallback must be returned to the operation boundary"
+    );
     assert_eq!(
         lines,
         strings(&["private note text.[^1]"]),
         "a missing definition flag must leave the line eligible for rewriting"
-    );
-    assert!(
-        logs_contain("definition bitmap length mismatch"),
-        "a short definition bitmap must emit a debug event"
-    );
-    assert!(
-        logs_contain("lines=1"),
-        "the event must report the input line count"
-    );
-    assert!(
-        logs_contain("definition_flags=0"),
-        "the event must report the bitmap length"
-    );
-    assert!(
-        !logs_contain("private note text"),
-        "the event must not expose source content"
     );
 }
 
@@ -201,6 +189,7 @@ mod guarded_access_properties {
         super::parse_definition,
         footnote_definition_block_range,
         rewrite_refs_in_segment,
+        strings,
     };
 
     proptest! {
@@ -210,28 +199,40 @@ mod guarded_access_properties {
         ) {
             let actual = rewrite_refs_in_segment(&text, &HashMap::new());
             prop_assert_eq!(
-                actual,
-                text,
+                actual.as_deref(),
+                Some(text.as_str()),
                 "unmapped references and all other Unicode text must remain unchanged"
             );
         }
 
         #[test]
-        fn definition_ranges_start_at_a_definition_and_stay_in_bounds(
+        fn definition_ranges_contain_definitions_and_stay_in_bounds(
             lines in proptest::collection::vec(any::<String>(), 0..=24),
         ) {
             if let Some((start, end)) = footnote_definition_block_range(&lines) {
                 prop_assert!(start < end, "a returned block must be non-empty");
                 prop_assert!(end <= lines.len(), "the block end must stay in the input");
                 prop_assert!(
-                    parse_definition(&lines[start]).is_some(),
-                    "the first returned line must be a definition header"
-                );
-                prop_assert!(
                     lines[start..end].iter().any(|line| parse_definition(line).is_some()),
                     "a returned block must contain a definition"
                 );
             }
+        }
+
+        #[test]
+        fn definition_ranges_preserve_leading_blanks_before_definitions(
+            leading_blanks in 1usize..=4,
+            numbers in proptest::collection::vec(1usize..=20, 1..=6),
+        ) {
+            let mut lines = strings(&["Text"]);
+            lines.extend((0..leading_blanks).map(|_| String::new()));
+            lines.extend(numbers.iter().map(|number| format!("[^{number}]: Note")));
+
+            prop_assert_eq!(
+                footnote_definition_block_range(&lines),
+                Some((1, lines.len())),
+                "the range must retain blank lines before the definition block"
+            );
         }
     }
 }

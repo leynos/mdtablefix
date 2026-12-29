@@ -4,8 +4,6 @@
 //! boundary. Its [`scan`] child constructs rewrite plans, while the sibling
 //! [`reorder`](super::reorder) module orders their blocks.
 
-use tracing::debug;
-
 use super::{is_definition_continuation, parse_definition};
 use crate::wrap::FenceTracker;
 
@@ -28,6 +26,15 @@ pub(super) struct DefinitionLine {
     /// Fully rewritten line, including any leading indent and prefix, ready
     /// to be stored back into `lines[index]`.
     pub(super) line: String,
+}
+
+/// A rewrite plan refers to a source row outside the original line slice.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct DefinitionLineIndexError {
+    /// Zero-based row requested by the rewrite plan.
+    pub(super) index: usize,
+    /// Number of source rows available to the plan.
+    pub(super) lines: usize,
 }
 
 /// Buffered numeric-list line that may become a footnote definition.
@@ -74,53 +81,42 @@ pub(super) struct DefinitionUpdates {
 /// wrapped continuation text, but stops at the next `[^n]:` definition header
 /// or any other non-continuation content. Shared with the sibling
 /// [`reorder`](super::reorder) module so segment boundaries are computed
-/// identically during scanning and reordering.
-pub(super) fn definition_segment_end(lines: &[String], start: usize, block_end: usize) -> usize {
-    let mut idx = start + 1;
-    while idx < block_end && should_absorb_segment_row(lines, idx, block_end) {
-        idx += 1;
+/// identically during scanning and reordering. Returns `None` when the supplied
+/// range or a derived source row is unavailable.
+pub(super) fn definition_segment_end(
+    lines: &[String],
+    start: usize,
+    block_end: usize,
+) -> Option<usize> {
+    if start >= block_end || block_end > lines.len() {
+        return None;
     }
-    idx
+    let mut idx = start.checked_add(1)?;
+    while idx < block_end && should_absorb_segment_row(lines, idx, block_end)? {
+        idx = idx.checked_add(1)?;
+    }
+    Some(idx)
 }
 
 /// Checks whether a row belongs to the current definition's continuation.
-fn should_absorb_segment_row(lines: &[String], index: usize, block_end: usize) -> bool {
-    let Some(line) = lines.get(index) else {
-        debug!(
-            operation = "definition_segment_end",
-            index,
-            block_end,
-            lines = lines.len(),
-            "definition segment row unavailable",
-        );
-        return false;
-    };
+fn should_absorb_segment_row(lines: &[String], index: usize, block_end: usize) -> Option<bool> {
+    let line = lines.get(index)?;
     if parse_definition(line).is_some() {
-        return false;
+        return Some(false);
     }
     if is_definition_continuation(line) {
-        return true;
+        return Some(true);
     }
-    line.trim().is_empty() && blank_row_connects_segment(lines, index, block_end)
+    Some(line.trim().is_empty() && blank_row_connects_segment(lines, index, block_end)?)
 }
 
 /// Reports whether a blank row separates continuation text from a new header.
-fn blank_row_connects_segment(lines: &[String], index: usize, block_end: usize) -> bool {
-    let next_index = index + 1;
+fn blank_row_connects_segment(lines: &[String], index: usize, block_end: usize) -> Option<bool> {
+    let next_index = index.checked_add(1)?;
     if next_index >= block_end {
-        return true;
+        return Some(true);
     }
-    let Some(next) = lines.get(next_index) else {
-        debug!(
-            operation = "definition_segment_end",
-            index = next_index,
-            block_end,
-            lines = lines.len(),
-            "next definition segment row unavailable",
-        );
-        return false;
-    };
-    parse_definition(next).is_none()
+    Some(parse_definition(lines.get(next_index)?).is_none())
 }
 
 /// Collects the definition headers of a document whose labels are already
@@ -156,20 +152,30 @@ pub(super) fn settled_definitions(lines: &[String]) -> Vec<DefinitionLine> {
 
 /// Applies the rewrite plan in `definitions` to `lines`, replacing each
 /// `lines[definition.index]` with `definition.line`. Other rows are left
-/// untouched.
-pub(super) fn rewrite_definition_headers(lines: &mut [String], definitions: &[DefinitionLine]) {
+/// untouched. Returns an error before mutation if any source row is unavailable.
+pub(super) fn rewrite_definition_headers(
+    lines: &mut [String],
+    definitions: &[DefinitionLine],
+) -> Result<(), DefinitionLineIndexError> {
+    let line_count = lines.len();
     for definition in definitions {
-        if let Some(line) = lines.get_mut(definition.index) {
-            line.clone_from(&definition.line);
-        } else {
-            debug!(
-                operation = "rewrite_definition_headers",
-                definition_index = definition.index,
-                lines = lines.len(),
-                "definition row unavailable for rewrite",
-            );
+        if lines.get(definition.index).is_none() {
+            return Err(DefinitionLineIndexError {
+                index: definition.index,
+                lines: line_count,
+            });
         }
     }
+    for definition in definitions {
+        let line = lines
+            .get_mut(definition.index)
+            .ok_or(DefinitionLineIndexError {
+                index: definition.index,
+                lines: line_count,
+            })?;
+        line.clone_from(&definition.line);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

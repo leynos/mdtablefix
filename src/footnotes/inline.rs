@@ -5,7 +5,7 @@
 
 use std::sync::LazyLock;
 
-use regex::{Captures, Match, Regex};
+use regex::{Captures, Regex};
 use tracing::debug;
 
 /// Matches punctuation followed by a bare numeric reference in prose.
@@ -62,36 +62,17 @@ struct InlineFootnote<'a> {
 /// Copies the named captures needed to rebuild an inline footnote reference.
 ///
 /// Keeping these slices borrowed from the regex match avoids changing text
-/// while the replacement callback is still deciding how to render it.
+/// while the replacement callback is still deciding how to render it. Returns
+/// `None` when a required named capture is unavailable, so the caller can keep
+/// the original match intact.
 #[inline]
-fn capture_parts<'a>(caps: &'a Captures<'a>) -> InlineFootnote<'a> {
-    InlineFootnote {
-        pre: capture_or_empty(caps, "pre"),
-        punc: capture_or_empty(caps, "punc"),
-        style: capture_or_empty(caps, "style"),
-        num: capture_or_empty(caps, "num"),
-        boundary: capture_or_empty(caps, "boundary"),
-    }
-}
-
-/// Reads a required regex group, reporting a broken pattern contract.
-fn capture_or_empty<'h>(caps: &Captures<'h>, name: &'static str) -> &'h str {
-    required_capture(caps, name, "capture_parts").map_or("", |matched| matched.as_str())
-}
-
-/// Reads a named capture and logs when a pattern contract is broken.
-fn required_capture<'h>(
-    caps: &Captures<'h>,
-    name: &'static str,
-    operation: &'static str,
-) -> Option<Match<'h>> {
-    caps.name(name).or_else(|| {
-        debug!(
-            operation,
-            capture = name,
-            "required inline footnote capture missing",
-        );
-        None
+fn capture_parts<'a>(caps: &'a Captures<'a>) -> Option<InlineFootnote<'a>> {
+    Some(InlineFootnote {
+        pre: caps.name("pre")?.as_str(),
+        punc: caps.name("punc")?.as_str(),
+        style: caps.name("style")?.as_str(),
+        num: caps.name("num")?.as_str(),
+        boundary: caps.name("boundary")?.as_str(),
     })
 }
 
@@ -129,23 +110,14 @@ fn colon_footnote_parts<'h>(
     matched: &'h str,
     match_start: usize,
 ) -> Option<ColonFootnoteParts<'h>> {
-    let number = required_capture(caps, "num", "rewrite_colon_footnote")?;
-    let style = required_capture(caps, "style", "rewrite_colon_footnote")?;
+    let number = caps.name("num")?;
+    let style = caps.name("style")?;
     let style_start = style.start() - match_start;
-    let pre = required_capture(caps, "pre", "rewrite_colon_footnote")?;
-    let colons = required_capture(caps, "colons", "rewrite_colon_footnote")?;
-    let boundary = required_capture(caps, "boundary", "rewrite_colon_footnote")?;
+    let pre = caps.name("pre")?;
+    let colons = caps.name("colons")?;
+    let boundary = caps.name("boundary")?;
     let pre = pre.as_str();
-    let Some(captured_gap) = matched.get(pre.len()..style_start) else {
-        debug!(
-            operation = "rewrite_colon_footnote",
-            start = pre.len(),
-            end = style_start,
-            matched_bytes = matched.len(),
-            "inline footnote capture range unavailable",
-        );
-        return None;
-    };
+    let captured_gap = matched.get(pre.len()..style_start)?;
     let gap = if pre.is_empty() {
         captured_gap
     } else if pre.chars().last().is_some_and(char::is_alphanumeric) {
@@ -180,25 +152,63 @@ fn rewrite_colon_footnote<'h>(
     ))
 }
 
+/// Uses a rewritten match when available and otherwise retains the source text.
+fn rewrite_or_preserve_match(matched: &str, rewrite: Option<String>) -> (String, bool) {
+    match rewrite {
+        Some(replacement) => (replacement, false),
+        None => (matched.to_owned(), true),
+    }
+}
+
 /// Convert inline numeric references into Markdown footnote syntax.
 pub(super) fn convert_inline(text: &str) -> String {
-    let out = INLINE_FN_RE.replace_all(text, |caps: &Captures| build_footnote(capture_parts(caps)));
-    COLON_FN_RE
+    let mut inline_fallback = false;
+    let out = INLINE_FN_RE
+        .replace_all(text, |caps: &Captures| {
+            let Some(whole) = caps.get(0) else {
+                inline_fallback = true;
+                return String::new();
+            };
+            let matched = whole.as_str();
+            let rewrite = capture_parts(caps).map(build_footnote);
+            let (replacement, used_fallback) = rewrite_or_preserve_match(matched, rewrite);
+            inline_fallback |= used_fallback;
+            replacement
+        })
+        .into_owned();
+    if inline_fallback {
+        debug!(
+            operation = "convert_inline",
+            pattern = "punctuation_reference",
+            "one or more inline footnote matches were preserved because a required capture was \
+             unavailable",
+        );
+    }
+
+    let mut colon_fallback = false;
+    let rewritten = COLON_FN_RE
         .replace_all(&out, |caps: &Captures| {
             let Some(whole) = caps.get(0) else {
-                debug!(
-                    operation = "convert_inline",
-                    capture = "0",
-                    "whole inline footnote match missing",
-                );
+                colon_fallback = true;
                 return String::new();
             };
             let matched = whole.as_str();
             let match_start = whole.start();
-            rewrite_colon_footnote(caps, matched, match_start)
-                .unwrap_or_else(|| matched.to_string())
+            let rewrite = rewrite_colon_footnote(caps, matched, match_start);
+            let (replacement, used_fallback) = rewrite_or_preserve_match(matched, rewrite);
+            colon_fallback |= used_fallback;
+            replacement
         })
-        .into_owned()
+        .into_owned();
+    if colon_fallback {
+        debug!(
+            operation = "convert_inline",
+            pattern = "colon_reference",
+            "one or more inline footnote matches were preserved because captures or a capture \
+             range were unavailable",
+        );
+    }
+    rewritten
 }
 
 /// Determine whether a string is the prefix of an ATX heading.
