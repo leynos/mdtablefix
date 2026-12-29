@@ -3,7 +3,7 @@
 //! This module is compiled only under the `bench-internals` feature so
 //! [`benches/wrap_observer.rs`](../../benches/wrap_observer.rs) can measure the
 //! observer-disabled (`ObserverHandle` is `None`) domain path against the
-//! [`TracingObserver`](super::tracing_adapter::TracingObserver) path with no
+//! `TracingObserver` path with no
 //! DEBUG or TRACE subscriber installed. Nothing here is part of the public API
 //! or compiled into production builds.
 //!
@@ -28,7 +28,7 @@ pub fn wrap_without_observer(text: &str, width: usize) -> Vec<String> {
     wrap_preserving_code_observed(text, width, &mut None)
 }
 
-/// Wraps `text` through [`TracingObserver`] while no DEBUG or TRACE subscriber
+/// Wraps `text` through `TracingObserver` while no DEBUG or TRACE subscriber
 /// is installed, exercising the library boundary's disabled-tracing path.
 #[must_use]
 pub fn wrap_with_tracing_observer(text: &str, width: usize) -> Vec<String> {

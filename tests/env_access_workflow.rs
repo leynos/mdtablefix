@@ -331,3 +331,26 @@ fn a_step_runs_the_test_suite_unconditionally() {
 // this file's own directory, `tests/`.
 #[path = "env_access_workflow/forms.rs"]
 mod forms;
+
+/// The first blocking lint run must have its driver installed from a fixed revision.
+#[test]
+fn pinned_whitaker_install_precedes_lint() -> Result<()> {
+    let workflow = workflow()?;
+    let gate = job(&workflow, GATE_JOB)?;
+    let steps = steps(gate, GATE_JOB)?;
+    let before_lint = steps
+        .iter()
+        .filter_map(Value::as_mapping)
+        .take_while(|step| !runs_command(step, LINT_COMMAND) || non_blocking(step).is_some());
+    let installer = "leynos/shared-actions/.github/actions/install-whitaker";
+    let has_pinned_step = before_lint
+        .filter(|step| uses_action(step, installer) && non_blocking(step).is_none())
+        .filter_map(|step| step.get(Value::from("uses")).and_then(Value::as_str))
+        .filter_map(|uses| uses.split_once('@'))
+        .any(|(_, pin)| pin.len() == 40 && pin.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    ensure!(
+        has_pinned_step,
+        "expected unconditional SHA-pinned {installer} before lint"
+    );
+    Ok(())
+}

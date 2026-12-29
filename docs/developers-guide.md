@@ -343,10 +343,19 @@ rendering and renumbering retain their own state.
   idiom. `tests/static_regex_lint.rs` exercises every supported form.
   Contributors must install ripgrep locally; Continuous Integration (CI)
   installs the pinned version before running the lint gate.
-- `lint`: Runs `check-static-regexes` and then the canonical workspace-wide
-  command
-  `cargo clippy --workspace --all-targets --all-features -- -D warnings`, so
-  both workspace packages are checked with warnings denied.
+- `lint` runs `lint-clippy`, `lint-rustdoc`, and `lint-whitaker` over both
+  workspace packages with all features and warnings denied. Clippy and Whitaker
+  cover all targets. CI installs Whitaker through a commit-pinned action before
+  running the same aggregate target.
+- `lint-rustdoc` runs `cargo doc --workspace --all-features --no-deps` with
+  the development compiler flags. It appends `-D warnings` to inherited
+  `RUSTDOCFLAGS` and clears `CARGO_ENCODED_RUSTDOCFLAGS`, which would otherwise
+  take precedence. This checks links and markup without generating dependency
+  documentation. Doctests remain part of `make test`.
+- `tests/env_access_policy/workspace.rs` checks workspace membership and lint
+  inheritance. On Unix it runs the aggregate target with stand-ins for Cargo
+  and Whitaker to check arguments and failure propagation without compiling.
+  `tests/env_access_workflow.rs` checks the installer pin and step order.
 
 `src/lib.rs`:
 

@@ -298,7 +298,7 @@ impl FenceTracker {
 
     /// Check whether the tracker is currently inside a fenced block.
     ///
-    /// The answer is [`plan::fenced`]'s, not a restatement of it. The planner is
+    /// This delegates to `crate::fences::plan::fenced`. The planner is
     /// proved against `spec_fenced`, and the driver's two routing answers are
     /// that specification read at the depths before and after a line — so routing
     /// a line through this function is what makes the specification's claim about

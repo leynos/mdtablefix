@@ -1,4 +1,4 @@
-.PHONY: help all clean test bench build release lint lint-clippy lint-whitaker typecheck fmt check-fmt check-ripgrep check-static-regexes check-verification-ledger check-prover-tools verus-install verus verus-selftest verus-mutation verus-fence-mutation verus-compression-mutation markdownlint nixie mutants test-workflow-contracts interrogate
+.PHONY: help all clean test bench build release lint lint-clippy lint-rustdoc lint-whitaker typecheck fmt check-fmt check-ripgrep check-static-regexes check-verification-ledger check-prover-tools verus-install verus verus-selftest verus-mutation verus-fence-mutation verus-compression-mutation markdownlint nixie mutants test-workflow-contracts interrogate
 
 APP ?= mdtablefix
 WHITAKER ?= whitaker
@@ -89,10 +89,13 @@ INTERROGATE = $(UV) tool run --from 'interrogate==$(INTERROGATE_VERSION)' interr
 interrogate: ## Enforce complete Python docstring coverage
 	$(INTERROGATE) $(INTERROGATE_TARGETS)
 
-lint: interrogate lint-clippy lint-whitaker yamllint actionlint ## Run interrogate, Clippy and the Whitaker suite with warnings denied
+lint: interrogate lint-clippy lint-rustdoc lint-whitaker yamllint actionlint ## Run workspace lints, Python docstring checks and YAML checks
 
 lint-clippy: check-static-regexes check-verification-ledger ## Run Clippy with warnings denied
 	RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }$(STANDARD_RUSTFLAGS)" $(CARGO) clippy $(CLIPPY_FLAGS)
+
+lint-rustdoc: ## Check workspace documentation with warnings denied
+	env -u CARGO_ENCODED_RUSTDOCFLAGS RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }$(STANDARD_RUSTFLAGS)" RUSTDOCFLAGS="$${RUSTDOCFLAGS:+$$RUSTDOCFLAGS }-D warnings" $(CARGO) doc --workspace --all-features --no-deps $(BUILD_JOBS)
 
 # The Dylint driver compiles the lint libraries with its own cargo, so it must
 # not inherit the cargo-level overrides that name a codegen backend or a target
