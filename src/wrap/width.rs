@@ -61,8 +61,10 @@ ensures(result => result == (used + 1 + carry <= limit));
 }
 
 verified_kernel_function! {
-/// Accumulate cached widths. An unrepresentable sum saturates above the
-/// textwrap limit, so it cannot make a full buffer appear to fit.
+/// Accumulate cached widths with saturation at `usize::MAX`.
+/// Saturation exceeds the textwrap limit only when that limit is smaller than
+/// `usize::MAX`. On 32-bit targets its `u32::MAX` cap equals `usize::MAX`, so
+/// this operation alone cannot reject an unrepresentable total at that limit.
 pub(super) fn extend(columns: usize, next: usize) -> usize;
 ensures(result =>
     columns + next <= usize::MAX ==> result == columns + next,

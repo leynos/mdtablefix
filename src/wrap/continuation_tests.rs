@@ -290,5 +290,46 @@ proptest::proptest! {
             proptest::prop_assert_eq!(output, vec![candidate.clone()],
                 "all continuation boundaries must fit the independently measured candidate");
         }
+        let below = crate::wrap::wrap_text(&lines, candidate.width() - 1);
+        let expected = vec![
+            format!("- `{}", parts[..parts.len()-1].join(" ")),
+            format!("  {}`", parts[parts.len()-1]),
+        ];
+        proptest::prop_assert_eq!(below, expected,
+            "below-fit normal joins must emit the accumulated payload and closing source line");
+    }
+}
+
+proptest::proptest! {
+    #[test]
+    fn public_tight_continuations_measure_split_unicode_sequences(
+        chunks in proptest::collection::vec(
+            proptest::collection::vec(
+                proptest::sample::select(vec!["a", "e", "\u{301}", "界", "👩", "\u{200d}", "💻", "!"]),
+                1..8,
+            ), 2..12,
+        ),
+    ) {
+        use unicode_width::UnicodeWidthStr;
+        // Every case splits an emoji across three source boundaries. The
+        // generated suffix also permits arbitrary combining and joiner seams.
+        let mut parts = vec!["👩".to_owned(), "\u{200d}".to_owned(), "💻".to_owned()];
+        parts.extend(chunks.iter().map(|part| part.concat()));
+        let payload = parts.concat();
+        let candidate = format!("- `{payload}`");
+        let mut lines = vec!["- `".to_owned()];
+        lines.extend(parts.iter().map(|part| format!("  {part}")));
+        lines.push("  `".to_owned());
+        proptest::prop_assert!(parts.len() >= 5, "exercise multiple payload boundaries");
+        proptest::prop_assert!("👩\u{200d}💻".width() < "👩".width() + "💻".width(),
+            "the required split emoji must make summed widths disagree");
+        for extra in [0, 1] {
+            let output = crate::wrap::wrap_text(&lines, candidate.width() + extra);
+            proptest::prop_assert_eq!(output, vec![candidate.clone()],
+                "tight seams must fit according to the whole emitted string");
+        }
+        let below = crate::wrap::wrap_text(&lines, candidate.width() - 1);
+        proptest::prop_assert_eq!(below, vec![format!("- `{payload}"), "  `".to_owned()],
+            "below-fit tight joins must retain the separate closing source line");
     }
 }
