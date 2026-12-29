@@ -337,10 +337,16 @@ fixture evidence does not establish whole-document idempotence. The
 encounter-order and contiguous-block obligations in
 [issue #490](https://github.com/leynos/mdtablefix/issues/490) remain open.
 
-To challenge the production contract, exchange the two fields returned by
-`order_key` and run `make verus`. Both key postconditions must fail. Restore
-the fields before rerunning the proof. Raw identifiers are already gone at this
-stage, so the negative control uses original source order.
+The public conversion tests also check bare references inside fenced code,
+including quoted blocks and indented payloads. Inline conversion observes each
+source line with a shared `FenceTracker` before tokenizing prose. This
+exercises the native delivery of fence observations to the inline pass.
+
+Exchanging the two fields returned by `order_key` in an isolated copy caused
+`make verus` to reject both key postconditions. Restore the original field
+order before rerunning the proof. This negative control challenges the key
+contract only. The abstract replay theorem assumes sorted input and does not
+establish that native sorting produces it.
 
 ## Executable evidence
 

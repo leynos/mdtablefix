@@ -16,7 +16,10 @@ use lists::convert_block;
 use renumber::{renumber_labels, reorder_footnotes};
 use tracing::debug;
 
-use crate::textproc::{Token, push_original_token, tokenize_markdown};
+use crate::{
+    textproc::{Token, push_original_token, tokenize_markdown},
+    wrap::FenceTracker,
+};
 
 /// Removes leading blockquote markers and their surrounding whitespace.
 ///
@@ -61,7 +64,10 @@ fn map_footnote_lines(lines: &[String], apply: impl FnOnce(&mut [String])) -> Ve
     out
 }
 
-/// Rewrite bare numeric references as Markdown footnote references.
+/// Rewrite bare numeric references in prose outside fenced code blocks.
+///
+/// For example, `note.7` becomes `note.[^7]` in prose and stays unchanged
+/// between matching fence delimiters.
 ///
 /// This is the length-changing half of [`convert_footnotes`]: a reference such
 /// as `docs.1` grows into `docs.[^1]`, so any pass that measures text — the table
@@ -100,7 +106,14 @@ fn convert_inline_footnotes_inner(
 ) -> Vec<String> {
     let mut out = Vec::with_capacity(lines.len());
 
+    // Per-line tokenization cannot see a fence opened on a previous line.
+    let mut fences = FenceTracker::default();
     for (index, line) in lines.iter().enumerate() {
+        let fence = fences.observe_source_line(line);
+        if fence.is_fence_marker || fence.is_in_fence {
+            out.push(line.clone());
+            continue;
+        }
         if setext_text_lines.is_some_and(|setext_lines| setext_lines[index])
             || is_atx_heading_prefix(line)
         {

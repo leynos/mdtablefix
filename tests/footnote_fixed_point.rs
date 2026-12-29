@@ -147,3 +147,25 @@ fn continuation_references_retain_their_targets_across_passes() {
         }
     }
 }
+
+#[rstest]
+#[case::bare("```rust\nnote.7\n```")]
+#[case::quoted("> ~~~\n> note.7\n> ~~~rust\n> note.8\n> ~~~")]
+#[case::continuation("```\n    note.7\n    note.8\n```")]
+fn fenced_bare_references_are_preserved(#[case] block: &str) {
+    let source = block.lines().map(String::from).collect::<Vec<_>>();
+    assert_eq!(
+        convert_footnotes(&source),
+        source,
+        "public conversion must preserve fenced text in {block:?}"
+    );
+    let mut with_prose = source.clone();
+    with_prose.push("note.7".to_owned());
+    let mut expected = source;
+    expected.push("note.[^1]".to_owned());
+    assert_eq!(
+        convert_footnotes(&with_prose),
+        expected,
+        "prose after the closing marker must still convert and renumber"
+    );
+}
