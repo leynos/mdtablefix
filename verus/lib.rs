@@ -8,6 +8,11 @@ use vstd::prelude::*;
 
 verus! {
 
+#[path = "../src/io/boundary.rs"]
+pub mod production_boundary;
+
+pub mod boundary_spec;
+
 #[path = "../src/classify_kernel.rs"]
 pub mod production_classify;
 
