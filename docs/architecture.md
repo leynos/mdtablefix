@@ -638,6 +638,18 @@ allocating or decoding the payload. The
 [verification ledger](verification.md#inline-whitespace-boundaries) records the
 adapter contracts and scope of these guarantees.
 
+### Paragraph line boundaries
+
+The private `wrap::paragraph::reparse` kernel serves the paragraph writer and
+the line reader. The writer supplies a measured body and the selected first or
+continuation prefix. The kernel concatenates them and provides the canonical
+two-space marker for lines ending a hard-break segment. The reader checks the
+ASCII suffix before trimming. Deferred tail selection uses the same kernel for
+the narrow all-space prefix test. Prefix discovery and structural
+classification remain with the block parser. The
+[verification ledger](verification.md#paragraph-reparse) describes the
+conditional round trip.
+
 ### Tokenizer flow
 
 The inline tokenizer still iterates over the source string lazily, so no

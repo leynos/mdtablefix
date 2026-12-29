@@ -33,7 +33,8 @@ impl ParagraphWriter<'_> {
             self.out.push(line.prefix.to_string());
             return;
         };
-        self.out.push(format!("{}{first_line}", line.prefix));
+        self.out
+            .push(super::reparse::prefixed(&line.prefix, &first_line));
 
         let continuation_prefix =
             continuation_prefix_for(line.prefix.as_ref(), false, line.outer_prefix.as_deref());
@@ -89,7 +90,7 @@ impl ParagraphWriter<'_> {
         self.out.extend(
             wrap_preserving_code(tail_segment, available)
                 .into_iter()
-                .map(|tail_line| format!("{continuation_prefix}{tail_line}")),
+                .map(|tail_line| super::reparse::prefixed(continuation_prefix, &tail_line)),
         );
         if let Some(last_line) = self.out.last_mut() {
             last_line.push_str(marker);
@@ -106,7 +107,7 @@ impl ParagraphWriter<'_> {
         if let Some(last) = self.out.last_mut()
             && trailing_hard_break_marker_len(last) == 0
         {
-            last.push_str("  ");
+            *last = super::reparse::with_break(std::mem::take(last));
         }
     }
 
