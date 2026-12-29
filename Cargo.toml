@@ -65,7 +65,7 @@ html5ever = "0.39.0"
 # because `RcDom` implements `TreeSink` from that shared `markup5ever` line.
 markup5ever_rcdom = "0.39.0"
 textwrap = "0.16.2"
-metrics = "0.24"
+metrics = "0.25"
 # Domain error enums for the binary's file-selection tree. `AGENTS.md` mandates
 # a concrete error type over an opaque one, and `thiserror` derives the
 # `Display` impl that keeps the diagnostics in one place we own.
