@@ -108,7 +108,11 @@ pub(crate) enum LiteralLine {
 impl LiteralTracker {
     /// Reuse the wrapper's continuation window so a completed definition
     /// leaves no paragraph that would suppress a following standalone tag.
-    fn definition_line(&mut self, inner: &str) -> bool {
+    fn definition_line(&mut self, inner: &str, depth: usize) -> bool {
+        // A definition-shaped line cannot interrupt an existing paragraph.
+        if self.prose_depth == Some(depth) {
+            return false;
+        }
         let matcher = LinkReferenceMatcher::production();
         if self.links.observe_next_line(inner, matcher)
             == Some(LinkTitleWindowOutcome::EmitVerbatim)
@@ -136,7 +140,7 @@ impl LiteralTracker {
             self.tables = TableExtent::default();
             return LiteralLine::Fence;
         }
-        if self.tables.contains(line) || self.definition_line(inner) {
+        if self.tables.contains(line) || self.definition_line(inner, depth) {
             self.prose_depth = None;
             return LiteralLine::Markdown;
         }

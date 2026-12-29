@@ -98,19 +98,30 @@ fn restore_body(out: &mut Vec<String>, original: &str, container: &str, body: &[
         return;
     }
     for line in body {
-        let indent = structural_content_indent(line, line);
-        if indent < before || line.trim().is_empty() {
-            out.push(line.clone());
-        } else if let Some(payload) = line.get(before..).filter(|_| {
-            line.as_bytes()
-                .iter()
-                .take(before)
-                .all(|byte| *byte == b' ')
-        }) {
-            out.push(format!("{}{payload}", " ".repeat(after)));
+        if let Some((overhang, payload)) = split_item_indent(line, before) {
+            out.push(format!("{}{payload}", " ".repeat(after + overhang)));
         } else {
-            let padding = " ".repeat(after + (indent - before));
-            out.push(format!("{padding}{}", line.trim_start_matches([' ', '\t'])));
+            out.push(line.clone());
         }
     }
+}
+
+/// Split at the first tab stop or space that reaches the item's content column.
+/// For example, two tabs at column three leave one space and one literal tab.
+fn split_item_indent(line: &str, required: usize) -> Option<(usize, &str)> {
+    if line.trim().is_empty() {
+        return None;
+    }
+    let mut column = 0;
+    for (offset, byte) in line.bytes().enumerate() {
+        match byte {
+            b' ' => column += 1,
+            b'\t' => column += 4 - column % 4,
+            _ => return None,
+        }
+        if column >= required {
+            return Some((column - required, line.get(offset + 1..)?));
+        }
+    }
+    None
 }

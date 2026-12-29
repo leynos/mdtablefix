@@ -295,3 +295,54 @@ proptest! {
         prop_assert_eq!(mdtablefix::process_stream_opts(&once, opts), once);
     }
 }
+
+/// The first tab crosses the old three-column prefix. Only its last space
+/// belongs to the payload, together with every subsequent tab.
+fn tabbed_item(tabs: usize) -> Transformation {
+    let literal = "\t".repeat(tabs);
+    Transformation {
+        source: numbered_block(10, 1).replace("   wait", &format!("\t{literal}wait")),
+        expected: numbered_block(10, 10).replace("    wait", &format!("     {literal}wait")),
+    }
+}
+
+#[test]
+fn growing_marker_keeps_payload_tabs() { check_twice(tabbed_item(1)); }
+
+/// A blank line allows a real definition to precede a standalone HTML block.
+fn definition_boundary(boundary: bool, label: usize) -> Transformation {
+    let separator = if boundary { "\n\n" } else { "\n" };
+    let source = format!("paragraph{separator}[foo{label}]: /url\n<custom>\nwait...\n</custom>\n");
+    let expected = if boundary {
+        source.clone()
+    } else {
+        source.replace("...", "…")
+    };
+    Transformation { source, expected }
+}
+
+#[rstest]
+#[case::paragraph(false)]
+#[case::definition(true)]
+fn definition_requires_a_block_boundary(#[case] boundary: bool) {
+    check_twice(definition_boundary(boundary, 1));
+}
+
+proptest! {
+    #[test]
+    fn raw_payload_and_definition_boundaries_are_stable(
+        tabs in 1_usize..12,
+        boundary in any::<bool>(),
+        label in 1_usize..1000,
+    ) {
+        let opts = mdtablefix::Options {
+            wrap: true, renumber: true, ellipsis: true, ..Default::default()
+        };
+        for case in [tabbed_item(tabs), definition_boundary(boundary, label)] {
+            let input: Vec<_> = case.source.lines().map(str::to_owned).collect();
+            let once = mdtablefix::process_stream_opts(&input, opts);
+            prop_assert_eq!(once.join("\n"), case.expected.trim_end());
+            prop_assert_eq!(mdtablefix::process_stream_opts(&once, opts), once);
+        }
+    }
+}
