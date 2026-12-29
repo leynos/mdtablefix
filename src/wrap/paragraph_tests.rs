@@ -186,44 +186,46 @@ fn wrap_with_prefix_uses_continuation_prefix_on_wrapped_lines() {
     assert_eq!(out, vec!["> alpha beta".to_owned(), "  gamma".to_owned()]);
 }
 
+struct PrefixLineCase {
+    width: usize,
+    prefix: &'static str,
+    rest: &'static str,
+    continuation: PrefixContinuation<'static>,
+    expected: &'static str,
+}
+
 #[rstest]
-#[case::plain_list(
-    14,
-    "- [ ] ",
-    "alpha beta",
-    PrefixContinuation::Indent,
-    "- [ ] alpha\n      beta"
-)]
-#[case::repeated_quote(
-    10,
-    "> ",
-    "alpha beta gamma",
-    PrefixContinuation::RepeatWhole,
-    "> alpha\n> beta\n> gamma"
-)]
-#[case::quoted_list(
-    10,
-    "> - ",
-    "alpha beta gamma",
-    PrefixContinuation::RepeatOuter(Cow::Borrowed("> ")),
-    "> - alpha\n>   beta\n>   gamma"
-)]
-fn handle_prefix_line_can_repeat_or_change_the_continuation_prefix(
-    #[case] width: usize,
-    #[case] prefix: &str,
-    #[case] rest: &str,
-    #[case] continuation: PrefixContinuation<'static>,
-    #[case] expected: &str,
-) {
+#[case::plain_list(PrefixLineCase {
+    width: 14,
+    prefix: "- [ ] ",
+    rest: "alpha beta",
+    continuation: PrefixContinuation::Indent,
+    expected: "- [ ] alpha\n      beta",
+})]
+#[case::repeated_quote(PrefixLineCase {
+    width: 10,
+    prefix: "> ",
+    rest: "alpha beta gamma",
+    continuation: PrefixContinuation::RepeatWhole,
+    expected: "> alpha\n> beta\n> gamma",
+})]
+#[case::quoted_list(PrefixLineCase {
+    width: 10,
+    prefix: "> - ",
+    rest: "alpha beta gamma",
+    continuation: PrefixContinuation::RepeatOuter(Cow::Borrowed("> ")),
+    expected: "> - alpha\n>   beta\n>   gamma",
+})]
+fn handle_prefix_line_can_repeat_or_change_the_continuation_prefix(#[case] case: PrefixLineCase) {
     let mut out = Vec::new();
-    let mut writer = ParagraphWriter::new(&mut out, width);
+    let mut writer = ParagraphWriter::new(&mut out, case.width);
     let mut state = ParagraphState::default();
     writer.handle_prefix_line(
         &mut state,
         &PrefixLine {
-            prefix: Cow::Borrowed(prefix),
-            rest,
-            continuation,
+            prefix: Cow::Borrowed(case.prefix),
+            rest: case.rest,
+            continuation: case.continuation,
         },
     );
     // The list cases spill onto a continuation line, so their emission is
@@ -233,8 +235,10 @@ fn handle_prefix_line_can_repeat_or_change_the_continuation_prefix(
     writer.flush_paragraph(&mut state);
     assert_eq!(
         out.join("\n"),
-        expected,
-        "unexpected continuation for {prefix:?} at width {width}",
+        case.expected,
+        "unexpected continuation for {:?} at width {}",
+        case.prefix,
+        case.width,
     );
 }
 
