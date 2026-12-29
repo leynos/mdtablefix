@@ -213,6 +213,18 @@ records each claim and its trusted boundary;
 [ADR 0011](adrs/0011-verified-normalization-core.md) documents why the proof
 scope remains a narrow production-used core.
 
+When the pass order in `process_stream_inner` or `process_lines` changes,
+update the independent inventory in `scripts/check-composition.awk` and the
+composition matrix in the ledger together. Run `make check-verification-ledger`
+to detect missing or repeated obligations. Each invocation boundary emits a
+`composition_stage` debug event. The all-enabled command test compares the
+observed sequence with the checker inventory, and rejects a reordered sequence.
+Add an event when adding a stage, and keep it beside its invocation. The
+definition stage is `finish_definitions` with an optional wrap width, including
+layout of newly folded definitions. The public no-width wrapper is not the full
+CLI stage. Order and coverage checks do not prove the obligations. Verus and
+executable tests supply separate evidence for claims.
+
 The `verified_kernel_function!` and `verified_loop_function!` macros live in
 `src/verified_kernel_macros.rs`, included by `src/classify_kernel.rs` and by
 the fence kernel. They emit one shared executable body for Cargo and Verus,

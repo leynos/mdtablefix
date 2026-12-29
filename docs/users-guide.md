@@ -492,8 +492,9 @@ numbered item in the final list is folded into a definition in the same early
 stage when a reference points at it, because the two are matched by the number
 they share. Folding the rest of the final list, and reordering the definition
 block, runs last, after the layout, because both read the document's settled
-block structure. The numbers are final by then, so that last stage leaves them
-as they are.
+block structure. With `--wrap`, a newly folded list is wrapped using the
+definition prefixes. A longer prefix can move the last word onto a continuation
+line. Without wrapping, the fold adds no line breaks.
 
 The definition block is sorted by those numbers, so it reads in the order the
 text reaches its references, and the definitions no reference reaches follow at

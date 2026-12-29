@@ -1,4 +1,4 @@
-//! Regression tests for normalization that must precede layout.
+//! Regression tests for the interaction of normalization and layout.
 
 use proptest::{prelude::*, test_runner::Config as ProptestConfig};
 
@@ -199,4 +199,61 @@ proptest! {
         prop_assert!(once.lines().all(|line| line.len() <= 80));
         prop_assert!(continuation.starts_with("    "));
     }
+}
+
+#[test]
+fn heading_led_definition_wraps_with_its_final_prefix() {
+    const MASK: u16 = 0b1011_1101;
+    let input = "aa\n-----\n1. aaaaaaaa aaaaaaa aaaaa aaaaa aa ulvzo xjx wengxki hkhta fwomiyq ow \
+                 lklc cng\n";
+    let expected = "## aa\n[^1]: aaaaaaaa aaaaaaa aaaaa aaaaa aa ulvzo xjx wengxki hkhta fwomiyq \
+                    ow lklc\n      cng\n";
+    let (once, twice) = format_twice(input, &flags_for(MASK));
+    assert_eq!(
+        once, expected,
+        "the folded prefix must count towards the width"
+    );
+    assert_eq!(
+        twice, once,
+        "the second pass must preserve the wrapped definition"
+    );
+
+    let (unwrapped, _) = format_twice(input, &flags_for(MASK & !WRAP));
+    assert_eq!(
+        unwrapped,
+        expected.replace("\n      cng", " cng"),
+        "without wrapping the definition must stay on one line"
+    );
+}
+
+#[rstest::rstest]
+#[case::unclosed(concat!(
+    "```\n## Notes\n",
+    "1. alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar\n",
+))]
+#[case::closed_heading("~~~\n## Notes\n~~~\n1. outside\n")]
+#[case::closed_list("```\n## Notes\n1. literal\n```\n")]
+fn fenced_heading_or_list_cannot_trigger_definition_layout(#[case] input: &str) {
+    for mask in [FOOTNOTES, WRAP | FOOTNOTES] {
+        let (once, twice) = format_twice(input, &flags_for(mask));
+        assert_eq!(once, input, "mask {mask} must preserve the fenced source");
+        assert_eq!(twice, input, "mask {mask} must preserve the replay");
+    }
+}
+
+/// Retain the two observed outputs until #494 and #490 settle this interaction.
+/// This witness records a divergence, not a successful fixed-point check.
+#[test]
+fn mask_43_records_the_open_footnote_classification_counterexample() {
+    let input = "|  |  |\n| --- | --- |\n| :0 |  |\n1. aa\n  aa\naa\naa  \n";
+    let flags = ["--wrap", "--renumber", "--ellipsis", "--footnotes"];
+    let (once, twice) = format_twice(input, &flags);
+    assert_eq!(
+        once, "|  |  |\n| --- | --- |\n| :[^0] |  |\n1. aa\n  aa aa aa  \n",
+        "recheck the first-pass table reference and list classification in #494",
+    );
+    assert_eq!(
+        twice, "|  |  |\n| --- | --- |\n| :[^1] |  |\n[^2]: aa\n  aa aa aa  \n",
+        "if replay now agrees, replace the #494 witness with a stability regression",
+    );
 }

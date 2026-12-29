@@ -164,9 +164,10 @@ flushing those runs, the processor performs its optional post-processing steps
 for non-table content in a fixed order: Setext heading conversion,
 code-emphasis repair, ordered-list renumbering, ellipsis replacement, and
 paragraph wrapping, and finally the footnote-definition fold, which reads the
-settled block structure and appends definition lines. Table reflow and
-paragraph wrapping consume final content, so every pass that can change cell or
-line width runs first. Thematic-break normalization stays at the binary
+settled block structure. With wrapping enabled, `footnotes::finish_definitions`
+uses the range returned by `convert_block` to lay out only newly folded
+definitions with their final prefixes. Reordering preserves the row count
+before this local layout step. Thematic-break normalization stays at the binary
 boundary because it is width-independent. Ellipsis replacement runs before
 wrapping, so line breaking is computed from the glyphs the reader will see. See
 [footnote conversion](#footnote-conversion)

@@ -12,8 +12,8 @@ mod parsing;
 mod renumber;
 
 use inline::{convert_inline, is_atx_heading_prefix};
-use lists::convert_block;
-use renumber::{renumber_labels, reorder_footnotes};
+pub(crate) use lists::finish_definitions;
+use renumber::renumber_labels;
 use tracing::debug;
 
 use crate::textproc::{Token, push_original_token, tokenize_markdown};
@@ -172,17 +172,7 @@ pub fn renumber_footnote_labels(lines: &[String]) -> Vec<String> {
 /// out.
 #[must_use]
 pub fn convert_footnote_definitions(lines: &[String]) -> Vec<String> {
-    let out = map_footnote_lines(lines, |out| {
-        convert_block(out);
-        reorder_footnotes(out);
-    });
-    debug!(
-        phase = "definitions",
-        lines_in = lines.len(),
-        lines_out = out.len(),
-        "converting footnote definitions"
-    );
-    out
+    finish_definitions(lines.to_vec(), None)
 }
 
 /// Convert bare numeric footnote references to Markdown footnote syntax.
