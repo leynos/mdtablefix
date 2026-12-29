@@ -28,7 +28,7 @@ impl ParagraphWriter<'_> {
         mut pending: PendingPrefix,
     ) -> bool {
         if pending.continuation_mode == ContinuationMode::VerbatimFlush {
-            if !pending.repeat_prefix {
+            if !pending.continuation.repeats_whole_prefix() {
                 remember_pending_indent(state, &pending);
             }
             self.out.extend(pending.original_lines);
@@ -41,14 +41,13 @@ impl ParagraphWriter<'_> {
         let prefix_line = PrefixLine {
             prefix: Cow::Owned(prefix),
             rest: rest.as_ref(),
-            repeat_prefix: pending.repeat_prefix,
-            outer_prefix: pending.outer_prefix.as_deref().map(Cow::Borrowed),
+            continuation: pending.continuation.as_borrowed(),
         };
         self.append_stable_pending_prefix(&prefix_line, pending.rest_width);
         if pending.hard_break {
             self.ensure_trailing_hard_break_on_last_line();
         }
-        if !pending.repeat_prefix {
+        if !pending.continuation.repeats_whole_prefix() {
             remember_pending_indent(state, &pending);
         }
         false
@@ -95,7 +94,6 @@ impl ParagraphWriter<'_> {
 fn remember_pending_indent(state: &mut ParagraphState, pending: &PendingPrefix) {
     state.remember_continuation_indent(continuation_prefix_for(
         pending.prefix.as_str(),
-        pending.repeat_prefix,
-        pending.outer_prefix.as_deref(),
+        &pending.continuation,
     ));
 }

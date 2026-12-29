@@ -1,27 +1,50 @@
 //! Prefix-focused wrap tests extracted to keep `tests.rs` below 400 lines.
 
+use std::borrow::Cow;
+
 use rstest::rstest;
 
-use crate::wrap::{BlockquotePrefix, prefix_line, wrap_text};
+use crate::wrap::{BlockquotePrefix, paragraph::PrefixContinuation, prefix_line, wrap_text};
 
 #[rstest]
-#[case("- item", "- ", "item", false)]
-#[case("  1. item", "  1. ", "item", false)]
-#[case("> quote", "> ", "quote", true)]
-#[case("> - item", "> - ", "item", false)]
-#[case("[^7]: note", "[^7]: ", "note", false)]
+#[case("- item", "- ", "item", PrefixContinuation::Indent)]
+#[case("  1. item", "  1. ", "item", PrefixContinuation::Indent)]
+#[case("> quote", "> ", "quote", PrefixContinuation::RepeatWhole)]
+#[case(
+    "> - item",
+    "> - ",
+    "item",
+    PrefixContinuation::RepeatOuter(Cow::Borrowed("> "))
+)]
+#[case("[^7]: note", "[^7]: ", "note", PrefixContinuation::Indent)]
+#[case(
+    "> [^7]: note",
+    "> [^7]: ",
+    "note",
+    PrefixContinuation::RepeatOuter(Cow::Borrowed("> "))
+)]
 fn prefix_line_extracts_supported_prefixes(
     #[case] input: &str,
     #[case] expected_prefix: &str,
     #[case] expected_rest: &str,
-    #[case] expected_repeat: bool,
+    #[case] expected_continuation: PrefixContinuation<'static>,
 ) {
     let blockquote = BlockquotePrefix::parse(input);
     let inner = blockquote.map_or(input, |prefix| prefix.inner());
     let prefix = prefix_line(inner, blockquote).expect("supported prefix should parse");
-    assert_eq!(prefix.prefix.as_ref(), expected_prefix);
-    assert_eq!(prefix.rest, expected_rest);
-    assert_eq!(prefix.repeat_prefix, expected_repeat);
+    assert_eq!(
+        prefix.prefix.as_ref(),
+        expected_prefix,
+        "prefix parser changed the first-line marker for {input:?}",
+    );
+    assert_eq!(
+        prefix.rest, expected_rest,
+        "prefix parser changed the content after the marker for {input:?}",
+    );
+    assert_eq!(
+        prefix.continuation, expected_continuation,
+        "prefix parser selected the wrong continuation policy for {input:?}",
+    );
 }
 
 #[rstest]
@@ -85,6 +108,52 @@ fn wrap_text_repeats_nested_blockquote_prefix() {
         input[0]
             .strip_prefix(prefix)
             .expect("original test input uses the nested blockquote prefix")
+    );
+}
+
+#[rstest]
+#[case::list(
+    "- starts `an open span\n  closes here`",
+    Some("- starts `an open span closes here`")
+)]
+#[case::footnote("[^7]: starts `an open span\n      closes here`", None)]
+// Match only the outer quote on input, then emit the list indent on overflow.
+#[case::matching_quoted_list(
+    concat!(
+        "> - starts `an open span\n",
+        "> closes here` with plenty of trailing prose to force ",
+        "the continuation prefix to appear on another line and again"
+    ),
+    Some(concat!(
+        "> - starts `an open span closes here` with plenty of trailing prose to force\n",
+        ">   the continuation prefix to appear on another line and again"
+    ))
+)]
+#[case::nested_list_in_quote("> - starts `an open span\n>   closes here`", None)]
+#[case::nested_footnote_in_quote("> [^7]: starts `an open span\n>       closes here`", None)]
+#[case::blockquote(
+    "> starts `an open span\n> closes here`",
+    Some("> starts `an open span closes here`")
+)]
+fn deferred_code_span_keeps_each_continuation_policy(
+    #[case] input: &str,
+    #[case] folded: Option<&str>,
+) {
+    // Wide indentation and nested quote markers retain the original line boundary.
+    let expected = folded.unwrap_or(input);
+    let input = input.lines().map(str::to_owned).collect::<Vec<_>>();
+    let expected = expected.lines().map(str::to_owned).collect::<Vec<_>>();
+
+    let wrapped = wrap_text(&input, 80);
+
+    assert_eq!(
+        wrapped, expected,
+        "deferred inline code changed its prefix policy for {input:?}",
+    );
+    assert_eq!(
+        wrap_text(&wrapped, 80),
+        wrapped,
+        "deferred inline code did not reach a fixed point for {input:?}",
     );
 }
 

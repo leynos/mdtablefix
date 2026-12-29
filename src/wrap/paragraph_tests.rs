@@ -15,6 +15,7 @@ use super::{
     ParagraphState,
     ParagraphWriter,
     PendingPrefix,
+    PrefixContinuation,
     PrefixLine,
     TailReflow,
     continuation_folds_tail,
@@ -185,35 +186,46 @@ fn wrap_with_prefix_uses_continuation_prefix_on_wrapped_lines() {
     assert_eq!(out, vec!["> alpha beta".to_owned(), "  gamma".to_owned()]);
 }
 
+struct PrefixLineCase {
+    width: usize,
+    prefix: &'static str,
+    rest: &'static str,
+    continuation: PrefixContinuation<'static>,
+    expected: &'static str,
+}
+
 #[rstest]
-#[case::plain_list(14, "- [ ] ", "alpha beta", false, None, "- [ ] alpha\n      beta")]
-#[case::repeated_quote(10, "> ", "alpha beta gamma", true, None, "> alpha\n> beta\n> gamma")]
-#[case::quoted_list(
-    10,
-    "> - ",
-    "alpha beta gamma",
-    false,
-    Some("> "),
-    "> - alpha\n>   beta\n>   gamma"
-)]
-fn handle_prefix_line_can_repeat_or_change_the_continuation_prefix(
-    #[case] width: usize,
-    #[case] prefix: &str,
-    #[case] rest: &str,
-    #[case] repeat_prefix: bool,
-    #[case] outer_prefix: Option<&str>,
-    #[case] expected: &str,
-) {
+#[case::plain_list(PrefixLineCase {
+    width: 14,
+    prefix: "- [ ] ",
+    rest: "alpha beta",
+    continuation: PrefixContinuation::Indent,
+    expected: "- [ ] alpha\n      beta",
+})]
+#[case::repeated_quote(PrefixLineCase {
+    width: 10,
+    prefix: "> ",
+    rest: "alpha beta gamma",
+    continuation: PrefixContinuation::RepeatWhole,
+    expected: "> alpha\n> beta\n> gamma",
+})]
+#[case::quoted_list(PrefixLineCase {
+    width: 10,
+    prefix: "> - ",
+    rest: "alpha beta gamma",
+    continuation: PrefixContinuation::RepeatOuter(Cow::Borrowed("> ")),
+    expected: "> - alpha\n>   beta\n>   gamma",
+})]
+fn handle_prefix_line_can_repeat_or_change_the_continuation_prefix(#[case] case: PrefixLineCase) {
     let mut out = Vec::new();
-    let mut writer = ParagraphWriter::new(&mut out, width);
+    let mut writer = ParagraphWriter::new(&mut out, case.width);
     let mut state = ParagraphState::default();
     writer.handle_prefix_line(
         &mut state,
         &PrefixLine {
-            prefix: Cow::Borrowed(prefix),
-            rest,
-            repeat_prefix,
-            outer_prefix: outer_prefix.map(Cow::Borrowed),
+            prefix: Cow::Borrowed(case.prefix),
+            rest: case.rest,
+            continuation: case.continuation,
         },
     );
     // The list cases spill onto a continuation line, so their emission is
@@ -221,7 +233,13 @@ fn handle_prefix_line_can_repeat_or_change_the_continuation_prefix(
     // is chosen during the flush. The repeated-quote case emits immediately and
     // is unaffected by the flush.
     writer.flush_paragraph(&mut state);
-    assert_eq!(out.join("\n"), expected);
+    assert_eq!(
+        out.join("\n"),
+        case.expected,
+        "unexpected continuation for {:?} at width {}",
+        case.prefix,
+        case.width,
+    );
 }
 
 #[test]
@@ -234,35 +252,50 @@ fn wrap_with_prefix_accounts_for_unicode_wide_prefixes() {
 
 #[test]
 fn pending_prefix_first_call_returns_original_prefix_and_marks_used() {
-    let mut pending = pending_prefix("- [ ] ", false);
+    let mut pending = pending_prefix("- [ ] ", PrefixContinuation::Indent);
 
     let prefix = pending_prefix_for_next_segment(&mut pending);
 
-    assert_eq!(prefix, "- [ ] ");
-    assert!(pending.used_prefix);
+    assert_eq!(
+        prefix, "- [ ] ",
+        "the first deferred segment keeps its marker",
+    );
+    assert!(
+        pending.used_prefix,
+        "the first segment marks the prefix as used",
+    );
 }
 
 #[test]
 fn pending_prefix_subsequent_call_returns_continuation_indent() {
-    let mut pending = pending_prefix("- [ ] ", false);
+    let mut pending = pending_prefix("- [ ] ", PrefixContinuation::Indent);
 
     let _ = pending_prefix_for_next_segment(&mut pending);
     let prefix = pending_prefix_for_next_segment(&mut pending);
 
-    assert_eq!(prefix, "      ");
-    assert!(pending.used_prefix);
+    assert_eq!(
+        prefix, "      ",
+        "later task-list segments align under the item content",
+    );
+    assert!(
+        pending.used_prefix,
+        "subsequent segments keep the prefix marked used",
+    );
 }
 
 #[test]
-fn pending_prefix_repeat_prefix_returns_original_prefix_every_time() {
-    let mut pending = pending_prefix("> ", true);
+fn pending_prefix_repeat_whole_returns_original_prefix_every_time() {
+    let mut pending = pending_prefix("> ", PrefixContinuation::RepeatWhole);
 
     let first = pending_prefix_for_next_segment(&mut pending);
     let second = pending_prefix_for_next_segment(&mut pending);
 
-    assert_eq!(first, "> ");
-    assert_eq!(second, "> ");
-    assert!(pending.used_prefix);
+    assert_eq!(first, "> ", "the first blockquote segment keeps its marker");
+    assert_eq!(second, "> ", "whole-prefix continuation repeats its marker");
+    assert!(
+        pending.used_prefix,
+        "the repeated prefix remains marked as used",
+    );
 }
 
 #[rstest]
@@ -323,15 +356,14 @@ proptest! {
     }
 }
 
-fn pending_prefix(prefix: &str, repeat_prefix: bool) -> PendingPrefix {
+fn pending_prefix(prefix: &str, continuation: PrefixContinuation<'static>) -> PendingPrefix {
     PendingPrefix {
         prefix: prefix.to_owned(),
         rest: "text".to_owned(),
         original_lines: vec![format!("{prefix}text")],
         synthetic_join_spaces: Vec::new(),
         rest_width: 74,
-        repeat_prefix,
-        outer_prefix: None,
+        continuation,
         hard_break: false,
         open_fence_len: Some(1),
         continuation_mode: ContinuationMode::Normalize,

@@ -165,10 +165,11 @@ fn try_blockquote_fast_path(
     state: &mut ParagraphState,
 ) -> bool {
     let outer_matches_pending = line.blockquote.is_some_and(|prefix| {
-        state
-            .pending_prefix
-            .as_ref()
-            .is_some_and(|pending| pending.outer_prefix.as_deref() == Some(prefix.raw_prefix()))
+        state.pending_prefix.as_ref().is_some_and(|pending| {
+            pending
+                .continuation
+                .matches_blockquote(&pending.prefix, prefix.raw_prefix())
+        })
     });
     if !outer_matches_pending || line.block_kind.is_some() {
         return false;

@@ -41,11 +41,7 @@ fn pending_continuation_text<'a>(
         return Some(line.inner);
     }
 
-    let prefix = continuation_prefix_for(
-        pending.prefix.as_str(),
-        pending.repeat_prefix,
-        pending.outer_prefix.as_deref(),
-    );
+    let prefix = continuation_prefix_for(pending.prefix.as_str(), &pending.continuation);
     if let Some(continuation) = line.original.strip_prefix(prefix.as_str()) {
         return Some(continuation);
     }
@@ -120,7 +116,8 @@ pub(super) fn handle_pending_continuation(
 
     if let Some(prefix_line) = prefix_line(line.inner, line.blockquote) {
         let matches_pending = state.pending_prefix.as_ref().is_some_and(|pending| {
-            prefix_line.repeat_prefix && pending.prefix == prefix_line.prefix.as_ref()
+            prefix_line.continuation.repeats_whole_prefix()
+                && pending.prefix == prefix_line.prefix.as_ref()
         });
         if matches_pending {
             let (text, hard_break) = line_break_parts(prefix_line.rest);

@@ -11,12 +11,13 @@ use super::{
     BlockquotePrefix,
     PrefixLine,
     block::{BULLET_RE, FOOTNOTE_RE},
+    paragraph::PrefixContinuation,
 };
 
 /// Parse a list or footnote prefix, retaining any outer blockquote prefix.
 ///
-/// The returned `PrefixLine` marks whether a prefix must repeat on subsequent
-/// lines and borrows all source slices so verbatim syntax can be reconstructed.
+/// The returned `PrefixLine` carries its continuation policy and borrows source
+/// slices so verbatim syntax can be reconstructed.
 pub(super) fn prefix_line<'a>(
     inner_content: &'a str,
     blockquote: Option<BlockquotePrefix<'a>>,
@@ -41,8 +42,9 @@ fn bullet_prefix_line<'a>(
             Cow::Owned(format!("{outer}{inner_prefix}"))
         }),
         rest,
-        repeat_prefix: false,
-        outer_prefix: outer_prefix.map(Cow::Borrowed),
+        continuation: outer_prefix.map_or(PrefixContinuation::Indent, |outer| {
+            PrefixContinuation::RepeatOuter(Cow::Borrowed(outer))
+        }),
     })
 }
 
@@ -62,8 +64,9 @@ fn footnote_prefix_line<'a>(
             outer_prefix.unwrap_or_default()
         )),
         rest,
-        repeat_prefix: false,
-        outer_prefix: outer_prefix.map(Cow::Borrowed),
+        continuation: outer_prefix.map_or(PrefixContinuation::Indent, |outer| {
+            PrefixContinuation::RepeatOuter(Cow::Borrowed(outer))
+        }),
     })
 }
 
@@ -82,7 +85,6 @@ fn blockquote_only_prefix_line<'a>(
     Some(PrefixLine {
         prefix: Cow::Borrowed(blockquote.raw_prefix()),
         rest: inner_content,
-        repeat_prefix: true,
-        outer_prefix: Some(Cow::Borrowed(blockquote.raw_prefix())),
+        continuation: PrefixContinuation::RepeatWhole,
     })
 }
