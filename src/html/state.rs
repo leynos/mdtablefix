@@ -3,13 +3,13 @@
 //! [`HtmlTableState`] keeps the inactive `Outside` case separate from
 //! `Inside { buf, depth }`, where buffered source lines and positive
 //! [`NonZeroUsize`] nesting depth travel together. The parent module's
-//! [`convert_html_tables`] helper feeds lines to this state and converts a
+//! [`super::convert_html_tables`] helper feeds lines to this state and converts a
 //! completed block through [`table_lines_to_markdown`]. It counts tags per
 //! line with [`TABLE_TAG_RE`] and [`TABLE_END_RE`]. A line that opens and closes
 //! the outermost table is buffered and converted immediately by
 //! `push_html_line`. The state does not order opening and closing tags on that
 //! line. `flush_raw` returns an unfinished block verbatim at end of input;
-//! [`convert_html_tables`] also calls it at a fence boundary. The simpler
+//! [`super::convert_html_tables`] also calls it at a fence boundary. The simpler
 //! `html_table_to_markdown` helper flushes only at end of input and does not
 //! track Markdown fences. Debug events report depth updates, conversions, and
 //! raw flushes.
