@@ -17,6 +17,46 @@ fn parse_numbered_with_tab() {
     assert_eq!(parse_numbered(line), Some((4, "	", "	", "foo")));
 }
 
+#[test]
+fn an_uncontained_parent_ends_its_shallower_child() {
+    let input = owned(&[
+        "1.    outer",
+        " 1. inner",
+        "",
+        "    sibling",
+        "",
+        "9. again",
+    ]);
+    let output = renumber_lists(&input);
+    assert_eq!(
+        output.last().map(String::as_str),
+        Some("1. again"),
+        "column four fits the child but falls short of its parent at six"
+    );
+}
+
+#[rstest::rstest]
+#[case(2, " ", 3)]
+#[case(10, " ", 4)]
+#[case(2, "\t", 4)]
+#[case(10, "     ", 4)]
+fn emitted_content_column(#[case] number: usize, #[case] sep: &str, #[case] expected: usize) {
+    assert_eq!(
+        containment::item_column(0, number, sep.as_bytes()),
+        expected,
+        "wrong column after {number}.{sep:?}"
+    );
+}
+
+#[test]
+fn leading_width_counts_scalars_and_full_tabs() {
+    assert_eq!(
+        leading_indent(" \t\u{2003}# heading"),
+        6,
+        "a tab contributes four columns"
+    );
+}
+
 /// Returns owned lines for a renumbering case.
 fn owned(lines: &[&str]) -> Vec<String> { lines.iter().map(|line| (*line).to_owned()).collect() }
 
@@ -33,38 +73,32 @@ fn renumbers_in_sequence(#[case] input: &[&str], #[case] expected: &[&str]) {
 #[test]
 fn list_state_end_lists_at_zero_clears_indent_stack_and_counters() {
     let mut state = ListState::default();
-    let _ = state.next_number(0);
-    let _ = state.next_number(0);
-    let _ = state.next_number(4);
+    let _ = state.next_number(0, " ", "item");
+    let _ = state.next_number(0, " ", "item");
+    let _ = state.next_number(4, " ", "item");
     assert!(
-        !state.indent_stack.is_empty(),
+        !state.levels.is_empty(),
         "expected content, got {:?}",
-        state.indent_stack
+        state.levels
     );
-    assert!(!state.counters.is_empty());
 
     state.end_lists_at(0);
 
-    assert!(
-        state.indent_stack.is_empty(),
-        "unexpected: {:?}",
-        state.indent_stack
-    );
-    assert!(state.counters.is_empty());
+    assert!(state.levels.is_empty(), "unexpected: {:?}", state.levels);
 }
 
 #[test]
 fn list_state_next_number_increments_and_prunes_deeper_indents() {
     let mut state = ListState::default();
-    assert_eq!(state.next_number(0), 1);
-    assert_eq!(state.next_number(0), 2);
+    assert_eq!(state.next_number(0, " ", "item"), 1);
+    assert_eq!(state.next_number(0, " ", "item"), 2);
     // A deeper indent starts its own counter at 1.
-    assert_eq!(state.next_number(4), 1);
-    assert_eq!(state.next_number(4), 2);
+    assert_eq!(state.next_number(4, " ", "item"), 1);
+    assert_eq!(state.next_number(4, " ", "item"), 2);
     // Returning to the original indent prunes the deeper one and continues
     // counting from where the outer level left off.
-    assert_eq!(state.next_number(0), 3);
-    assert!(!state.counters.contains_key(&4));
+    assert_eq!(state.next_number(0, " ", "item"), 3);
+    assert!(!state.has_list_at(4));
 }
 
 mod proptest_tests {
@@ -183,8 +217,8 @@ mod proptest_tests {
                 // Capture absence before the call: `next_number` may
                 // prune deeper counters, but the counter for `indent`
                 // itself is only removed by an earlier shallower call.
-                let was_absent = !state.counters.contains_key(&indent);
-                let returned = state.next_number(indent);
+                let was_absent = !state.has_list_at(indent);
+                let returned = state.next_number(indent, " ", "item");
                 if was_absent {
                     prop_assert_eq!(
                         returned,
@@ -204,20 +238,20 @@ mod proptest_tests {
         ) {
             let mut state = ListState::default();
             for expected in 1..=outer_count {
-                prop_assert_eq!(state.next_number(0), expected);
+                prop_assert_eq!(state.next_number(0, " ", "item"), expected);
             }
             for expected in 1..=deeper_count {
-                prop_assert_eq!(state.next_number(4), expected);
+                prop_assert_eq!(state.next_number(4, " ", "item"), expected);
             }
 
-            prop_assert_eq!(state.next_number(0), outer_count + 1);
-            prop_assert!(!state.counters.contains_key(&4));
-            prop_assert_eq!(state.counters.get(&0), Some(&(outer_count + 2)));
+            prop_assert_eq!(state.next_number(0, " ", "item"), outer_count + 1);
+            prop_assert!(!state.has_list_at(4));
+            prop_assert_eq!(state.levels.first().map(|level| level.next), Some(outer_count + 2));
         }
 
         /// `end_lists_at` ends exactly the innermost lists whose items
         /// cannot contain the block: what remains is a prefix of the old
-        /// stack whose top item contains the column, and every kept level's
+        /// stack whose every item contains the column, and every kept level's
         /// counter is unchanged.
         #[test]
         fn end_lists_at_keeps_the_prefix_that_contains_the_block(
@@ -227,21 +261,16 @@ mod proptest_tests {
             for step in steps {
                 match step {
                     Step::Item(indent, offset) => {
-                        let _ = state.next_number(indent);
-                        state.record_content_column(indent, indent + offset);
+                        let _ = state.next_number(indent, " ", "item");
+                        state.record_content_column(indent + offset);
                     }
                     Step::Block(column) => {
-                        let before = state.indent_stack.clone();
-                        let counters = state.counters.clone();
+                        let before = state.levels.clone();
                         state.end_lists_at(column);
-                        prop_assert!(before.starts_with(&state.indent_stack));
-                        if let Some(top) = state.indent_stack.last() {
-                            prop_assert!(state.content_columns[top] <= column);
-                        }
-                        for depth in &state.indent_stack {
-                            prop_assert_eq!(state.counters.get(depth), counters.get(depth));
-                        }
-                        prop_assert!(state.indent_stack.windows(2).all(|w| w[0] < w[1]));
+                        let expected = before.iter().take_while(|level| level.content <= column)
+                            .copied().collect::<Vec<_>>();
+                        prop_assert_eq!(&state.levels, &expected);
+                        prop_assert!(state.levels.windows(2).all(|w| w[0].depth < w[1].depth));
                     }
                 }
             }

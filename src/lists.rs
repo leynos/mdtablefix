@@ -1,7 +1,8 @@
 //! Ordered list renumbering utilities.
 
-use std::collections::HashMap;
+mod containment;
 
+use containment::{Level, classified_block, prefix_width, retained};
 use regex::Regex;
 use tracing::debug;
 
@@ -26,17 +27,6 @@ fn parse_numbered(line: &str) -> Option<(usize, &str, &str, &str)> {
     let sep = cap.get(2)?.as_str();
     let rest = cap.get(3)?.as_str();
     Some((indent, indent_str, sep, rest))
-}
-
-/// Returns the column where a renumbered item's content starts, in parser columns.
-///
-/// Measured on the emitted marker, `number` and its dot, because the
-/// emitted line is what a second pass reads: measuring the source marker
-/// would let `10.` becoming `2.` move a block into the item between passes.
-/// The separator follows `classify::list_content_indent`, tab stops
-/// included, so both passes agree on where an item's content starts.
-fn content_column(indent: usize, number: usize, sep: &str, rest: &str) -> usize {
-    list_content_indent(&format!("{number}.{sep}{rest}"), indent)
 }
 
 /// Rebuilds a line with `strip` columns of its indentation removed.
@@ -84,29 +74,8 @@ fn continues_paragraph(state: &ListState, line: &str) -> bool {
     })
 }
 
-/// Removes counters deeper than the current list item, optionally including its own depth.
-fn prune_deeper(
-    indent: usize,
-    inclusive: bool,
-    indent_stack: &mut Vec<usize>,
-    counters: &mut HashMap<usize, usize>,
-) {
-    while indent_stack
-        .last()
-        .is_some_and(|&d| if inclusive { d >= indent } else { d > indent })
-    {
-        if let Some(d) = indent_stack.pop() {
-            counters.remove(&d);
-        }
-    }
-}
-
 /// Measures indentation in parser columns, expanding tabs to four columns.
-fn indent_len(indent: &str) -> usize {
-    indent
-        .chars()
-        .fold(0, |acc, ch| acc + if ch == '\t' { 4 } else { 1 })
-}
+fn indent_len(indent: &str) -> usize { prefix_width(indent.as_bytes()) }
 
 /// Measures a line's leading whitespace in parser columns.
 fn leading_indent(line: &str) -> usize {
@@ -117,89 +86,64 @@ fn leading_indent(line: &str) -> usize {
     indent_len(&line[..indent_end])
 }
 
-/// Holds ordered-list counters keyed by indentation depth.
+/// Ordered levels own their counters and content columns together.
 #[derive(Default)]
 struct ListState {
-    /// Active list indentation levels ordered from outermost to innermost.
-    indent_stack: Vec<usize>,
-    /// Next item number for each active indentation level.
-    counters: HashMap<usize, usize>,
-    /// Content column of the latest item at each active indentation level.
-    ///
-    /// A block belongs to that item only when it is indented at least this
-    /// far, which is what decides whether it ends the list.
-    content_columns: HashMap<usize, usize>,
+    /// Active levels from outermost to innermost.
+    levels: Vec<Level>,
 }
 
 impl ListState {
-    /// Removes nested counters before handling a new item or paragraph restart.
-    fn prune_deeper(&mut self, indent: usize, inclusive: bool) {
-        prune_deeper(
-            indent,
-            inclusive,
-            &mut self.indent_stack,
-            &mut self.counters,
-        );
+    /// Remove levels deeper than the returning marker.
+    fn prune_deeper(&mut self, indent: usize) {
+        while self.levels.last().is_some_and(|level| level.depth > indent) {
+            self.levels.pop();
+        }
     }
 
-    /// Reports whether a list is active with its markers at exactly `indent`.
-    fn has_list_at(&self, indent: usize) -> bool { self.indent_stack.contains(&indent) }
+    /// Check for a marker at this exact depth.
+    fn has_list_at(&self, indent: usize) -> bool {
+        self.levels.iter().any(|level| level.depth == indent)
+    }
 
-    /// Allocates the next number at an indentation level, starting at one.
-    fn next_number(&mut self, indent: usize) -> usize {
-        self.prune_deeper(indent, false);
-        if self.indent_stack.last().is_none_or(|&d| d < indent) {
-            self.indent_stack.push(indent);
+    /// Resume the surviving level or start a fresh sequence at one.
+    fn next_number(&mut self, indent: usize, sep: &str, rest: &str) -> usize {
+        self.prune_deeper(indent);
+        let current = containment::number_item(&mut self.levels, indent, sep.as_bytes());
+        // Preserve the legacy classifier's handling of Unicode whitespace
+        // accepted by the regex outside the Markdown separator alphabet.
+        if !sep.bytes().all(|byte| matches!(byte, b' ' | b'\t')) {
+            let body = format!("{current}.{sep}{rest}");
+            self.record_content_column(list_content_indent(&body, indent));
         }
-        let num = self.counters.entry(indent).or_insert(1);
-        let current = *num;
-        *num += 1;
         current
     }
 
-    /// Returns the content column of the innermost active item that contains `indent`.
-    ///
-    /// Zero when no active item's content column is at or left of `indent`.
+    /// Return the deepest column containing the block within the surviving prefix.
     fn containing_content_column(&self, indent: usize) -> usize {
-        self.indent_stack
+        self.levels
             .iter()
-            .filter_map(|depth| self.content_columns.get(depth).copied())
-            .filter(|&column| column <= indent)
+            .take(retained(&self.levels, indent))
+            .map(|level| level.content)
             .max()
             .unwrap_or(0)
     }
 
-    /// Records where the latest item at `indent` starts its content.
-    fn record_content_column(&mut self, indent: usize, column: usize) {
-        self.content_columns.insert(indent, column);
+    /// Record the content column after the current item has been numbered.
+    fn record_content_column(&mut self, column: usize) {
+        if let Some(level) = self.levels.last_mut() {
+            level.content = column;
+        }
     }
 
-    /// Ends every list whose current item cannot contain a block at `column`.
-    ///
-    /// A block belongs to an item only when it is indented to the item's
-    /// content column, so a block left of that column ends the list and the
-    /// next marker at that depth starts a new one. Lists whose items do
-    /// contain the block continue. A depth with no recorded content column
-    /// is treated as ending right after its marker column.
+    /// Discard the first level that cannot contain the block and its descendants.
     fn end_lists_at(&mut self, column: usize) {
         debug!(
             column,
-            indent_depths = self.indent_stack.len(),
+            indent_depths = self.levels.len(),
             "ending ordered lists whose items cannot contain the block"
         );
-        while let Some(&depth) = self.indent_stack.last() {
-            let content = self
-                .content_columns
-                .get(&depth)
-                .copied()
-                .unwrap_or(depth + 1);
-            if content <= column {
-                break;
-            }
-            self.indent_stack.pop();
-            self.counters.remove(&depth);
-            self.content_columns.remove(&depth);
-        }
+        let _ = containment::end_lists_at(&mut self.levels, column);
     }
 
     /// Applies a non-item block at `indent` to the active lists.
@@ -213,7 +157,7 @@ impl ListState {
         if prev_blank || interrupts_paragraph(line) {
             self.end_lists_at(indent);
         } else {
-            self.prune_deeper(indent, false);
+            self.prune_deeper(indent);
         }
     }
 }
@@ -260,8 +204,7 @@ pub fn renumber_lists(lines: &[String]) -> Vec<String> {
             continue;
         }
         if let Some((indent, indent_str, sep, rest)) = parse_numbered(line) {
-            let current = state.next_number(indent);
-            state.record_content_column(indent, content_column(indent, current, sep, rest));
+            let current = state.next_number(indent, sep, rest);
             out.push(format!("{indent_str}{current}.{sep}{rest}"));
             prev_blank = false;
             prev_text = true;
@@ -271,16 +214,8 @@ pub fn renumber_lists(lines: &[String]) -> Vec<String> {
         let relative = relative_to(line, indent, state.containing_content_column(indent));
         let classified = classify_line_with_body(&relative, &ClassifyCtx::default());
         let prefix = &relative[..relative.len() - classified.body.len()];
-        if !prefix.contains('>')
-            && matches!(
-                classified.class,
-                LineClass::AtxHeading | LineClass::ThematicBreak
-            )
-        {
-            // A heading or break indented into an item is a child block of
-            // that item, so only the lists at or right of its column end
-            // (issue #450); at column 0 that is every list.
-            state.end_lists_at(indent);
+        if let Some(column) = classified_block(classified.class, prefix.contains('>'), indent) {
+            state.end_lists_at(column);
             out.push(line.clone());
             prev_blank = false;
             prev_text = false;
