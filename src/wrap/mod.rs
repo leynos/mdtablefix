@@ -18,6 +18,9 @@ mod continuation;
 
 mod fence;
 
+mod html_block;
+pub(crate) use html_block::{LiteralLine, LiteralTracker};
+
 mod inline;
 
 mod link_reference;
@@ -126,8 +129,6 @@ struct PreambleLine<'a> {
     inner: &'a str,
     /// The active blockquote nesting depth used by fence tracking.
     depth: usize,
-    /// Whether the line belongs to a Setext heading, text or underline.
-    is_setext: bool,
 }
 
 /// Remove Markdown hard-break markers while retaining whether the break was
@@ -247,12 +248,6 @@ fn handle_line_preamble(
         return true;
     }
 
-    if line.is_setext {
-        // A Setext heading passes through whole; wrapped, it is prose (#562).
-        writer.push_verbatim(state, line.original);
-        return true;
-    }
-
     false
 }
 
@@ -311,6 +306,7 @@ fn wrap_lines(lines: &[String], width: usize) -> Vec<String> {
     let mut fence_tracker = FenceTracker::default();
     let link_matcher = link_reference::LinkReferenceMatcher::production();
     let mut link_title_window = link_reference::LinkTitleWindow::default();
+    let mut html = html_block::HtmlBlock::default();
     let setext_lines = crate::headings::setext_heading_lines(lines);
 
     for (index, line) in lines.iter().enumerate() {
@@ -318,12 +314,18 @@ fn wrap_lines(lines: &[String], width: usize) -> Vec<String> {
         let current_depth = blockquote.map_or(0, |prefix| prefix.depth());
         let inner_content = blockquote.map_or(line.as_str(), |prefix| prefix.inner());
 
+        // Literal HTML may itself contain a fence marker. Only the opening
+        // line of a new block should be offered to the Markdown tracker.
+        if html.continues(line, inner_content, current_depth) {
+            writer.push_verbatim(&mut state, line);
+            continue;
+        }
+
         if handle_line_preamble(
             PreambleLine {
                 original: line,
                 inner: inner_content,
                 depth: current_depth,
-                is_setext: setext_lines.get(index).copied().unwrap_or(false),
             },
             &mut writer,
             &mut state,
@@ -331,6 +333,18 @@ fn wrap_lines(lines: &[String], width: usize) -> Vec<String> {
             link_matcher,
             &mut link_title_window,
         ) {
+            continue;
+        }
+
+        if html.opens(inner_content, current_depth, state.allows_html_tag_block()) {
+            link_title_window.observe_fence_context();
+            writer.push_verbatim(&mut state, line);
+            continue;
+        }
+
+        // An HTML opener owns any apparent Setext underline in its body.
+        if setext_lines.get(index).copied().unwrap_or(false) {
+            writer.push_verbatim(&mut state, line);
             continue;
         }
 

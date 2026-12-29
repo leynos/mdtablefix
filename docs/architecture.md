@@ -636,6 +636,55 @@ block would change its row count, the reorder is skipped with a warning.
 ordered list renumbering. It resets on headings and thematic breaks, and it
 uses paragraph boundaries to decide when numbering should restart.
 
+### HTML blocks during wrapping
+
+The wrapper shares the interrupting HTML starts (types 1 to 6) with
+`list_interrupt`. Only the wrapper admits complete standalone tags (type 7)
+outside a paragraph. Its private `HtmlBlock` tracks the opening quote depth and
+the terminating condition. Raw text, comments, processing instructions,
+declarations and CDATA include their closing line. Other tags stop before a
+blank line. Leaving the quote ends protection. A fence takes precedence over a
+new HTML opener, and active HTML takes precedence over a new fence.
+
+An HTML opener takes precedence over a possible Setext pair. List markers
+establish a content column for the block. A non-blank outdent ends that
+container before the next line is classified.
+
+For wrapping requests, `process::raw_html` replaces individual HTML blocks with
+standalone comments before processing the document. Its `LiteralTracker` shares
+the wrapper's raw-tag, fence and container rules with the break formatter. The
+marker uses the table protection prefix allocator to exclude collisions with
+source text. Only this adapter restores raw regions. A missing, altered or
+duplicated marker discards the transformed result. Keeping a single document
+invocation avoids resetting the footnote map on either side of a raw block. The
+placeholder retains the Markdown prefix, so list numbering sees each item and
+restoration retains its new marker. The list content column survives blank
+lines and nested items. List separators advance to four-column tab stops. Each
+nested quote retains the required indentation of its enclosing list item.
+Restoration adjusts structural indentation when the marker changes width. Link
+definitions and continuations use the wrapper's link-title window to identify
+the next block. The shared line classifier distinguishes completed headings and
+thematic breaks from paragraph text before a standalone type 7 tag. HTML tables
+outside protected blocks remain visible to the converter, including their cell
+markup.
+
+The preservation invariant is that each protected input line reaches the
+verbatim writer once, in order. The decision depends on regular expressions,
+quote parsing and the paragraph writer outside the verified kernel. An isolated
+proof of the end condition would leave that boundary untested.
+`tests/wrap_html_blocks.rs` checks the composition through generated raw
+blocks, all seven opening forms and command-line examples.
+
+The idempotence obligation for #692 is that wrapping a standalone raw block
+twice at the same width preserves the original sequence of lines. The domain
+includes quoted and list-contained examples with stable container prefixes. The
+executable boundary is `wrap_text` and the command pipeline from
+`process_stream_inner` through optional `format_breaks`. A Verus proof would
+also need models of the regex recognizers and marker transport. Until then,
+generated second-pass checks and CLI cases with Markdown-shaped bodies remain
+required. This obligation does not assert global idempotence for surrounding
+prose (#494).
+
 ### Tokenizer flow
 
 The inline tokenizer still iterates over the source string lazily, so no

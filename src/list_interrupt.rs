@@ -73,7 +73,7 @@ const BLOCK_TAGS: [&str; 62] = [
 ];
 
 /// Names that start a type 1 HTML block, which runs to its closing tag.
-const RAW_TAGS: [&str; 4] = ["script", "pre", "style", "textarea"];
+pub(crate) const RAW_TAGS: [&str; 4] = ["script", "pre", "style", "textarea"];
 
 /// Reports whether a line starts a block that can interrupt a paragraph.
 ///
@@ -96,7 +96,7 @@ fn is_bullet_with_content(text: &str) -> bool {
 }
 
 /// Reports whether text opens an HTML block of type 1 to 6.
-fn starts_html_block(text: &str) -> bool {
+pub(crate) fn starts_html_block(text: &str) -> bool {
     text.strip_prefix('<')
         .is_some_and(|rest| starts_declaration(rest) || starts_tag_block(rest))
 }

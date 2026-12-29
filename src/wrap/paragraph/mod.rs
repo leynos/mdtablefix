@@ -81,6 +81,11 @@ pub(super) struct ParagraphState {
 }
 
 impl ParagraphState {
+    /// A complete inline tag may open a block only outside a paragraph.
+    pub(super) fn allows_html_tag_block(&self) -> bool {
+        self.buf.is_empty() && self.pending_prefix.is_none()
+    }
+
     /// Clears the buffered paragraph state.
     ///
     /// This resets both the accumulated segments and the remembered indent.

@@ -13,7 +13,7 @@ use crate::{
         quote_depth,
         structural_content_indent,
     },
-    wrap::{BlockKind, FenceTracker, LinkReferenceMatcher, classify_residual_block},
+    wrap::{BlockKind, LinkReferenceMatcher, LiteralLine, LiteralTracker, classify_residual_block},
 };
 
 mod item_stack;
@@ -158,13 +158,12 @@ pub(crate) fn canonical_break() -> &'static str { THEMATIC_BREAK_LINE.as_str() }
 pub fn format_breaks(lines: &[String]) -> Vec<Cow<'_, str>> {
     let mut out = Vec::with_capacity(lines.len());
     // Track fenced code blocks consistently while formatting breaks.
-    let mut fences = FenceTracker::default();
+    let mut literals = LiteralTracker::default();
     let mut state = BreakLineState::new(LinkReferenceMatcher::production());
     let mut items = ItemStack::default();
 
     for line in lines {
-        let fence = fences.observe_source_line(line);
-        if fence.is_fence_marker || fence.is_in_fence {
+        if literals.observe(line) != LiteralLine::Markdown {
             state.reset();
             items.close_outdented(line);
             out.push(Cow::Borrowed(line.as_str()));

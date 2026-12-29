@@ -3,6 +3,7 @@ mod buffer;
 #[cfg(test)]
 mod code_emphasis_tests;
 mod pipeline;
+mod raw_html;
 mod table_line_protection;
 use pipeline::{convert_footnote_references, normalize_fences, walk_fences_and_tables};
 use table_line_protection::{protect_table_lines, restore_table_lines};
@@ -98,6 +99,14 @@ pub struct Options {
 /// ```
 #[must_use]
 pub fn process_stream_inner(lines: &[String], opts: Options) -> Vec<String> {
+    if opts.wrap && lines.iter().any(|line| line.contains('<')) {
+        return raw_html::preserve(lines, |masked| process_markdown(masked, opts));
+    }
+    process_markdown(lines, opts)
+}
+
+/// Apply document-wide passes once, preserving shared list and footnote state.
+fn process_markdown(lines: &[String], opts: Options) -> Vec<String> {
     let pre = convert_html_tables(&normalize_fences(lines, opts));
     let pre = convert_footnote_references(pre, opts);
 

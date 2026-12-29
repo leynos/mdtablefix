@@ -2,7 +2,8 @@
 //!
 //! These tests ensure that comment directives such as
 //! `<!-- markdownlint-disable-next-line -->` remain on their own line
-//! after processing. Regular comments should still be wrapped normally.
+//! after processing. HTML block comments interrupt prose regardless of their
+//! contents. Comments following text on the same line remain part of the prose.
 
 #[macro_use]
 #[path = "common/mod.rs"]
@@ -33,25 +34,20 @@ fn test_markdownlint_disable_next_line_preserved_middle() {
     assert_eq!(output, input);
 }
 
-/// Regular comments should still wrap when necessary.
+/// A block comment interrupts a paragraph even when it exceeds the wrap width.
 #[test]
-fn test_regular_comment_wraps_normally() {
+fn long_block_comment_stays_on_its_own_line() {
     let input = lines_vec![
         "Intro text that preludes a lengthy comment.",
         concat!(
-            "<!-- This comment contains many words and should be wrapped across ",
-            "multiple lines to ensure that regular comments are formatted ",
-            "correctly. -->"
+            "<!-- This comment contains many words and should remain intact ",
+            "even when it exceeds the configured wrap width. -->"
         ),
     ];
-    let output = process_stream(&input);
     assert_eq!(
-        output,
-        lines_vec![
-            "Intro text that preludes a lengthy comment. <!-- This comment contains many",
-            "words and should be wrapped across multiple lines to ensure that regular",
-            "comments are formatted correctly. -->",
-        ]
+        process_stream(&input),
+        input,
+        "wrapping must preserve a long HTML block comment verbatim"
     );
 }
 
@@ -70,48 +66,49 @@ fn test_markdownlint_directive_variants_preserved(#[case] directive: &str) {
     assert_eq!(output, input);
 }
 
-/// Comments that resemble directives but are invalid should wrap normally.
-#[test]
-fn test_non_directive_comment_wraps() {
-    let input = lines_vec!["Intro line.", "<!-- markdowndisable -->"];
-    let output = process_stream(&input);
-    assert_eq!(output, lines_vec!["Intro line. <!-- markdowndisable -->"]);
-}
-
-/// Malformed or partially correct directive comments should wrap normally.
-#[test]
-fn test_malformed_directive_missing_closing() {
-    let input = lines_vec!["Text before.", "<!-- markdownlint-disable"];
-    let output = process_stream(&input);
-    assert_eq!(output, lines_vec!["Text before. <!-- markdownlint-disable"]);
-}
-
-#[test]
-fn test_malformed_directive_extra_text() {
-    let input = lines_vec!["Text before.", "<!-- markdownlint-disable --> extra"];
-    let output = process_stream(&input);
+/// HTML block boundaries depend on the opener, independently of directive syntax.
+#[rstest]
+#[case::unrelated("<!-- markdowndisable -->")]
+#[case::extra_text("<!-- markdownlint-disable --> extra")]
+#[case::typo("<!-- markdownlnt-disable-line MD001 -->")]
+fn preserves_comment_block_and_resumes_wrapping(#[case] comment: &str) {
+    let input = lines_vec!["Text before.", comment, "Text", "after."];
     assert_eq!(
-        output,
-        lines_vec!["Text before. <!-- markdownlint-disable --> extra"]
+        process_stream(&input),
+        lines_vec!["Text before.", comment, "Text after."],
+        "the entire closing line belongs to the HTML block"
     );
 }
 
-#[test]
-fn test_malformed_directive_typo() {
-    let input = lines_vec!["Text before.", "<!-- markdownlnt-disable-line MD001 -->"];
-    let output = process_stream(&input);
+#[rstest]
+#[case::missing_close("<!-- markdownlint-disable")]
+#[case::incomplete_tag("<!-- markdownlint-disable-line MD001 ")]
+fn unclosed_comment_preserves_remaining_lines(#[case] opener: &str) {
+    let input = lines_vec![
+        "Text before.",
+        opener,
+        "Still",
+        "inside.",
+        "",
+        "More",
+        "text."
+    ];
     assert_eq!(
-        output,
-        lines_vec!["Text before. <!-- markdownlnt-disable-line MD001 -->"]
+        process_stream(&input),
+        input,
+        "an unclosed HTML comment protects all remaining lines, including blanks"
     );
 }
 
-#[test]
-fn test_malformed_directive_incomplete_tag() {
-    let input = lines_vec!["Text before.", "<!-- markdownlint-disable-line MD001 "];
-    let output = process_stream(&input);
+#[rstest]
+#[case::ordinary("<!-- a note -->")]
+#[case::misspelt("<!-- markdownlnt-disable-line MD001 -->")]
+#[case::directive_text("<!-- markdownlint-disable -->")]
+fn inline_comment_stays_in_prose(#[case] comment: &str) {
+    let input = lines_vec!["Intro", format!("words {comment}"), "and more."];
     assert_eq!(
-        output,
-        lines_vec!["Text before. <!-- markdownlint-disable-line MD001"]
+        process_stream(&input),
+        [format!("Intro words {comment} and more.")],
+        "a comment after prose must not interrupt its paragraph"
     );
 }

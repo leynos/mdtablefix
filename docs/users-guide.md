@@ -793,6 +793,26 @@ Fenced code blocks, HTML blocks, indented code blocks (four or more leading
 spaces or a leading tab), and table rows are passed through unchanged. Wrapping
 is applied only to prose paragraphs and prefixed lines.
 
+A complete tag such as `<img alt="Logo" src="logo.png">` on a line of its own
+outside a paragraph starts an HTML block even when the tag exceeds the wrap
+width. Block tags and standalone tags protect the following lines up to a blank
+line. Raw HTML such as `<pre><code>` keeps its line breaks through the closing
+tag, including blank lines. This protection is part of `--wrap` and requires no
+`--fences` option. With wrapping enabled, HTML blocks also protect table-shaped
+code, ellipses and list numbers from earlier passes. List markers before HTML
+openers still participate in renumbering. When a number grows or shrinks, the
+following HTML lines move with the item's content column. A block can start on
+a continuation line indented to the item's content column. Outdenting from the
+item resumes ordinary processing. Thematic-break formatting leaves raw text
+untouched even when wrapping is disabled. HTML tables outside raw text still
+convert.
+
+An HTML comment opener (`<!--`) at the start of a line, after up to three
+spaces, interrupts a paragraph. Wrapping preserves the entire block through the
+line containing `-->`, or to the end of the document if the comment never
+closes. This includes comments that resemble malformed markdownlint directives.
+An inline comment after prose stays in the paragraph and wraps with it.
+
 **Link reference definitions** — lines of the form `[label]: <URL>` or
 `[label]: URL` (with an optional inline title) are left untouched by the reflow
 pass. The definition line is preserved verbatim; when a valid standalone title

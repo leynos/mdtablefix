@@ -229,7 +229,17 @@ mod tests {
     #[case("<!-- markdownlint-enable -->", true)]
     #[case("<!-- markdownlint enable -->", false)]
     #[case("<!-- just a comment -->", false)]
+    #[case("<!-- markdowndisable -->", false)]
+    #[case("<!-- markdownlint-disable --> extra", false)]
+    #[case("<!-- markdownlnt-disable-line MD001 -->", false)]
+    #[case("<!-- markdownlint-disable", false)]
+    #[case("<!-- markdownlint-disable-line MD001 ", false)]
+    #[case("words <!-- markdownlint-disable -->", false)]
     fn detects_markdownlint_directives(#[case] line: &str, #[case] expected: bool) {
-        assert_eq!(is_markdownlint_directive(line), expected);
+        assert_eq!(
+            is_markdownlint_directive(line),
+            expected,
+            "directive classification for {line:?}"
+        );
     }
 }
