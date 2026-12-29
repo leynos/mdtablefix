@@ -150,9 +150,10 @@ fn record_open_span(chunk: ContinuationChunk<'_>, span: OpenSpan, pending: &mut 
 
 /// Resolves the buffer once the chunk leaves no open span behind.
 ///
-/// A chunk that reopens a span is split at that boundary; otherwise the buffer
-/// is ready to flush, in verbatim mode when payload follows the closer and in
-/// normalize mode otherwise.
+/// Only whitespace before a reopened span permits an immediate split. A
+/// touching opener keeps its entire run pending for the normal inline fitter.
+/// Without a new opener the buffer is ready to flush, in verbatim mode
+/// when payload follows the closer and in normalize mode otherwise.
 fn resolve_closed_span(
     chunk: ContinuationChunk<'_>,
     raw_fence: usize,
@@ -160,6 +161,18 @@ fn resolve_closed_span(
 ) -> SpanStateUpdate {
     pending.open_fence_len = None;
     if let Some((split_at, new_len)) = split_reopen_span(chunk, raw_fence) {
+        // The opener identifies a change of scanner state, but emitting a
+        // line there would turn an unspaced seam into rendered whitespace.
+        // Leave the offsets intact until the inline fitter sees the whole run.
+        if !pending
+            .rest
+            .get(..split_at)
+            .is_some_and(|head| head.ends_with(char::is_whitespace))
+        {
+            pending.open_fence_len = Some(new_len);
+            pending.continuation_mode = ContinuationMode::Normalize;
+            return SpanStateUpdate::StillOpen;
+        }
         return SpanStateUpdate::ClosedAndReopened { split_at, new_len };
     }
     let continuation_mode = flush_mode_for(chunk.text, raw_fence);

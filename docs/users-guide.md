@@ -697,6 +697,11 @@ For list items, deferred inline code continuations use continuation indentation
 rather than repeating the original list marker. This prevents a wrapped
 checklist item from being reformatted as several independent checklist entries.
 
+When a continuation opens a new code span directly after another token, the two
+stay together. For example, wrapping keeps the slash in
+`` `first`/`second command` `` attached to both commands, even when the second
+command spans source lines.
+
 Ambiguous close-and-reopen patterns are preserved verbatim, so the formatter
 does not introduce Markdownlint MD038 spacing violations or change the intended
 code-span boundaries.
