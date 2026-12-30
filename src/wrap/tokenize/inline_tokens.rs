@@ -7,16 +7,13 @@
 //! handling stay readable, and because the segmentation is the part that
 //! changes when inline Markdown grammar does.
 //!
-//! Every function here borrows the source line and allocates only the tokens it
-//! emits; nothing inspects or mutates surrounding state.
+//! Every function here borrows the source line. The lazy index of backtick
+//! runs lives only for that line.
 
 use super::{
-    parsing::{
-        handle_backtick_fence,
-        is_trailing_punctuation,
-        looks_like_image_start,
-        parse_link_or_image,
-    },
+    backticks::BacktickSearch,
+    inline_kernel::{advance_escape, tick_end},
+    parsing::{is_trailing_punctuation, looks_like_image_start, parse_link_or_image},
     scanning::{
         bracket_follows_escaped_bang,
         collect_range,
@@ -54,6 +51,15 @@ pub(in crate::wrap) fn segment_inline(text: &str) -> Vec<String> {
     segment_inline_observed(text, &mut Some(&mut observer))
 }
 
+/// Per-line token output and reusable closing-run index.
+#[derive(Default)]
+struct LineState {
+    /// Tokens emitted up to the current input offset.
+    tokens: Vec<String>,
+    /// Lazy closing-run searches for this line.
+    backticks: BacktickSearch,
+}
+
 /// Segments `text` into inline tokens, reporting parsing events.
 ///
 /// Identical to [`segment_inline`] except that link, image, and footnote
@@ -63,12 +69,12 @@ pub(in crate::wrap) fn segment_inline_observed(
     text: &str,
     observer: &mut crate::wrap::observer::ObserverHandle<'_>,
 ) -> Vec<String> {
-    let mut tokens = Vec::new();
+    let mut state = LineState::default();
     let mut i = 0;
     while i < text.len() {
-        i = push_token_at(text, i, &mut tokens, observer);
+        i = push_token_at(text, i, &mut state, observer);
     }
-    tokens
+    state.tokens
 }
 
 /// Appends the whitespace run starting at `i` and returns the next offset.
@@ -80,14 +86,21 @@ fn push_whitespace_run(text: &str, i: usize, tokens: &mut Vec<String>) -> usize 
 
 /// Appends the backtick-delimited token starting at `i`.
 ///
-/// `ch` is the backtick at `i`, already decoded by the caller.
-fn push_backtick_token(text: &str, i: usize, ch: char, tokens: &mut Vec<String>) -> usize {
+/// The caller has already checked that byte `i` is a backtick.
+fn push_backtick_token(
+    text: &str,
+    i: usize,
+    tokens: &mut Vec<String>,
+    search: &mut BacktickSearch,
+) -> usize {
     if has_odd_backslash_escape_bytes(text.as_bytes(), i) {
         append_escaped_backtick(tokens);
-        return i + ch.len_utf8();
+        return i + 1;
     }
 
-    let (token, end) = handle_backtick_fence(text, i);
+    let after = tick_end(text.as_bytes(), i);
+    let end = search.close(text, after, after - i).unwrap_or(after);
+    let token = collect_range(text, i, end);
     let (token, end) = extend_closed_code_token(text, i, token, end);
     tokens.push(token);
     end
@@ -130,7 +143,7 @@ fn push_plain_text(text: &str, i: usize, tokens: &mut Vec<String>) -> usize {
 fn push_token_at(
     text: &str,
     i: usize,
-    tokens: &mut Vec<String>,
+    state: &mut LineState,
     observer: &mut crate::wrap::observer::ObserverHandle<'_>,
 ) -> usize {
     let Some(ch) = text[i..].chars().next() else {
@@ -139,15 +152,15 @@ fn push_token_at(
         return text.len();
     };
     if ch.is_whitespace() {
-        return push_whitespace_run(text, i, tokens);
+        return push_whitespace_run(text, i, &mut state.tokens);
     }
     if ch == '`' {
-        return push_backtick_token(text, i, ch, tokens);
+        return push_backtick_token(text, i, &mut state.tokens, &mut state.backticks);
     }
     if is_link_or_image_start(text, i, ch) {
-        return push_link_or_image(text, i, tokens, observer);
+        return push_link_or_image(text, i, &mut state.tokens, observer);
     }
-    push_plain_text(text, i, tokens)
+    push_plain_text(text, i, &mut state.tokens)
 }
 
 /// Scan punctuation following a link without absorbing an inline citation.
@@ -195,7 +208,8 @@ fn append_escaped_backtick(tokens: &mut Vec<String>) {
 /// The scan stops before unescaped links, images, citations, or code fences so
 /// later parsing can preserve each construct as an atomic wrapping unit.
 fn scan_plain_text_end(text: &str, bytes: &[u8], mut index: usize) -> usize {
-    if starts_inline_citation(text, index) && !has_odd_backslash_escape_bytes(bytes, index) {
+    let mut is_escaped = has_odd_backslash_escape_bytes(bytes, index);
+    if starts_inline_citation(text, index) && !is_escaped {
         return index + 1;
     }
 
@@ -207,11 +221,14 @@ fn scan_plain_text_end(text: &str, bytes: &[u8], mut index: usize) -> usize {
             break;
         }
 
-        let current_escaped = has_odd_backslash_escape_bytes(bytes, index);
-        if should_stop_plain_text(text, bytes, index, (current, current_escaped)) {
+        if should_stop_plain_text(text, bytes, index, (current, is_escaped)) {
             break;
         }
 
+        // A non-backslash ends the run even when that character was escaped.
+        #[cfg(test)]
+        super::tests::PARITY_WORK.with(|work| work.set(work.get() + 1));
+        is_escaped = advance_escape(is_escaped, bytes[index]);
         index += current.len_utf8();
     }
     index

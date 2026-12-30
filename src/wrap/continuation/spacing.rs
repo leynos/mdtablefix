@@ -45,7 +45,7 @@ pub(super) fn should_emit_verbatim_for_width(text: &str, state: &ParagraphState)
 
     let open_fence_len = pending.open_fence_len.unwrap_or(0);
     let is_tight_code_span = pending.continuation_mode == ContinuationMode::TightCodeSpan;
-    let leading_run_len = tokenize::opening_fence_run_len(text.as_bytes(), text);
+    let leading_run_len = tokenize::opening_fence_run_len(text.as_bytes());
     let needs_space = !is_tight_code_span
         && leading_run_needs_space(leading_run_len, open_fence_len, false)
         && !suppresses_join_space_after_nested_open_paren(&pending.rest, open_fence_len);

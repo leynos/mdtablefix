@@ -10,6 +10,9 @@ verus! {
 
 #[path = "../src/classify_kernel.rs"]
 pub mod production_classify;
+/// Executable inline run and synthetic edge decisions.
+#[path = "../src/wrap/tokenize/inline_kernel.rs"]
+pub mod production_inline;
 
 /// The production fence transition kernel, included so the specification in
 /// `verus/fence_spec.rs` constrains the body the formatter actually runs.

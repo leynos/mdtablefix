@@ -265,3 +265,33 @@ proptest! {
         );
     }
 }
+
+proptest! {
+    #[test]
+    fn sparse_maps_remove_only_eligible_synthetic_spaces(
+        body in "[a-z界 ]{1,24}",
+        offsets in prop::collection::vec(0usize..96, 0..24),
+    ) {
+        let text = format!("é `` {body} `` tail");
+        let first = "é ``".len();
+        let last = first + 1 + body.len();
+        let expected: String = text.char_indices()
+            .filter(|(index, _)| !((*index == first || *index == last) && offsets.contains(index)))
+            .map(|(_, ch)| ch)
+            .collect();
+        let result = trim_code_span_edge_spaces(&text, &offsets);
+        prop_assert_eq!(result.as_ref(), expected.as_str());
+    }
+}
+
+#[rstest::rstest]
+#[case::escaped(r"` foo\`")]
+#[case::longer("` foo``")]
+#[case::non_space("`x `")]
+fn rejects_ineligible_synthetic_edge(#[case] text: &str) {
+    assert_eq!(
+        trim_code_span_edge_spaces(text, &[1]),
+        text,
+        "an ineligible edge must remain verbatim",
+    );
+}

@@ -85,7 +85,7 @@ proptest! {
         let fence = "`".repeat(n);
         let text = format!("{fence}{suffix}");
         let bytes = text.as_bytes();
-        let result = opening_fence_run_len(bytes, &text);
+        let result = opening_fence_run_len(bytes);
         prop_assert_eq!(result, Some(n));
     }
 

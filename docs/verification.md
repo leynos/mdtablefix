@@ -210,6 +210,9 @@ fails when the blank-tag disjunct is deleted, as
 
 | Claim                                                  | Executable function                             | Input domain                                                                                                                       | Unverified external contracts                                                                                           | Result class                                                                                                                                                |
 | ------------------------------------------------------ | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Inline tick scan                                       | `scan_run`                                      | Byte suffix at a complete run and escape boundary                                                                                  | UTF-8 scalar interpretation of ASCII bytes                                                                              | Progress, maximality, bounds and parity recurrence                                                                                                          |
+| Exact trim closer                                      | `literal_close`                                 | All run widths and escape states                                                                                                   | Run selection by the iterator                                                                                           | Exact width and unescaped close                                                                                                                             |
+| Synthetic edge deletion                                | `trim_edge`                                     | All byte offsets, content bounds and provenance flags                                                                              | Caller supplies the selected span and synthetic offset membership                                                       | Every allowed deletion is an in-bounds synthetic ASCII space at a content edge                                                                              |
 | Canonical table rendering                              | `canonical_render`                              | Well-formed tables with rectangular rows, at least one column, one alignment per column, edge-space-free payloads, and no CR or LF | `display_width` whole-string measurement contract                                                                       | Local functional correctness: executable body refines the render specification; the round-trip theorem composes render and parse                            |
 | Canonical table parsing                                | `canonical_parse`                               | Rendered line sequences with a header, delimiter row, rectangular body, arbitrary payload characters except CR and LF              | None                                                                                                                    | Local functional correctness: executable body refines the parse specification; `parse(render(t)) == Some(t)` for every well-formed table                    |
 | Canonical malformed-input repair                       | `canonical_repair`                              | Arbitrary input lines                                                                                                              | None                                                                                                                    | Well-formedness only. The result satisfies `wf`. The normalization and recovery policy is unproved.                                                         |
@@ -307,6 +310,24 @@ content-changing pass in the formatter. That ordering claim remains tracked by
 [issue #484](https://github.com/leynos/mdtablefix/issues/484).
 
 ## Executable evidence
+
+The inline scanner in `src/wrap/tokenize/inline_kernel.rs` is included directly
+by `verus/lib.rs`. The #795 verification run passed 364 obligations. Changing
+the executable trim comparison to admit a longer closer failed exactly the
+`literal_close` postcondition in `make verus-inline-mutation`. The scanner
+advances to the first tick or exhaustion, propagates odd backslash parity and
+returns a non-empty maximal range. The byte proof relies on Rust's valid `str`
+and the UTF-8 property that an ASCII tick starts and ends at scalar boundaries.
+It introduces no external proof bodies.
+
+The iterator adapter, indexed queue, escaped-close preference, synthetic offset
+map and output assembly remain outside this proof. The queue and map lack a
+verified collection refinement here. The #795 follow-up under #793 is to relate
+their operations to the byte-level decisions. The executable checks compare
+every scalar split to a character-based oracle, exercise completed
+continuations and compare sparse synthetic maps with independently filtered
+text. The `closing_search_work` cases count covered suffix bytes separately
+from semantic checks and Criterion timing.
 
 Not every check of the pass is a proof, and the distinction is load-bearing
 here: a corpus sweep cannot establish a property over a document no fixture
