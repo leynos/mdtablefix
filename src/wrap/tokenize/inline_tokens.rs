@@ -7,13 +7,18 @@
 //! handling stay readable, and because the segmentation is the part that
 //! changes when inline Markdown grammar does.
 //!
-//! Every function here borrows the source line. The lazy index of backtick
-//! runs lives only for that line.
+//! Every function here borrows the source line. The lazy backtick index and
+//! label cursors live only for that line.
 
 use super::{
     backticks::BacktickSearch,
     inline_kernel::{advance_escape, tick_end},
-    parsing::{is_trailing_punctuation, looks_like_image_start, parse_link_or_image},
+    parsing::{
+        LabelSearches,
+        is_trailing_punctuation,
+        looks_like_image_start,
+        parse_link_or_image_cached,
+    },
     scanning::{
         bracket_follows_escaped_bang,
         collect_range,
@@ -51,13 +56,15 @@ pub(in crate::wrap) fn segment_inline(text: &str) -> Vec<String> {
     segment_inline_observed(text, &mut Some(&mut observer))
 }
 
-/// Per-line token output and reusable closing-run index.
+/// Output and searches owned by one forward pass over a line.
 #[derive(Default)]
 struct LineState {
     /// Tokens emitted up to the current input offset.
     tokens: Vec<String>,
     /// Lazy closing-run searches for this line.
     backticks: BacktickSearch,
+    /// Primary and reference label cursors advance independently.
+    labels: LabelSearches,
 }
 
 /// Segments `text` into inline tokens, reporting parsing events.
@@ -116,10 +123,11 @@ fn is_link_or_image_start(text: &str, i: usize, ch: char) -> bool {
 fn push_link_or_image(
     text: &str,
     i: usize,
-    tokens: &mut Vec<String>,
+    state: &mut LineState,
     observer: &mut crate::wrap::observer::ObserverHandle<'_>,
 ) -> usize {
-    let (token, link_end) = parse_link_or_image(text, i, observer);
+    let (token, link_end) = parse_link_or_image_cached(text, i, observer, &mut state.labels);
+    let tokens = &mut state.tokens;
     tokens.push(token);
     let punctuation_end = scan_trailing_punctuation_end(text, link_end);
     if punctuation_end > link_end {
@@ -158,7 +166,7 @@ fn push_token_at(
         return push_backtick_token(text, i, &mut state.tokens, &mut state.backticks);
     }
     if is_link_or_image_start(text, i, ch) {
-        return push_link_or_image(text, i, &mut state.tokens, observer);
+        return push_link_or_image(text, i, state, observer);
     }
     push_plain_text(text, i, &mut state.tokens)
 }

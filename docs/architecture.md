@@ -665,6 +665,17 @@ backslash. Synthetic-space trimming uses an unescaped closer of the exact width
 and checks both provenance and the source byte. These paths consume the forward
 iterator directly. Block fences remain under `FenceTracker`.
 
+Each forward pass of the inline tokenizer owns a `LineState` containing the
+output, the lazy backtick index and two label search cursors. Links, images,
+and footnotes share the first cursor. Reference labels use the second because
+lookahead can fail and leave the tokenizer before the first closing bracket.
+Within each cursor, opener offsets never decrease. An opening bracket clears
+backslash parity, so intervening openers share the same first unescaped closing
+bracket. Each cursor scans disjoint ranges and remembers exhaustion for the
+rest of the line. This bounds label searches to two passes with constant
+auxiliary space for the cursors. Independent span queries still use
+`parse_link_text` directly.
+
 The inline tokenizer still iterates over the source string lazily, so no
 duplicate `Vec<char>` representation is required. The resulting tokens are then
 grouped into Markdown-aware fragments and passed to
@@ -802,7 +813,7 @@ is deprecated. New code should call `convert_html_tables` instead.
 ### Observer boundary for inline diagnostics
 
 The tokenizing and classification helpers in the wrap sequence above —
-`build_fragments`, `parse_link_or_image`, `find_footnote_end`,
+`build_fragments`, `parse_link_or_image_cached`, `find_footnote_end`,
 `looks_like_footnote_ref`, `ends_with_footnote_ref`, and `date_token_span` — do
 not call `tracing` directly. They emit borrowed `Event` values, defined in
 [src/wrap/observer.rs](../src/wrap/observer.rs), through a

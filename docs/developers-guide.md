@@ -1758,15 +1758,15 @@ message.
 | `FootnoteReferenceCoupling`  | `declined footnote reference coupling`                        | debug | `span_kind`, `token_length`, `follows_space_before_colon`, `error_category` |
 | `FragmentClassified`         | `fragment classified`                                         | debug | `token_length`, `kind`                                                      |
 
-`FootnoteReferenceParsed` and `LinkOrImageParsed` are emitted from
-`parse_link_or_image` and `find_footnote_end` in `src/wrap/tokenize/parsing.rs`;
-`FootnoteEndNotFound` and `FootnoteLabelRecognized` are emitted from
-`find_footnote_end` in the same module. `FootnoteRefChecked` is emitted from
-`looks_like_footnote_ref` and `ends_with_footnote_ref` in
-`src/wrap/inline/predicates.rs`. `DateSequenceMatched` is emitted from
-`try_match_date_sequence` in `src/wrap/inline/span_helpers.rs`, where the
-matched pattern is known; the over-width date fallback remains behaviour-only
-and emits no event. `DateSequenceGrouped`, `WhitespaceFootnoteCoupling`, and
+In `src/wrap/tokenize/parsing.rs`, `parse_link_or_image_cached` emits
+`FootnoteReferenceParsed` and `LinkOrImageParsed`. In the same module,
+`find_footnote_end` reports `FootnoteEndNotFound` and `FootnoteLabelRecognized`.
+`FootnoteRefChecked` is emitted from `looks_like_footnote_ref` and
+`ends_with_footnote_ref` in `src/wrap/inline/predicates.rs`.
+`DateSequenceMatched` is emitted from `try_match_date_sequence` in
+`src/wrap/inline/span_helpers.rs`, where the matched pattern is known; the
+over-width date fallback remains behaviour-only and emits no event.
+`DateSequenceGrouped`, `WhitespaceFootnoteCoupling`, and
 `FootnoteReferenceCoupling` are emitted from `determine_token_span_observed` in
 `src/wrap/inline/span_grouping.rs`, which is where those grouping decisions are
 made. The two coupling events report only when the token concerned really is a
