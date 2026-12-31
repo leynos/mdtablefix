@@ -35,7 +35,7 @@ fn wrap_respects_fence_boundaries_in_paragraphs() {
         "expected exactly two fence markers"
     );
     assert!(
-        output.contains(&code_line.to_string()),
+        output.iter().any(|line| *line == code_line),
         "expected code line to remain intact"
     );
 
@@ -94,11 +94,11 @@ fn wrap_respects_fences_with_info_strings_and_whitespace() {
     );
 
     assert!(
-        output.contains(&rust_line.to_string()),
+        output.iter().any(|line| *line == rust_line),
         "indented code lines should remain unchanged"
     );
     assert!(
-        output.contains(&json_line.to_string()),
+        output.iter().any(|line| *line == json_line),
         "info string fences should keep their payload intact"
     );
 
