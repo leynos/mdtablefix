@@ -13,6 +13,12 @@ the `--wrap` option is used, it also wraps paragraphs and list items to 80 colum
 members = [".", "test-macros"]
 resolver = "3"
 
+# What a fresh consumer of the published crate is checked with: see
+# "Consumer check" in docs/developers-guide.md.
+[package.metadata.df12.consumer]
+canary = "consumer/canary.rs"
+no-default-features = true
+
 [features]
 # The command-line interface, on by default so a plain `cargo install mdtablefix`
 # or `cargo build` is unchanged. A consumer that only wants the Markdown
