@@ -247,3 +247,42 @@ fn resolution_reports_its_outcome_as_a_bounded_category() {
     // unquoted form would pass only if the field held a bare identifier.
     assert!(logs_contain("outcome=\"ok\""), "the outcome is a category");
 }
+
+#[test]
+fn configuration_refusals_escape_the_selected_name() {
+    let path = PathBuf::from("config\n\u{61c}.toml");
+    for error in [
+        ConfigError::UnsupportedExtends { path: path.clone() },
+        ConfigError::UnsafeSymlink { path },
+    ] {
+        assert!(
+            error.to_string().contains(r"config\n\u{61c}.toml"),
+            "the diagnostic must encode the path: {error:?}"
+        );
+    }
+}
+
+/// Aggregation must preserve both native paths and the loader's error order.
+#[cfg(unix)]
+#[test]
+fn aggregated_file_errors_preserve_native_names() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+    use ortho_config::OrthoError;
+
+    let errors = [b"a\xff".as_slice(), b"b\n"].map(|name| OrthoError::File {
+        path: PathBuf::from(OsStr::from_bytes(name)),
+        source: Box::new(std::io::Error::other("unreadable")),
+    });
+    let error = ConfigError::Merge(OrthoError::aggregate(errors).into());
+
+    assert_eq!(
+        error.to_string(),
+        concat!(
+            "cannot resolve configuration: multiple configuration errors:\n",
+            "1: Configuration file error in 'a\\xff': unreadable\n",
+            "2: Configuration file error in 'b\\n': unreadable"
+        ),
+        "each file must keep its own escaped name and explanation"
+    );
+}

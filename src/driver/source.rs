@@ -103,8 +103,12 @@ impl Inputs {
         let files = files
             .into_iter()
             .map(|path| {
-                Utf8PathBuf::from_path_buf(path)
-                    .map_err(|path| anyhow!("converting {} to a UTF-8 path", path.display()))
+                Utf8PathBuf::from_path_buf(path).map_err(|path| {
+                    anyhow!(
+                        "converting {} to a UTF-8 path",
+                        mdtablefix::report::escape_path(&path)
+                    )
+                })
             })
             .collect::<anyhow::Result<Vec<_>>>()?;
 

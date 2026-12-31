@@ -268,3 +268,30 @@ fn rewrite_with_identity_transform_restores_the_document_boundary(
         "an identity transform must change nothing but what the boundary normalizes"
     );
 }
+
+/// Change the target during the transform to exercise the refusal deterministically.
+#[cfg(unix)]
+#[test]
+fn rewrite_refusal_escapes_the_changed_filename() {
+    let dir = tempdir().expect("temporary directory");
+    let file = dir.path().join("changed\nfile.md");
+    fs::write(&file, "original").expect("write fixture");
+
+    let error = rewrite_with(&file, "identity", |lines| {
+        fs::write(&file, "updated").expect("simulate a competing writer");
+        lines.to_vec()
+    })
+    .expect_err("the competing write must prevent replacement");
+
+    assert!(
+        error
+            .to_string()
+            .contains("changed\\nfile.md changed while"),
+        "the refusal must identify the changed file on one line: {error:?}"
+    );
+    assert_eq!(
+        fs::read_to_string(&file).expect("read result"),
+        "updated",
+        "the competing write must survive"
+    );
+}

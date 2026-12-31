@@ -53,8 +53,8 @@ where
     let (directory, name) = open_parent(path)?;
     let text = directory.read_to_string(&name)?;
     let document = SourceDocument::parse(&text);
-    let path_text = path.to_string_lossy();
-    report_line_endings(document.counts(), operation, path_text.as_ref());
+    let path_text = crate::report::escape_path(path);
+    report_line_endings(document.counts(), operation, &path_text);
     let lines: Vec<String> = document.body().lines().map(str::to_owned).collect();
     let fixed = f(&lines);
     if !replace_file_if_unchanged(&directory, &name, &text, &document.render(&fixed))? {
@@ -98,7 +98,10 @@ fn open_parent(path: &Path) -> io::Result<(Dir, Utf8PathBuf)> {
     let path = Utf8Path::from_path(path).ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("path is not valid UTF-8: {}", path.display()),
+            format!(
+                "path is not valid UTF-8: {}",
+                crate::report::escape_path(path)
+            ),
         )
     })?;
     let parent = path
@@ -108,7 +111,10 @@ fn open_parent(path: &Path) -> io::Result<(Dir, Utf8PathBuf)> {
     let name = path.file_name().ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("no file name in {path}"),
+            format!(
+                "no file name in {}",
+                crate::report::escape_filename(path.as_str())
+            ),
         )
     })?;
     let directory = Dir::open_ambient_dir(parent, ambient_authority())?;
@@ -268,7 +274,10 @@ fn replace_inner(
         debug!(error_category = "symlink_target", "rewrite declined");
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("refusing to replace the symlink {path}; rewrite its target instead"),
+            format!(
+                "refusing to replace the symlink {}; rewrite its target instead",
+                crate::report::escape_filename(path.as_str())
+            ),
         ));
     }
     trace!("target metadata read");

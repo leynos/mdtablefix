@@ -21,12 +21,17 @@ use assert_cmd::Command;
 mod arguments;
 #[path = "cli_check/closed_pipe.rs"]
 mod closed_pipe;
+#[path = "cli_check/escaped_names.rs"]
+mod escaped_names;
 #[path = "cli_check/exit_status.rs"]
 mod exit_status;
 #[path = "cli_check/no_write.rs"]
 mod no_write;
 #[path = "cli_check/ordering.rs"]
 mod ordering;
+#[cfg(unix)]
+#[path = "common/fs.rs"]
+mod test_fs;
 
 /// A ragged table that every mode must agree needs reformatting.
 const RAGGED: &str = "|A|B|\n|---|---|\n|1|2|\n";

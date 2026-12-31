@@ -215,7 +215,7 @@ fn create_temporary_file_reports_an_exhausted_name_space() {
     let root = Utf8Path::from_path(dir.path()).expect("convert the temporary directory to UTF-8");
     let directory =
         Dir::open_ambient_dir(root, ambient_authority()).expect("open the directory capability");
-    let name = Utf8Path::new("sample.md");
+    let name = Utf8Path::new("sample\u{200e}.md");
     for attempt in 0..TEMP_FILE_ATTEMPTS {
         let candidate = temporary_path(name, attempt);
         let candidate_name = candidate.file_name().expect("candidate file name");
@@ -226,7 +226,7 @@ fn create_temporary_file_reports_an_exhausted_name_space() {
 
     assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
     assert!(
-        error.to_string().contains("sample.md"),
+        error.to_string().contains(r"sample\u{200e}.md"),
         "the error must name the target: {error}"
     );
 }

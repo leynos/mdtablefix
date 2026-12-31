@@ -5,7 +5,42 @@ use std::io;
 use camino::Utf8Path;
 use rstest::rstest;
 
-use super::{DiffOptions, render_summary, write_unified_diff};
+use super::{
+    DiffOptions,
+    LineDelta,
+    escape_filename,
+    render_report_line,
+    render_summary,
+    write_unified_diff,
+};
+
+#[rstest]
+#[case::ordinary("docs/a.md", "docs/a.md")]
+#[case::record_separators("a\nb\rc\td", "a\\nb\\rc\\td")]
+#[case::terminal_controls(
+    "a\u{1b}\u{2028}\u{2029}\u{202e}\u{2066}b",
+    "a\\u{1b}\\u{2028}\\u{2029}\\u{202e}\\u{2066}b"
+)]
+#[case::direction_marks("\u{61c}\u{200e}\u{200f}", "\\u{61c}\\u{200e}\\u{200f}")]
+#[case::literal_escape_marker("a\\nb", "a\\\\nb")]
+fn filename_encoding_escapes_controls_and_backslashes(#[case] input: &str, #[case] expected: &str) {
+    assert_eq!(
+        escape_filename(input),
+        expected,
+        "filename control encoding must preserve the documented reversible spelling"
+    );
+}
+
+#[test]
+fn report_line_keeps_a_filename_separator_inside_one_record() {
+    let delta = LineDelta::between("old\n", "new\n");
+
+    assert_eq!(
+        render_report_line(Utf8Path::new("folder\nsecond.md"), delta),
+        "folder\\nsecond.md +1 -1",
+        "a filename line feed must not create another check report record"
+    );
+}
 
 /// The message [`FailingWriter`] injects and the caller must receive.
 ///
@@ -236,4 +271,17 @@ fn summary_grammar_is_snapshot_stable() {
         }
     }
     insta::assert_snapshot!("summary_grammar", rendered);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_native_path_preserves_an_unpaired_surrogate() {
+    use std::{ffi::OsString, os::windows::ffi::OsStringExt, path::Path};
+
+    let name = OsString::from_wide(&[0x61, 0xd800, 0x0a, 0x5c]);
+    assert_eq!(
+        super::escape_path(Path::new(&name)),
+        r"a\wd800\n\\",
+        "invalid UTF-16 must stay distinguishable from ordinary text"
+    );
 }

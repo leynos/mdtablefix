@@ -291,7 +291,10 @@ fn step(ancestor: &Utf8Path, reading: Reading) -> Step {
 fn not_a_directory(ancestor: &Utf8Path) -> io::Error {
     io::Error::new(
         ErrorKind::NotADirectory,
-        format!("{ancestor} is not a directory"),
+        format!(
+            "{} is not a directory",
+            mdtablefix::report::escape_filename(ancestor.as_str())
+        ),
     )
 }
 

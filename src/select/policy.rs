@@ -90,7 +90,7 @@ pub enum ProbeFailureKind {
 /// symbolic-link loop — and a selection that met one cannot say what it
 /// selected. See [`select_files`].
 #[derive(Debug, Clone, thiserror::Error)]
-#[error("reading `{path}` while selecting files: {detail}")]
+#[error("reading `{}` while selecting files: {detail}", mdtablefix::report::escape_filename(path.as_str()))]
 pub struct ProbeFailure {
     /// The candidate the adapter could not classify.
     pub path: CandidatePath,

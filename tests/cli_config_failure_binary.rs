@@ -352,3 +352,26 @@ fn an_unreadable_configuration_file_is_an_error_exit_two(
 
     Ok(())
 }
+
+/// A selector can contain both a line break and a direction mark on Unix.
+#[cfg(unix)]
+#[rstest::rstest]
+#[case::missing(None, "required configuration file not found")]
+#[case::malformed(Some("wrap = \n"), "TOML parse error")]
+fn selected_file_errors_escape_the_path(#[case] contents: Option<&str>, #[case] reason: &str) {
+    let fixture = Fixture::new();
+    let name = "bad\n\u{200e}.toml";
+    let config = match contents {
+        Some(text) => fixture.write(name, text),
+        None => fixture.root().join(name),
+    };
+
+    let run = fixture.run_selected(&config, &["--check", "drift.md"], "");
+
+    assert_failure(&run, 2, &[r"bad\n\u{200e}.toml", reason]);
+    assert!(
+        !run.stderr.contains(name),
+        "the diagnostic must never repeat the raw filename: {:?}",
+        run.stderr
+    );
+}

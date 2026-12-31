@@ -47,12 +47,11 @@ use source_walk::rust_sources;
 const FRAMEWORK: &str = "ortho_config";
 
 /// The source files allowed to name [`FRAMEWORK`], written with `/`.
-///
-/// Every one is declared from `src/main.rs` and from nowhere else. The test
-/// modules are `#[path]` modules of `config`, so they follow that file's
-/// ownership and cannot be reached from the library either.
-const BINARY_ONLY: [&str; 6] = [
+/// These modules belong to the binary, either directly or through its
+/// configuration module. The library must never reach them.
+const BINARY_ONLY: [&str; 7] = [
     "src/config.rs",
+    "src/config_diagnostic.rs",
     "src/config_extends.rs",
     "src/config_schema.rs",
     "src/config_error_tests.rs",
