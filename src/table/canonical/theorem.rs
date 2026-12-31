@@ -137,3 +137,28 @@ pub fn verify_literal_execution() {
 }
 
 } // verus!
+
+verus! {
+/// Re-rendering a parsed canonical table keeps the delimiter and all data rows.
+pub proof fn lemma_canonical_layout_is_stable(t: TableView)
+    requires wf(t),
+    ensures
+        render(t).len() == t.rows.len() + 1,
+        parse(render(t)) == Some(t),
+        render(parse(render(t)).unwrap()) == render(t),
+{
+    lemma_round_trip(t);
+}
+
+/// The nonempty neighbour of the two rejected pipe-only examples.
+pub proof fn lemma_three_line_layout()
+{
+    let t = TableView {
+        rows: seq![seq![seq!['a'], seq!['b', 'b']], seq![seq!['c', 'c', 'c'], seq!['d']]],
+        align: seq![Align::None, Align::None],
+    };
+    assert(wf(t));
+    lemma_canonical_layout_is_stable(t);
+    assert(render(t).len() == 3);
+}
+}

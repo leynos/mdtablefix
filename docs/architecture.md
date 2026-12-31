@@ -198,6 +198,13 @@ The parse stage converts `Cell` values to strings only after structural row
 recovery. Formatting then uses `emitted_cell_width`, which measures the escaped
 text it emits. No U+001D or U+001F sentinel is stored in payload text.
 
+The table parser owns two private operations in `table::projection`. The ASCII
+pipe-only predicate guards against losing empty rows. Non-ASCII lines retain
+Unicode whitespace classification. After recovery and cleaning, `data_rows`
+moves the logical rows into the formatter, removing only the promoted separator
+when its index is in range. This step preserves the order of recovered rows
+without cloning their cells.
+
 `TableSubstitutions` is the private process-layer interface for transformations
 that must precede table reflow. When enabled, `ProcessBuffer` applies
 code-emphasis repair first and ellipsis replacement second to buffered table

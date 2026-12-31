@@ -8,6 +8,7 @@ use regex::Regex;
 use tracing::debug;
 
 pub mod canonical;
+mod projection;
 
 /// Split a Markdown table row into individual cell strings.
 ///
@@ -114,17 +115,6 @@ pub(crate) fn format_separator_cells(widths: &[usize], sep_cells: &[String]) -> 
             dashes
         })
         .collect()
-}
-
-/// Retain a detected separator index only while it still names an output row.
-///
-/// Parsing may consume or omit rows before formatting, so this guard prevents
-/// a stale separator position from removing unrelated table content.
-fn sep_index_within(idx: Option<usize>, len: usize) -> Option<usize> {
-    match idx {
-        Some(i) if i < len => Some(i),
-        _ => None,
-    }
 }
 
 /// Decide whether rows invalidate the table's rectangular layout invariant.
@@ -251,7 +241,11 @@ fn extract_separator_line(lines: &mut Vec<String>) -> Option<String> {
 /// assert!(!is_pipe_only("| a |"));
 /// ```
 fn is_pipe_only(line: &str) -> bool {
-    line.contains('|') && line.chars().all(|ch| ch == '|' || ch.is_whitespace())
+    if line.is_ascii() {
+        projection::pipe_only_ascii(line.as_bytes())
+    } else {
+        line.contains('|') && line.chars().all(|ch| ch == '|' || ch.is_whitespace())
+    }
 }
 
 /// Parses table rows and validates column consistency.
@@ -277,10 +271,7 @@ fn parse_and_validate(trimmed: &[String], sep_line: Option<&String>) -> Option<P
         );
         return None;
     }
-    let mut output_rows = cleaned.clone();
-    if let Some(idx) = sep_index_within(sep_row_idx, output_rows.len()) {
-        output_rows.remove(idx);
-    }
+    let output_rows = projection::data_rows(cleaned, sep_row_idx);
     // A lone single-cell candidate with no separator row is not a table: it is a
     // stray pipe-prefixed line, such as a shell pipeline continuation inside a
     // code block. Formatting it would fabricate a trailing pipe, so treat it as
