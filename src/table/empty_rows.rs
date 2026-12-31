@@ -6,7 +6,7 @@
 //! line, so they are reflowed without their empty rows and the empty rows are
 //! put back, padded to the delimiter row's geometry.
 
-use super::{is_pipe_only, reflow_table};
+use super::{calculate_and_format, is_pipe_only, parse_candidate, reflow_table};
 
 /// Reflows generated table lines, keeping each pipe-only row as an empty row.
 ///
@@ -14,30 +14,43 @@ use super::{is_pipe_only, reflow_table};
 /// reinserted at its original position. Its geometry is the delimiter row's
 /// with every non-pipe character blanked, which pads it to the column widths.
 /// Without a delimiter row, or with an empty header, there is no layout to
-/// copy, and the lines are passed to [`reflow_table`] as they are.
+/// copy, so the input remains unchanged.
 pub(crate) fn reflow_generated_rows(lines: &[String]) -> Vec<String> {
-    let (empty, filled): (Vec<_>, Vec<_>) = lines
+    if !lines.iter().any(|line| is_pipe_only(line)) {
+        return reflow_table(lines);
+    }
+    align_generated_rows(lines).unwrap_or_else(|| lines.to_vec())
+}
+
+/// A refused layout has no delimiter geometry, even when the input already
+/// contains a delimiter. For example, an over-budget table stays untouched.
+fn align_generated_rows(lines: &[String]) -> Option<Vec<String>> {
+    if lines.iter().take(2).any(|line| is_pipe_only(line)) {
+        return None;
+    }
+    let filled: Vec<String> = lines
         .iter()
-        .enumerate()
-        .partition(|(_, line)| is_pipe_only(line));
-    // An empty header leaves no header row to lay the table out from, so the
-    // lines go through unchanged, as a source table would.
-    if empty.is_empty() || empty.iter().any(|(index, _)| *index < 2) {
-        return reflow_table(lines);
+        .filter(|line| !is_pipe_only(line))
+        .cloned()
+        .collect();
+    let (parsed, indent) = parse_candidate(&filled)?;
+    let out = calculate_and_format(&parsed, &indent, lines.len() - filled.len())?;
+    if out.len() != filled.len() {
+        return None;
     }
-    let filled: Vec<String> = filled.into_iter().map(|(_, line)| line.clone()).collect();
-    let mut out = reflow_table(&filled);
-    let Some(blank) = out
-        .get(1)
-        .filter(|line| is_delimiter_geometry(line))
-        .map(|line| blank_cells(line))
-    else {
-        return reflow_table(lines);
-    };
-    for (index, _) in empty {
-        out.insert(index.min(out.len()), blank.clone());
-    }
-    out
+    let blank = blank_cells(out.get(1).filter(|line| is_delimiter_geometry(line))?);
+    // Consume each formatted row once, without shifting the remaining rows.
+    let mut formatted = out.into_iter();
+    lines
+        .iter()
+        .map(|line| {
+            if is_pipe_only(line) {
+                Some(blank.clone())
+            } else {
+                formatted.next()
+            }
+        })
+        .collect()
 }
 
 /// Reports whether a reflowed line is a delimiter row: pipes, dashes, colons and spaces.
@@ -50,4 +63,25 @@ fn blank_cells(line: &str) -> String {
     line.chars()
         .map(|ch| if ch == '|' { ch } else { ' ' })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    //! Interleaved empty rows retain the admitted delimiter geometry.
+
+    #[test]
+    fn aligns_blanks_without_reordering_filled_rows() {
+        let lines = ["|Wide|B|", "|---|---|", "|  |  |", "|x|y|", "|  |  |"].map(str::to_owned);
+        assert_eq!(
+            super::reflow_generated_rows(&lines),
+            [
+                "| Wide | B   |",
+                "| ---- | --- |",
+                "|      |     |",
+                "| x    | y   |",
+                "|      |     |",
+            ],
+            "each empty row must occupy its original slot at the full column widths"
+        );
+    }
 }

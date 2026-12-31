@@ -7,6 +7,7 @@
 use regex::Regex;
 use tracing::debug;
 
+mod budget;
 pub mod canonical;
 
 /// Split a Markdown table row into individual cell strings.
@@ -294,6 +295,13 @@ fn parse_and_validate(trimmed: &[String], sep_line: Option<&String>) -> Option<P
         );
         return None;
     }
+    // Separator formatting requires one cell per column and at least one column.
+    if sep_cells
+        .as_ref()
+        .is_some_and(|cells| cells.is_empty() || cells.len() != max_cols)
+    {
+        return None;
+    }
     Some(ParsedTable {
         output_rows,
         sep_cells,
@@ -314,18 +322,18 @@ fn is_lone_single_cell(output_rows: &[Vec<String>], has_separator: bool) -> bool
 }
 
 /// Calculates column widths and formats the final table output.
-fn calculate_and_format(parsed: &ParsedTable, indent: &str) -> Option<Vec<String>> {
+fn calculate_and_format(
+    parsed: &ParsedTable,
+    indent: &str,
+    empty_rows: usize,
+) -> Option<Vec<String>> {
     let mut widths = crate::reflow::calculate_widths(&parsed.output_rows, parsed.max_cols);
     if parsed.sep_cells.is_some() {
         for width in &mut widths {
             *width = (*width).max(3);
         }
     }
-    if parsed
-        .sep_cells
-        .as_ref()
-        .is_some_and(|cells| format_separator_cells(&widths, cells).is_empty())
-    {
+    if !budget::admits(parsed, &widths, indent, empty_rows) {
         return None;
     }
     let out = crate::reflow::format_rows(&parsed.output_rows, &widths, indent);
@@ -339,7 +347,8 @@ fn calculate_and_format(parsed: &ParsedTable, indent: &str) -> Option<Vec<String
 
 /// Reflow a Markdown table so columns align uniformly.
 ///
-/// Invalid tables are returned unchanged.
+/// Invalid tables and tables whose conservative rendered size exceeds 64 MiB
+/// are returned unchanged, including when the size calculation overflows.
 ///
 /// # Examples
 ///
@@ -358,28 +367,29 @@ fn calculate_and_format(parsed: &ParsedTable, indent: &str) -> Option<Vec<String
 /// ```
 #[must_use]
 pub fn reflow_table(lines: &[String]) -> Vec<String> {
-    reflow_valid_table(lines).unwrap_or_else(|| lines.to_vec())
+    parse_candidate(lines)
+        .and_then(|(parsed, indent)| calculate_and_format(&parsed, &indent, 0))
+        .unwrap_or_else(|| lines.to_vec())
 }
 
-/// Returns whether `lines` form a table that can be reflowed.
-pub(crate) fn is_valid_table(lines: &[String]) -> bool { reflow_valid_table(lines).is_some() }
+/// Recognizes valid structure without measuring widths or allocating padding.
+pub(crate) fn is_valid_table(lines: &[String]) -> bool {
+    lines.is_empty() || parse_candidate(lines).is_some()
+}
 
-/// Reflow only structurally valid table input, preserving invalid candidates.
+/// Shares structural rejection between the stream and standalone table paths.
 ///
-/// Returning `None` is the deliberate safety boundary used by `reflow_table`
-/// to leave prose, shell pipelines, and malformed tables byte-for-byte intact.
-fn reflow_valid_table(lines: &[String]) -> Option<Vec<String>> {
+/// A lone pipe-prefixed shell command, for example, has no table layout.
+fn parse_candidate(lines: &[String]) -> Option<(ParsedTable, String)> {
     if lines.is_empty() {
-        return Some(Vec::new());
+        return None;
     }
-
     let (indent, mut trimmed) = extract_indent_and_trim(lines);
     let sep_line = extract_separator_line(&mut trimmed);
-
     let parsed = parse_and_validate(&trimmed, sep_line.as_ref())?;
-
-    calculate_and_format(&parsed, &indent)
+    Some((parsed, indent))
 }
+
 mod empty_rows;
 pub(crate) use empty_rows::reflow_generated_rows;
 

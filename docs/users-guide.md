@@ -506,6 +506,12 @@ uniform width. The formatter measures each cell using Unicode display width,
 which means accented characters, CJK glyphs, and emoji stay visually aligned
 after reflow.
 
+Reflow skips alignment when the estimated output exceeds 64 MiB per table or
+the estimate overflows. The estimate counts the full possible padding alongside
+escaped text, so a table can reach this limit before its actual output would.
+Reflow returns the lines it received unchanged. Other enabled transformations,
+including HTML conversion, still apply.
+
 A row is a delimiter row only when every cell consists of an optional leading
 colon, one or more dashes, and an optional trailing colon. A row of pipes and
 spaces (`|  |  |`), a lone dash among empty cells (`|  | - |`), `| - - |`, and

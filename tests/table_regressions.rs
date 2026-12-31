@@ -79,3 +79,21 @@ fn table_issue_582_html_table_keeps_its_empty_row_aligned() {
     assert_eq!(once, expected);
     assert_eq!(process_stream(&once), once, "a second pass changes nothing");
 }
+
+/// Whole-stream validation and formatting must both tolerate a wide column.
+#[test]
+fn over_budget_layout_preserves_source_and_neighbouring_prose() {
+    let mut lines = vec![
+        "before".to_owned(),
+        String::new(),
+        format!("|{}|B|", "a".repeat(8192)),
+        "|---|---|".to_owned(),
+    ];
+    lines.extend(std::iter::repeat_n("|x|y|".to_owned(), 8192));
+    lines.extend([String::new(), "after".to_owned()]);
+    assert_eq!(
+        process_stream(&lines),
+        lines,
+        "skip excessive alignment without disturbing surrounding prose"
+    );
+}
