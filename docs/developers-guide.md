@@ -2697,6 +2697,16 @@ finalized at the end via `finalize_numeric_candidates`, which drains the buffer
 in the order the candidates were discovered, so an item no reference reaches
 keeps the position it was written in once the block is sorted by number.
 
+The scan stores a single `NumericListConversion` policy from
+`definitions/numeric_list_policy.rs`. Its `from_candidate_range` constructor
+returns `Absent` when no trailing list was found. With a candidate list it
+returns `Eligible(Range<usize>)` unless an existing definition block requires
+`SuppressedByExistingBlock(Range<usize>)`. Only `Eligible` permits promotion.
+For example, `allows_row` accepts rows 2 through 4 for `Eligible(2..5)` and
+rejects row 5. The other variants reject every row. The scan records the policy
+in the `numeric_list_conversion` trace field to distinguish suppressed lists
+from missing candidates.
+
 Footnote reference collection, definition scanning, and reference rewriting
 classify each source line with `FenceTracker::observe_source_line`. The shared
 tracker requires matching marker characters and an equal-or-longer closing run;
