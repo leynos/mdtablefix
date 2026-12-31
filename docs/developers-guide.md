@@ -2667,18 +2667,23 @@ wrapping. Emit stable `trace!` fields at verbatim-preservation,
 prefix-mismatch, and tail-reflow transitions so maintainers can inspect why
 output changed.
 
-### 1.3. `HtmlTableState` (`src/html.rs`)
+### 1.3. `HtmlTableState` (`src/html/state.rs`)
 
-`HtmlTableState` buffers the lines belonging to an HTML `<table>…</table>`
-block and tracks the current nesting depth. `in_html()` returns `true` whenever
-the buffer is non-empty, so the caller knows a table is still being accumulated.
-`push_html_line` appends the supplied line, increments `depth` once for every
-`<table>` start tag found on the trimmed line, and decrements it once for every
-`</table>` end tag on the same trimmed line. When `depth` returns to zero, the
-buffered lines are converted by `table_lines_to_markdown` and the buffer is
-cleared. `flush_raw` exists for the fenced-block escape path: it emits the
-buffered lines verbatim without conversion, so raw HTML inside a fenced code
-block is preserved unchanged.
+`HtmlTableState` separates `Outside` from `Inside { buf, depth }`. The active
+state owns the source lines and a positive `NonZeroUsize` nesting depth. Both
+`html_table_to_markdown` and `convert_html_tables` in `src/html.rs` feed
+candidate lines through `push_html_line`. It counts table starts and closes per
+line, then converts the buffered block when the depth reaches zero. The counter
+does not order opening and closing tags that share a line. If one line opens
+and closes the outermost table, that line is buffered and converted immediately.
+
+At end of input, both callers use `flush_raw` for an unfinished block. The
+Markdown-aware `convert_html_tables` caller also flushes an active block at a
+fence boundary, preserving those source lines verbatim. The simpler
+`html_table_to_markdown` helper does not track Markdown fences. `flush_raw`
+resets the state to `Outside` as it emits the buffered lines. Debug events
+record depth updates, completed conversions, and raw flushes with line counts
+and depth values.
 
 DOM conversion uses `collect_tables` and `collect_rows` as semantic entry
 points. Both delegate traversal to the canonical `collect_matching` walker, so

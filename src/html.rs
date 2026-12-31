@@ -6,12 +6,14 @@
 //! are ignored. The resulting Markdown lines are passed to
 //! `reflow_table` to ensure consistent column widths.
 
+mod state;
+
 use std::sync::LazyLock;
 
 use html5ever::{driver::ParseOpts, parse_document, tendril::TendrilSink};
 use markup5ever_rcdom::{Handle, NodeData, RcDom};
 use regex::Regex;
-use tracing::debug;
+use state::HtmlTableState;
 
 use crate::wrap::FenceTracker;
 
@@ -237,62 +239,6 @@ fn table_lines_to_markdown(lines: &[String]) -> Vec<String> {
     out
 }
 
-/// Buffers a contiguous HTML table block while tracking nested table depth.
-#[derive(Default)]
-struct HtmlTableState {
-    /// Original lines retained until the outermost table closes or conversion is abandoned.
-    buf: Vec<String>,
-    /// Number of currently open table elements in the buffered block.
-    depth: usize,
-}
-
-impl HtmlTableState {
-    /// Reports whether a table block is currently being buffered.
-    fn in_html(&self) -> bool { !self.buf.is_empty() }
-
-    /// Flushes buffered source lines unchanged when the block cannot be converted safely.
-    fn flush_raw(&mut self, out: &mut Vec<String>) {
-        if !self.buf.is_empty() {
-            debug!(
-                line_count = self.buf.len(),
-                depth = self.depth,
-                "flushing buffered HTML table block without conversion"
-            );
-            out.append(&mut self.buf);
-        }
-        self.depth = 0;
-    }
-
-    /// Adds one source line, converting the block when the outermost table closes.
-    fn push_html_line(&mut self, line: &str, out: &mut Vec<String>) {
-        let trimmed = line.trim_start();
-        let previous_depth = self.depth;
-        let start_count = TABLE_TAG_RE.find_iter(trimmed).count();
-        let end_count = TABLE_END_RE.find_iter(trimmed).count();
-        self.buf.push(line.to_owned());
-        self.depth += start_count;
-        if end_count > 0 {
-            self.depth = self.depth.saturating_sub(end_count);
-        }
-        debug!(
-            previous_depth,
-            start_count,
-            end_count,
-            depth = self.depth,
-            buffered_lines = self.buf.len(),
-            "updated HTML table buffer depth"
-        );
-        if self.depth == 0 {
-            debug!(
-                line_count = self.buf.len(),
-                "converting HTML table block to Markdown"
-            );
-            out.extend(table_lines_to_markdown(&self.buf));
-            self.buf.clear();
-        }
-    }
-}
-
 /// Replaces HTML tables in the provided lines with equivalent Markdown table syntax.
 ///
 /// Scans the input lines for HTML `<table>` blocks, converts each detected table to Markdown using
@@ -321,7 +267,9 @@ pub(crate) fn html_table_to_markdown(lines: &[String]) -> Vec<String> {
     let mut html_state = HtmlTableState::default();
 
     for line in lines {
-        if html_state.in_html() || TABLE_START_RE.is_match(line.trim_start()) {
+        if matches!(&html_state, HtmlTableState::Inside { .. })
+            || TABLE_START_RE.is_match(line.trim_start())
+        {
             html_state.push_html_line(line, &mut out);
             continue;
         }
@@ -363,7 +311,7 @@ pub fn convert_html_tables(lines: &[String]) -> Vec<String> {
     for line in lines {
         let fence = fences.observe_source_line(line);
         if fence.is_fence_marker {
-            if html_state.in_html() {
+            if matches!(&html_state, HtmlTableState::Inside { .. }) {
                 html_state.flush_raw(&mut out);
             }
             out.push(line.clone());
@@ -375,7 +323,7 @@ pub fn convert_html_tables(lines: &[String]) -> Vec<String> {
             continue;
         }
 
-        if html_state.in_html() {
+        if matches!(&html_state, HtmlTableState::Inside { .. }) {
             html_state.push_html_line(line, &mut out);
             continue;
         }
