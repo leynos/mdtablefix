@@ -2708,12 +2708,19 @@ in the `numeric_list_conversion` trace field to distinguish suppressed lists
 from missing candidates.
 
 Footnote reference collection, definition scanning, and reference rewriting
-classify each source line with `FenceTracker::observe_source_line`. The shared
-tracker requires matching marker characters and an equal-or-longer closing run;
-a closing marker must have only blank information after it. A fence also closes
-implicitly when the blockquote depth drops below its opening depth. This keeps
+share the `FenceTracker` source-line classification. The definition scan uses
+`observe_source_line_without_logging` because it records skip decisions for a
+later reporting pass; other passes use `observe_source_line` when fence
+transition events are useful. Both observers use the same marker-family,
+closing-run, blank-info-closer, and blockquote-depth rules. This keeps
 references, definitions, and numeric candidates inside fenced code blocks
 unchanged while prose outside those blocks remains eligible for renumbering.
+
+`collect_scan_updates` records policy and missing-mapping skips only for actual
+numeric-list candidates, in source order. It retains those decisions before
+later definitions can change the mapping, then `log_skipped_candidates` emits
+the diagnostics after collection. Ordinary prose rows do not allocate skip
+records or emit candidate diagnostics.
 
 ### 1.5. `ListState` (`src/lists.rs`)
 

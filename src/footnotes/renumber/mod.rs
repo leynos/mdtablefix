@@ -39,7 +39,7 @@ use super::{
 };
 use crate::{
     textproc::{Token, push_original_token, tokenize_markdown},
-    wrap::{FenceObservation, FenceTracker},
+    wrap::{FenceObservation, FenceTracker, tokenize_markdown_without_logging},
 };
 
 /// Finds numeric GFM references that may need sequential renumbering.
@@ -106,8 +106,30 @@ fn rewrite_refs_in_segment(text: &str, mapping: &HashMap<usize, usize>) -> Strin
 /// Code and other protected tokens are copied byte-for-byte so a footnote-like
 /// string inside them remains literal content.
 fn rewrite_tokens(text: &str, mapping: &HashMap<usize, usize>) -> String {
+    rewrite_tokens_with_fence_reporting(text, mapping, true)
+}
+
+/// Rewrites definition-body references without reporting fence transitions.
+///
+/// Collection uses this variant because tokenization is part of the scan
+/// command. Other rewrite passes retain [`rewrite_tokens`] and its diagnostics.
+fn rewrite_tokens_without_logging(text: &str, mapping: &HashMap<usize, usize>) -> String {
+    rewrite_tokens_with_fence_reporting(text, mapping, false)
+}
+
+/// Share reference rewriting while letting collection suppress fence events.
+fn rewrite_tokens_with_fence_reporting(
+    text: &str,
+    mapping: &HashMap<usize, usize>,
+    should_report_fence_transitions: bool,
+) -> String {
     let mut rewritten = String::with_capacity(text.len());
-    for token in tokenize_markdown(text) {
+    let tokens = if should_report_fence_transitions {
+        tokenize_markdown(text)
+    } else {
+        tokenize_markdown_without_logging(text)
+    };
+    for token in tokens {
         match token {
             Token::Text(segment) => {
                 rewritten.push_str(&rewrite_refs_in_segment(segment, mapping));

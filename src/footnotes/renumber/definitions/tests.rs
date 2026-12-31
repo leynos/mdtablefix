@@ -5,6 +5,8 @@ use std::collections::HashMap;
 
 use rstest::rstest;
 
+mod scan_decisions;
+
 use super::{
     DefinitionLine,
     assign_new_number,

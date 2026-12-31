@@ -205,6 +205,23 @@ fn needs_newline_token(has_following_line: bool, had_trailing_newline: bool) -> 
 /// ```
 #[must_use]
 pub fn tokenize_markdown(source: &str) -> Vec<Token<'_>> {
+    tokenize_markdown_with_fence_reporting(source, true)
+}
+
+/// Tokenizes Markdown without reporting fence transitions to tracing.
+///
+/// Fence-shaped lines still produce the same [`Token::Fence`] values as
+/// [`tokenize_markdown`]. Definition collection uses this path so rewriting a
+/// definition body does not reintroduce logging into its collection pass.
+pub(crate) fn tokenize_markdown_without_logging(source: &str) -> Vec<Token<'_>> {
+    tokenize_markdown_with_fence_reporting(source, false)
+}
+
+/// Apply the same fence transitions and token boundaries in both reporting modes.
+fn tokenize_markdown_with_fence_reporting(
+    source: &str,
+    should_report_fence_transitions: bool,
+) -> Vec<Token<'_>> {
     if source.is_empty() {
         return Vec::new();
     }
@@ -218,7 +235,11 @@ pub fn tokenize_markdown(source: &str) -> Vec<Token<'_>> {
     // newline emission without borrowing issues from a `for` loop over
     // `&str` references.
     while let Some(line) = lines.next() {
-        let fence = fence_tracker.observe_source_line(line);
+        let fence = if should_report_fence_transitions {
+            fence_tracker.observe_source_line(line)
+        } else {
+            fence_tracker.observe_source_line_without_logging(line)
+        };
         if fence.is_fence_marker || fence.is_in_fence {
             tokens.push(Token::Fence(line));
             push_newline_if_needed(&mut tokens, &mut lines, had_trailing_newline);

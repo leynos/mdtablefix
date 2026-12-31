@@ -129,7 +129,7 @@ impl FenceTracker {
     /// The caller supplies `depth` separately because the inner text no longer
     /// carries enough information to recover the quote nesting.
     fn observe_inner(&mut self, line: &str, depth: usize) -> bool {
-        self.observe_step(features_at_depth(depth, line), depth)
+        self.observe_step(features_at_depth(depth, line), depth, true)
     }
 
     /// Update the tracker from already-parsed line features.
@@ -139,7 +139,7 @@ impl FenceTracker {
     /// events below are emitted from the before/after states rather than
     /// alongside each rule, so the tracing stays accurate however the kernel
     /// grows.
-    fn observe_step(&mut self, features: Option<LineFeatures>, depth: usize) -> bool {
+    fn observe_step(&mut self, features: Option<LineFeatures>, depth: usize, report: bool) -> bool {
         let before = self.state;
 
         // Every line is stepped, fence-shaped or not: dropping below the
@@ -151,10 +151,14 @@ impl FenceTracker {
         self.state = next;
 
         if let Some(features) = features {
-            Self::report_fence_marker(before, next, features);
+            if report {
+                Self::report_fence_marker(before, next, features);
+            }
             true
         } else {
-            Self::report_implicit_close(before, next, depth);
+            if report {
+                Self::report_implicit_close(before, next, depth);
+            }
             false
         }
     }
@@ -272,6 +276,16 @@ impl FenceTracker {
         self.observe_source_fence(line).observation
     }
 
+    /// Observe a complete source line without emitting transition events.
+    ///
+    /// Definition collection uses this adapter because its command records
+    /// decisions for a later reporting pass. Fence state and line classification
+    /// match [`Self::observe_source_line`], while other callers keep the normal
+    /// transition events.
+    pub(crate) fn observe_source_line_without_logging(&mut self, line: &str) -> FenceObservation {
+        self.observe_source_fence_inner(line, false).observation
+    }
+
     /// Observe a source line, returning the fence-state transition together with
     /// the kernel's view of the line.
     ///
@@ -281,10 +295,15 @@ impl FenceTracker {
     /// line is not fence-shaped, which is exactly the case where a caller that
     /// wants [`LineFeatures::prose`] must supply the depth itself.
     pub(crate) fn observe_source_fence(&mut self, line: &str) -> ObservedFence {
+        self.observe_source_fence_inner(line, true)
+    }
+
+    /// Advance the same fence state for both callers, reporting only when requested.
+    fn observe_source_fence_inner(&mut self, line: &str, report: bool) -> ObservedFence {
         let context = FenceLine::parse(line);
         let features = features_at_depth(context.depth, context.inner);
         let was_in_fence = self.in_fence(context.depth);
-        let is_fence_marker = self.observe_step(features, context.depth);
+        let is_fence_marker = self.observe_step(features, context.depth, report);
         let is_in_fence = self.in_fence(context.depth);
         ObservedFence {
             observation: FenceObservation {

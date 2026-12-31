@@ -362,6 +362,11 @@ The definition scan represents trailing-list promotion with one
 `NumericListConversion` policy: no candidate range, an eligible range, or a
 range suppressed by an existing footnote block. A suppressed state therefore
 always names a real candidate range, and scan traces report the policy variant.
+The definition scan records skipped row indices and their reasons in source
+order. After collection, `log_skipped_candidates` reports those decisions
+before promotion. It uses the policy from the scan and never reconstructs an
+earlier decision from the final mapping.
+
 Trailing numeric lists are converted into definitions when the document already
 contains at least one footnote reference or definition, ensuring unrelated
 lists are left untouched. The definitions are then sorted numerically, at the
@@ -622,10 +627,13 @@ pipeline rather than becoming continuation rows.
 The `footnotes::renumber::definitions` submodule owns definition scanning and
 rewriting. `DefinitionScanState` coordinates the number mapping, collects
 already-parsed definitions, and stages numeric candidates for later conversion
-without cluttering the top-level renumber flow. The three footnote passes call
-`FenceTracker::observe_source_line`, so they share marker-family compatibility,
-run-length, blank-info-closer, and blockquote-depth rules with the wrapping
-pipeline.
+without cluttering the top-level renumber flow. The three footnote passes share
+the `FenceTracker` source-line classifier, so they use the same marker-family
+compatibility, run-length, blank-info-closer, and blockquote-depth rules as the
+wrapping pipeline. Definition collection uses the nonlogging observer and
+records skip decisions in source order; a separate reporting step emits those
+diagnostics after the scan. Only actual numeric-list candidates receive skip
+records, so ordinary prose does not grow the retained decision list.
 
 The sibling `footnotes::renumber::reorder` submodule consumes the
 `DefinitionLine` rewrite plan once scanning is complete, then reorders the
