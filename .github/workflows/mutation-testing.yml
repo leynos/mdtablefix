@@ -31,6 +31,10 @@ jobs:
       extra-args: "--all-features --workspace"
       install-mold: "true"
       shard-count: 4
+      # The static-regex guard tests run a script that shells out to ripgrep,
+      # installed as ci.yml installs it.
+      setup-commands: |
+        cargo binstall --no-confirm --locked ripgrep@15.2.0
 
   # Raise an issue when a scheduled run fails, and comment on it while it stays
   # open. Only failed runs join the concurrency group, so that a passing run
