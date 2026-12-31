@@ -93,12 +93,15 @@ proptest! {
 }
 
 fn non_thematic_line() -> impl Strategy<Value = String> {
-    // A break is also a break once its indentation is taken as an item's
-    // content column, and that one is rewritten, so the trimmed line counts too.
-    any::<String>().prop_filter("line must not classify as a thematic break", |line| {
-        !is_canonical_break_line(line, &ClassifyCtx::default())
-            && !is_canonical_break_line(line.trim_start(), &ClassifyCtx::default())
-    })
+    // A non-marker inside the run rules out a break even after indentation
+    // or a quote prefix is removed. No classifier result filters the sample.
+    prop_oneof![
+        "[ >\\t]{0,8}[-_* \\t]{0,32}[a-z0-9][-_* \\t]{0,32}",
+        "[-_*]{1,2}",
+        "[*]{2,10}[-_][*]{2,10}",
+        "~~~[a-z]{0,6}",
+        Just(String::new()),
+    ]
 }
 
 fn non_fence_line() -> impl Strategy<Value = String> {

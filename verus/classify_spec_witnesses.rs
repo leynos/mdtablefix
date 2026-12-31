@@ -236,4 +236,32 @@ proof fn lemma_canonical_break_is_not_orphan_specifier()
     lemma_canonical_break_remains_structural();
 }
 
+/// A bare colon cannot supply the mandatory dash, even in a one-cell row.
+/// A mixed marker is not a break, and ordered punctuation needs a separator.
+proof fn lemma_matcher_boundaries() {
+    let bad = seq!['|', ':', '|'];
+    assert(!spec_table_cell(bad, 1, 2));
+    assert(!spec_table_cells(bad, 1, 2, 2));
+    assert(!spec_table_cells(bad, 1, 1, 2));
+    assert(spec_skip_pipes(bad, 1, 3) == 1);
+    assert(spec_skip_pipes(bad, 0, 3) == 1);
+    assert(!spec_table_delimiter(bad, 0));
+    let stars = seq!['*', '*', '*'];
+    assert(spec_thematic_valid(stars, 3, 3, '*'));
+    assert(spec_marker_count(stars, 3, 3, '*') == 0);
+    assert(spec_thematic_valid(stars, 2, 3, '*'));
+    assert(spec_thematic_valid(stars, 1, 3, '*'));
+    assert(spec_thematic_valid(stars, 0, 3, '*'));
+    assert(spec_marker_count(stars, 2, 3, '*') == 1);
+    assert(spec_marker_count(stars, 1, 3, '*') == 2);
+    assert(spec_marker_count(stars, 0, 3, '*') == 3);
+    assert(spec_thematic_break(stars, 0));
+    let mixed = seq!['*', '-', '*'];
+    assert(!spec_thematic_valid(mixed, 1, 3, '*'));
+    assert(!spec_thematic_valid(mixed, 0, 3, '*'));
+    assert(!spec_thematic_break(mixed, 0));
+    assert(spec_ordered_list_item(seq!['1', '.', ' ', 'x'], 1, 4, 1));
+    assert(!spec_ordered_list_item(seq!['1', '.', 'x'], 1, 3, 1));
+}
+
 } // verus!

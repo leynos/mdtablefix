@@ -9,7 +9,19 @@ if [[ "$*" == *".atx-mutation-"* ]]; then
             echo "runner unavailable"
             exit 1
             ;;
-        mutation_class_rejected)
+        mutation_class_rejected | mutation_missing_matcher)
+            if [[ "$*" == *"/matchers.rs"* ]]; then
+                for matcher in table_delimiter thematic_break ordered_list_item; do
+                    if [[ "${FAKE_PROVER_TOOLS_SMOKE_MODE}" == mutation_missing_matcher &&                           "${matcher}" == ordered_list_item ]]; then
+                        continue
+                    fi
+                    echo "error: postcondition not satisfied"
+                    echo "  --> src/classify_kernel_predicates.rs:100:1"
+                    echo "ensures(result => result == crate::spec_${matcher}(chars@, start as int));"
+                done
+                echo "verification results:: 70 verified, 3 errors"
+                exit 1
+            fi
             echo "error: postcondition not satisfied"
             echo "crate::spec_classify(result@, crate::canonical_context()) == LineClass::AtxHeading"
             ;;

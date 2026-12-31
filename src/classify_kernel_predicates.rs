@@ -3,6 +3,11 @@
 #[cfg(verus_keep_ghost)]
 use vstd::prelude::*;
 
+#[path = "classify_kernel_cells.rs"]
+mod cells;
+
+use cells::table_cells_are_delimiters;
+
 use super::OpenFence;
 
 verified_kernel_function! {
@@ -155,20 +160,28 @@ ensures(result => result == crate::spec_atx_heading(chars@, start as int));
 }
 }
 
-verified_kernel_function! {
+verified_loop_function! {
 /// Reports whether every pipe-separated cell has table delimiter grammar.
-#[cfg_attr(verus_keep_ghost, verifier::external_body)]
 pub(super) fn is_table_delimiter(chars: &[char], start: usize) -> bool;
 requires(start <= chars@.len());
 ensures(result => result == crate::spec_table_delimiter(chars@, start as int));
-{
+before {
     let (mut first, mut end) = trimmed_range(chars, start);
     if !contains(chars, first, end, '|') {
         return false;
     }
-    while first < end && chars[first] == '|' {
-        first += 1;
-    }
+}
+while (first < end && chars[first] == '|') invariant(
+    first <= end <= chars@.len(),
+    start <= chars@.len(),
+    end == crate::spec_trimmed_range(chars@, start as int).1,
+    crate::spec_contains(chars@, crate::spec_trimmed_range(chars@, start as int).0, end as int, '|'),
+    crate::spec_skip_pipes(chars@, first as int, end as int) ==
+        crate::spec_skip_pipes(chars@, crate::spec_trimmed_range(chars@, start as int).0, end as int),
+) decreases(end - first) {
+    first += 1;
+}
+after {
     if end > first && chars[end - 1] == '|' {
         end -= 1;
     }
@@ -200,30 +213,43 @@ ensures(result => result == crate::spec_setext_underline(chars@, start as int));
 }
 }
 
-verified_kernel_function! {
+verified_loop_function! {
 /// Reports whether a body is a thematic-break marker run.
-#[cfg_attr(verus_keep_ghost, verifier::external_body)]
 pub(super) fn is_thematic_break(chars: &[char], start: usize) -> bool;
 requires(start <= chars@.len());
 ensures(result => result == crate::spec_thematic_break(chars@, start as int));
-{
+before {
     let (first, end) = trimmed_range(chars, start);
-    let Some(marker @ ('*' | '-' | '_')) = char_at(chars, first) else {
+    if first == chars.len() {
         return false;
-    };
+    }
+    let marker = chars[first];
+    if !matches!(marker, '*' | '-' | '_') {
+        return false;
+    }
     let mut count: usize = 0;
     let mut cursor = first;
-    while cursor < end {
-        let character = chars[cursor];
-        if character == marker {
-            count += 1;
-        } else if character != ' ' && character != '\t' {
-            return false;
-        }
-        cursor += 1;
-    }
-    count >= 3
 }
+while (cursor < end) invariant(
+    count <= cursor <= end <= chars@.len(),
+    first <= cursor, start <= chars@.len(),
+    (first as int, end as int) == crate::spec_trimmed_range(chars@, start as int),
+    first < chars@.len(), marker == chars@[first as int],
+    marker == '*' || marker == '-' || marker == '_',
+    crate::spec_thematic_valid(chars@, first as int, end as int, marker) ==
+        crate::spec_thematic_valid(chars@, cursor as int, end as int, marker),
+    crate::spec_marker_count(chars@, first as int, end as int, marker) ==
+        count + crate::spec_marker_count(chars@, cursor as int, end as int, marker),
+) decreases(end - cursor) {
+    let character = chars[cursor];
+    if character == marker {
+        count += 1;
+    } else if character != ' ' && character != '\t' {
+        return false;
+    }
+    cursor += 1;
+}
+after { count >= 3 }
 }
 
 verified_kernel_function! {
@@ -326,55 +352,34 @@ after {
 }
 }
 
-/// Reports whether each cell in a pipe-separated range is a delimiter cell.
-#[cfg_attr(verus_keep_ghost, verifier::external_body)]
-fn table_cells_are_delimiters(chars: &[char], start: usize, end: usize) -> bool {
-    let mut cell_start = start;
-    let mut cursor = start;
-    while cursor <= end {
-        if cursor == end || chars[cursor] == '|' {
-            if !is_table_delimiter_cell(chars, cell_start, cursor) {
-                return false;
-            }
-            cell_start = cursor + 1;
-        }
-        cursor += 1;
-    }
-    true
-}
-
-/// Reports whether one bounded table cell contains a valid alignment marker.
-#[cfg_attr(verus_keep_ghost, verifier::external_body)]
-fn is_table_delimiter_cell(chars: &[char], start: usize, end: usize) -> bool {
-    let (mut first, mut last) = trim_range(chars, start, end);
-    if first < last && chars[first] == ':' {
-        first += 1;
-    }
-    if first < last && chars[last - 1] == ':' {
-        last -= 1;
-    }
-    first < last && all_equal(chars, first, last, '-')
-}
-
-verified_kernel_function! {
+verified_loop_function! {
 /// Reports whether a digit run closes with ordered-list punctuation and space.
-#[cfg_attr(verus_keep_ghost, verifier::external_body)]
 fn ordered_list_item(chars: &[char], start: usize, end: usize) -> bool;
 requires(start <= chars@.len(), end <= chars@.len());
 ensures(result => result == crate::spec_ordered_list_item(chars@, start as int, end as int, 1));
-{
-    let mut digit_count = 1;
+before {
+    let mut digit_count = 1usize;
     let mut cursor = start;
-    while cursor < end {
-        match chars[cursor] {
-            '.' | ')' => return matches!(char_at(chars, cursor + 1), Some(' ' | '\t')),
-            '0'..='9' if digit_count < 9 => {
-                digit_count += 1;
-                cursor += 1;
-            }
-            _ => return false,
-        }
-    }
-    false
 }
+while (cursor < end) invariant(
+    start <= cursor <= chars@.len(), end <= chars@.len(), digit_count <= 9,
+    crate::spec_ordered_list_item(chars@, start as int, end as int, 1) ==
+        crate::spec_ordered_list_item(chars@, cursor as int, end as int, digit_count as int),
+) decreases(end - cursor) {
+    match chars[cursor] {
+        '.' | ')' => {
+            let next = char_at(chars, cursor + 1);
+            return matches!(next, Some(' ' | '\t'));
+        }
+        '0'..='9' => {
+            if digit_count >= 9 {
+                return false;
+            }
+            digit_count += 1;
+            cursor += 1;
+        }
+        _ => return false,
+    }
+}
+after { false }
 }
