@@ -350,7 +350,7 @@ fn pad_cell_to_width(cell: &str, width: usize) -> String {
 }
 
 /// Escapes payload pipes so reflow cannot mistake them for column separators.
-fn escape_literal_pipes(cell: &str) -> String { cell.replace('|', r"\|") }
+pub(crate) fn escape_literal_pipes(cell: &str) -> String { cell.replace('|', r"\|") }
 
 /// Measures the rendered width after pipe escaping, matching the formatter output.
 fn emitted_cell_width(cell: &str) -> usize {

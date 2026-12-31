@@ -6,7 +6,7 @@
 //! line, so they are reflowed without their empty rows and the empty rows are
 //! put back, padded to the delimiter row's geometry.
 
-use super::{calculate_and_format, is_pipe_only, parse_candidate, reflow_table};
+use super::{budget::LayoutCosts, calculate_and_format, is_pipe_only, parse_candidate};
 
 /// Reflows generated table lines, keeping each pipe-only row as an empty row.
 ///
@@ -15,29 +15,38 @@ use super::{calculate_and_format, is_pipe_only, parse_candidate, reflow_table};
 /// with every non-pipe character blanked, which pads it to the column widths.
 /// Without a delimiter row, or with an empty header, there is no layout to
 /// copy, so the input remains unchanged.
-pub(crate) fn reflow_generated_rows(lines: &[String]) -> Vec<String> {
+/// Budget refusal returns `None` so the caller can retain the original HTML.
+pub(crate) fn reflow_generated_rows(
+    lines: &[String],
+    mut costs: LayoutCosts,
+) -> Option<Vec<String>> {
     if !lines.iter().any(|line| is_pipe_only(line)) {
-        return reflow_table(lines);
+        let Some((parsed, indent)) = parse_candidate(lines) else {
+            return Some(lines.to_vec());
+        };
+        return calculate_and_format(&parsed, &indent, costs);
     }
-    align_generated_rows(lines).unwrap_or_else(|| lines.to_vec())
-}
-
-/// A refused layout has no delimiter geometry, even when the input already
-/// contains a delimiter. For example, an over-budget table stays untouched.
-fn align_generated_rows(lines: &[String]) -> Option<Vec<String>> {
     if lines.iter().take(2).any(|line| is_pipe_only(line)) {
-        return None;
+        return Some(lines.to_vec());
     }
     let filled: Vec<String> = lines
         .iter()
         .filter(|line| !is_pipe_only(line))
         .cloned()
         .collect();
-    let (parsed, indent) = parse_candidate(&filled)?;
-    let out = calculate_and_format(&parsed, &indent, lines.len() - filled.len())?;
+    let Some((parsed, indent)) = parse_candidate(&filled) else {
+        return Some(lines.to_vec());
+    };
+    costs.empty_rows = lines.len() - filled.len();
+    let out = calculate_and_format(&parsed, &indent, costs)?;
     if out.len() != filled.len() {
-        return None;
+        return Some(lines.to_vec());
     }
+    Some(merge_empty_rows(lines, out).unwrap_or_else(|| lines.to_vec()))
+}
+
+/// Each generated row consumes either one blank or one aligned row in order.
+fn merge_empty_rows(lines: &[String], out: Vec<String>) -> Option<Vec<String>> {
     let blank = blank_cells(out.get(1).filter(|line| is_delimiter_geometry(line))?);
     // Consume each formatted row once, without shifting the remaining rows.
     let mut formatted = out.into_iter();
@@ -70,10 +79,22 @@ mod tests {
     //! Interleaved empty rows retain the admitted delimiter geometry.
 
     #[test]
+    fn sibling_charges_apply_before_padding() {
+        let lines = ["|Wide|B|", "|---|---|", "|x|y|"].map(str::to_owned);
+        let costs = super::LayoutCosts::for_html(64 * 1024 * 1024 - 64, 4, 4)
+            .expect("the preceding sibling fits");
+        assert!(
+            super::reflow_generated_rows(&lines, costs).is_none(),
+            "a small table cannot reuse bytes reserved by an earlier sibling"
+        );
+    }
+
+    #[test]
     fn aligns_blanks_without_reordering_filled_rows() {
         let lines = ["|Wide|B|", "|---|---|", "|  |  |", "|x|y|", "|  |  |"].map(str::to_owned);
         assert_eq!(
-            super::reflow_generated_rows(&lines),
+            super::reflow_generated_rows(&lines, super::LayoutCosts::default())
+                .expect("small alternating rows should fit"),
             [
                 "| Wide | B   |",
                 "| ---- | --- |",

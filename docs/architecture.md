@@ -196,7 +196,7 @@ or further manipulation.
 
 The repair path shares `parse_candidate` between structural validation and
 reflow. Validation checks the separator shape without generating dashes. Before
-padding, the private `table::budget` module charges each row its indentation,
+padding, the internal `table::budget` module charges each row its indentation,
 borders, a separator and the full display width per column. It also charges
 twice the cell payload bytes because every literal pipe can gain one escape
 byte. This deliberately conservative bound includes the delimiter row and uses
@@ -404,10 +404,41 @@ through `markup5ever_rcdom`, then walks that tree to extract table rows and
 cells.
 
 Only straightforward tables with `<tr>`, `<th>` and `<td>` tags are detected.
-Attributes and tag casing are ignored, and complex nested or styled tables are
-not supported. After conversion, each HTML table is represented as a Markdown
-table, so the usual reflow algorithm can align its columns consistently with
-the rest of the document.
+Attributes and tag casing are ignored. The `html::walk` module prunes table
+discovery at each outer table and row discovery at each row or nested table.
+Only the enclosing cell consumes nested text, with spaces at cell and table
+boundaries. Consequently, increasing nesting does not multiply the number of
+rows or copies of a text node. Cell text and bold detection each walk disjoint
+cell subtrees at most once per pass. The HTML adapter shares reflow's
+`escape_literal_pipes` before building Markdown rows. This bounds structural
+fields by the admitted DOM cells and generated borders. Before splitting, the
+adapter also charges escaped rows against an 8 MiB parser-input budget per
+table.
+
+Each `HtmlTableState` owns one `html::budget::SourceBudget`. It charges each
+line and joining newline before copying the line into the conversion buffer. On
+refusal the state moves buffered lines to output and emits subsequent lines
+directly. While refused, a block consumes fence-shaped lines as HTML. The
+constant-space `html::boundary` scanner counts tags only at an unquoted closing
+angle bracket. It retains comments, quoted attributes, CDATA and raw-text
+contexts across lines. It conservatively treats CDATA as opaque without
+resolving namespaces. An outer close or a raw flush resets the allowance. If
+extracted text contains a backslash immediately before a pipe, the adapter
+preserves the source block because Markdown parsers disagree on the
+interpretation of that escape.
+
+The parsed document also passes a depth-first admission check that shares one
+node counter across siblings and separate template document fragments. Each
+descent, including into a template fragment, charges one level. This bounds
+subsequent recursive walks, but does not measure the parser's own memory use.
+Each generated table uses the reflow budget above. The HTML adapter passes
+`table::budget::LayoutCosts` to reflow with prior siblings' retained bytes and
+the indentation repeated on each new row. Standalone Markdown starts with zero
+extra costs. Reflow counts omitted blank rows in its estimate before padding,
+then merges them in one forward pass. A refused estimate propagates through the
+generated-row adapter to preserve the entire HTML block. The converter also
+checks actual row lengths before restoring indentation, including for
+structurally unaligned rows.
 
 ```html
 <table>

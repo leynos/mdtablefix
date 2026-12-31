@@ -6,29 +6,25 @@
 //! are ignored. The resulting Markdown lines are passed to
 //! `reflow_table` to ensure consistent column widths.
 
+mod boundary;
+mod budget;
+mod walk;
+
 use std::sync::LazyLock;
 
 use html5ever::{driver::ParseOpts, parse_document, tendril::TendrilSink};
 use markup5ever_rcdom::{Handle, NodeData, RcDom};
 use regex::Regex;
 use tracing::debug;
+use walk::{collect_rows, collect_tables};
 
-use crate::wrap::FenceTracker;
+use crate::{table::budget::LayoutCosts, wrap::FenceTracker};
 
 /// Matches an HTML `<table>` tag at the start of a Markdown block, ignoring case.
 static TABLE_START_RE: LazyLock<Regex> = lazy_regex!(
     r"(?i)^(?:<table(?:\s|>|$))",
     "HTML table start pattern should compile"
 );
-/// Matches every HTML `<table>` tag while inside an HTML table block.
-static TABLE_TAG_RE: LazyLock<Regex> = lazy_regex!(
-    r"(?i)<table(?:\s|>|$)",
-    "HTML table tag pattern should compile"
-);
-/// Matches the end of an HTML `</table>` tag, ignoring case.
-static TABLE_END_RE: LazyLock<Regex> =
-    lazy_regex!(r"(?i)</table>", "HTML table end pattern should compile");
-
 /// Extracts the text content of a DOM node, collapsing consecutive
 /// whitespace to single spaces.
 fn node_text(handle: &Handle) -> String {
@@ -77,8 +73,12 @@ fn collect_text(handle: &Handle, out: &mut String, last_space: &mut bool) {
 
 /// Appends the text of every child of `handle`, in document order.
 fn collect_child_text(handle: &Handle, out: &mut String, last_space: &mut bool) {
+    let mut previous_boundary = false;
     for child in handle.children.borrow().iter() {
+        let boundary = is_table_cell(child) || is_element(child, "table");
+        *last_space |= previous_boundary || boundary;
         collect_text(child, out, last_space);
+        previous_boundary = boundary;
     }
 }
 
@@ -107,44 +107,6 @@ fn is_element(handle: &Handle, tag: &str) -> bool {
 /// Returns `true` if `handle` represents a `<td>` or `<th>` element.
 fn is_table_cell(handle: &Handle) -> bool { is_element(handle, "td") || is_element(handle, "th") }
 
-/// DOM input is unbounded; bounded model checking is not a good fit for
-/// verifying traversal over arbitrary tree depth. Property tests cover
-/// invariants via random small-tree generation instead.
-///
-/// Walks the DOM tree in pre-order, cloning nodes that satisfy `pred` into `out`.
-///
-/// # Examples
-///
-/// For a root containing `<table id="outer"><td><table id="inner"></table></td></table>`
-/// followed by `<table id="sibling"></table>`, matching table elements preserves
-/// that pre-order sequence:
-///
-/// ```rust,ignore
-/// let mut tables = Vec::new();
-/// collect_matching(&root, |node| is_element(node, "table"), &mut tables);
-/// assert_eq!(tables, vec![outer, inner, sibling]);
-/// ```
-fn collect_matching<F>(handle: &Handle, pred: F, out: &mut Vec<Handle>)
-where
-    F: Fn(&Handle) -> bool + Copy,
-{
-    if pred(handle) {
-        out.push(handle.clone());
-    }
-    for child in handle.children.borrow().iter() {
-        collect_matching(child, pred, out);
-    }
-}
-/// Walks the DOM tree collecting `<table>` nodes under `handle`.
-fn collect_tables(handle: &Handle, tables: &mut Vec<Handle>) {
-    collect_matching(handle, |node| is_element(node, "table"), tables);
-}
-
-/// Collects all `<tr>` nodes beneath `handle`.
-fn collect_rows(handle: &Handle, rows: &mut Vec<Handle>) {
-    collect_matching(handle, |node| is_element(node, "tr"), rows);
-}
-
 /// Reports whether a tag marks text as bold for implicit header detection.
 fn is_bold_tag(tag: &str) -> bool {
     matches!(
@@ -165,33 +127,32 @@ fn contains_strong(handle: &Handle) -> bool {
 }
 
 /// Extracts cell text from a row and reports whether all cells are header cells.
-fn parse_row(row: &Handle) -> (Vec<String>, bool) {
+fn parse_row(row: &Handle) -> Option<(Vec<String>, bool)> {
     let mut cells = Vec::new();
     let mut all_header = true;
-    for child in row.children.borrow().iter() {
-        if is_table_cell(child) {
-            let is_header = if is_element(child, "th") {
-                true
-            } else {
-                contains_strong(child)
-            };
-            all_header &= is_header;
-            cells.push(node_text(child));
+    let children = row.children.borrow();
+    for child in children.iter().filter(|child| is_table_cell(child)) {
+        all_header &= is_element(child, "th") || contains_strong(child);
+        let text = node_text(child);
+        // Markdown parsers disagree on backslash parity before a pipe.
+        if text.contains(r"\|") {
+            return None;
         }
+        cells.push(crate::reflow::escape_literal_pipes(&text));
     }
-    (cells, all_header)
+    Some((cells, all_header))
 }
 
 /// Converts a `<table>` DOM node into Markdown table lines and calls
 /// `reflow_table` so the columns are uniformly padded.
-fn table_node_to_markdown(table: &Handle) -> Vec<String> {
+fn table_node_to_markdown(table: &Handle, costs: LayoutCosts) -> Option<Vec<String>> {
     let mut row_handles = Vec::new();
     collect_rows(table, &mut row_handles);
     if row_handles.is_empty() {
-        return Vec::new();
+        return Some(Vec::new());
     }
 
-    let (first_cells, explicit_header) = parse_row(&row_handles[0]);
+    let (first_cells, explicit_header) = parse_row(&row_handles[0])?;
     let col_count = first_cells.len();
     let fallback_header = !explicit_header && row_handles.len() > 1;
     let has_header = explicit_header || fallback_header;
@@ -199,7 +160,7 @@ fn table_node_to_markdown(table: &Handle) -> Vec<String> {
     let mut out = Vec::new();
     out.push(format!("| {} |", first_cells.join(" | ")));
     for row in row_handles.iter().skip(1) {
-        let (cells, _) = parse_row(row);
+        let (cells, _) = parse_row(row)?;
         out.push(format!("| {} |", cells.join(" | ")));
     }
 
@@ -208,20 +169,28 @@ fn table_node_to_markdown(table: &Handle) -> Vec<String> {
         out.insert(1, format!("| {} |", sep.join(" | ")));
     }
 
-    crate::table::reflow_generated_rows(&out)
+    // Every payload pipe is escaped, so only DOM cells and generated
+    // borders can create parser fields. Admit their text before splitting.
+    if !budget::admits_generated(&out) {
+        return None;
+    }
+    crate::table::reflow_generated_rows(&out, costs)
 }
 
 /// Parses HTML table markup and returns the equivalent Markdown lines.
 ///
 /// If no `<table>` elements are present, the input is returned unchanged.
 fn table_lines_to_markdown(lines: &[String]) -> Vec<String> {
-    let indent: String = lines.first().map_or_else(String::new, |line| {
-        crate::textproc::leading_indent(line).to_owned()
-    });
+    let indent = lines
+        .first()
+        .map_or("", |line| crate::textproc::leading_indent(line));
     let html: String = lines.join("\n");
     let opts = ParseOpts::default();
     let dom: RcDom = parse_document(RcDom::default(), opts).one(html);
 
+    if !budget::admits_dom(&dom.document) {
+        return lines.to_vec();
+    }
     let mut tables = Vec::new();
     collect_tables(&dom.document, &mut tables);
     if tables.is_empty() {
@@ -229,12 +198,22 @@ fn table_lines_to_markdown(lines: &[String]) -> Vec<String> {
     }
 
     let mut out = Vec::new();
+    let mut payload = 0usize;
     for table in tables {
-        for line in table_node_to_markdown(&table) {
-            out.push(format!("{indent}{line}"));
-        }
+        let Some(rows) = LayoutCosts::for_html(payload, out.len(), indent.len())
+            .and_then(|costs| table_node_to_markdown(&table, costs))
+        else {
+            return lines.to_vec();
+        };
+        let Some(total) = budget::admit_rows(payload, out.len(), &rows, indent) else {
+            return lines.to_vec();
+        };
+        payload = total;
+        out.extend(rows);
     }
-    out
+    out.into_iter()
+        .map(|line| format!("{indent}{line}"))
+        .collect()
 }
 
 /// Buffers a contiguous HTML table block while tracking nested table depth.
@@ -244,11 +223,18 @@ struct HtmlTableState {
     buf: Vec<String>,
     /// Number of currently open table elements in the buffered block.
     depth: usize,
+    /// Once exhausted, remaining lines bypass buffering until the outer close.
+    source: budget::SourceBudget,
+    /// Quoted markup can cross the source refusal boundary.
+    boundary: boundary::Boundary,
 }
 
 impl HtmlTableState {
-    /// Reports whether a table block is currently being buffered.
-    fn in_html(&self) -> bool { !self.buf.is_empty() }
+    /// Tracks the outer block even after the buffer has been released.
+    fn in_html(&self) -> bool { self.depth != 0 || self.boundary.pending_open() }
+
+    /// After source refusal, only the boundary scanner owns the remaining lines.
+    fn passing_through(&self) -> bool { self.in_html() && self.buf.is_empty() }
 
     /// Flushes buffered source lines unchanged when the block cannot be converted safely.
     fn flush_raw(&mut self, out: &mut Vec<String>) {
@@ -260,16 +246,21 @@ impl HtmlTableState {
             );
             out.append(&mut self.buf);
         }
-        self.depth = 0;
+        *self = Self::default();
     }
 
     /// Adds one source line, converting the block when the outermost table closes.
     fn push_html_line(&mut self, line: &str, out: &mut Vec<String>) {
-        let trimmed = line.trim_start();
         let previous_depth = self.depth;
-        let start_count = TABLE_TAG_RE.find_iter(trimmed).count();
-        let end_count = TABLE_END_RE.find_iter(trimmed).count();
-        self.buf.push(line.to_owned());
+        let continuation = self.in_html();
+        let (start_count, end_count) = self.boundary.counts(line);
+        if self.source.admit(line.len(), continuation) {
+            self.buf.push(line.to_owned());
+        } else {
+            // Release the prefix once and keep counting tags in raw mode.
+            out.append(&mut self.buf);
+            out.push(line.to_owned());
+        }
         self.depth += start_count;
         if end_count > 0 {
             self.depth = self.depth.saturating_sub(end_count);
@@ -282,7 +273,12 @@ impl HtmlTableState {
             buffered_lines = self.buf.len(),
             "updated HTML table buffer depth"
         );
-        if self.depth == 0 {
+        if !self.in_html() {
+            self.source = budget::SourceBudget::default();
+            self.boundary = boundary::Boundary::default();
+            if self.buf.is_empty() {
+                return;
+            }
             debug!(
                 line_count = self.buf.len(),
                 "converting HTML table block to Markdown"
@@ -361,11 +357,14 @@ pub fn convert_html_tables(lines: &[String]) -> Vec<String> {
     let mut fences = FenceTracker::new();
 
     for line in lines {
+        // Refused blocks own their contents through the outer closing tag.
+        if html_state.passing_through() {
+            html_state.push_html_line(line, &mut out);
+            continue;
+        }
         let fence = fences.observe_source_line(line);
         if fence.is_fence_marker {
-            if html_state.in_html() {
-                html_state.flush_raw(&mut out);
-            }
+            html_state.flush_raw(&mut out);
             out.push(line.clone());
             continue;
         }
@@ -375,12 +374,7 @@ pub fn convert_html_tables(lines: &[String]) -> Vec<String> {
             continue;
         }
 
-        if html_state.in_html() {
-            html_state.push_html_line(line, &mut out);
-            continue;
-        }
-
-        if TABLE_START_RE.is_match(line.trim_start()) {
+        if html_state.in_html() || TABLE_START_RE.is_match(line.trim_start()) {
             html_state.push_html_line(line, &mut out);
             continue;
         }

@@ -7,7 +7,7 @@
 use regex::Regex;
 use tracing::debug;
 
-mod budget;
+pub(crate) mod budget;
 pub mod canonical;
 
 /// Split a Markdown table row into individual cell strings.
@@ -325,7 +325,7 @@ fn is_lone_single_cell(output_rows: &[Vec<String>], has_separator: bool) -> bool
 fn calculate_and_format(
     parsed: &ParsedTable,
     indent: &str,
-    empty_rows: usize,
+    costs: budget::LayoutCosts,
 ) -> Option<Vec<String>> {
     let mut widths = crate::reflow::calculate_widths(&parsed.output_rows, parsed.max_cols);
     if parsed.sep_cells.is_some() {
@@ -333,7 +333,7 @@ fn calculate_and_format(
             *width = (*width).max(3);
         }
     }
-    if !budget::admits(parsed, &widths, indent, empty_rows) {
+    if !budget::admits(parsed, &widths, indent, costs) {
         return None;
     }
     let out = crate::reflow::format_rows(&parsed.output_rows, &widths, indent);
@@ -368,7 +368,9 @@ fn calculate_and_format(
 #[must_use]
 pub fn reflow_table(lines: &[String]) -> Vec<String> {
     parse_candidate(lines)
-        .and_then(|(parsed, indent)| calculate_and_format(&parsed, &indent, 0))
+        .and_then(|(parsed, indent)| {
+            calculate_and_format(&parsed, &indent, budget::LayoutCosts::default())
+        })
         .unwrap_or_else(|| lines.to_vec())
 }
 

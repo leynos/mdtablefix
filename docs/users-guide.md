@@ -910,6 +910,22 @@ same indentation level are passed through unchanged. Nested `<table>` tags are
 tracked by depth, so the buffered structure is converted only once the outermost
 `</table>` is reached and never split into two separate conversions.
 
+Nested tables become plain text in the enclosing cell. For example, adjacent
+inner cells containing `red` and `blue` contribute `red blue` once. Earlier
+versions could also repeat that text as separate rows and tables. Literal pipes
+in cell text are escaped so that `B|C` stays in one column. If a backslash
+immediately precedes a pipe, as in `B\|C`, conversion preserves the HTML block
+to avoid losing the backslash or splitting the cell.
+
+Conversion preserves the original HTML block if its source exceeds 8 MiB
+(including joining newlines), a generated table exceeds 8 MiB before reflow,
+the parsed document including template contents exceeds 262,144 nodes or 128
+levels including the document root, or a table's conservative layout estimate
+plus earlier converted rows exceeds 64 MiB including indentation and excluding
+line endings. These limits apply separately to each block. When the source
+exceeds the limit, conversion passes through the rest of the block, including
+nested tables. Later formatting passes can still change the preserved lines.
+
 ## Fence normalization
 
 Pass `--fences` to normalize fenced code blocks before later processing. Safe

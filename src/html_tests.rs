@@ -55,7 +55,7 @@ mod proptest_tests {
     use markup5ever_rcdom::{Handle, NodeData, RcDom};
     use proptest::prelude::*;
 
-    use super::{HtmlTableState, collect_matching, is_element};
+    use super::{HtmlTableState, is_element, walk::collect_matching};
 
     /// Holds generated HTML and its independently constructed pre-order labels.
     #[derive(Debug)]
@@ -146,7 +146,12 @@ mod proptest_tests {
     /// Collects all nodes matching `tag` from the parsed document.
     fn collect_tag(document: &Handle, tag: &'static str) -> Vec<Handle> {
         let mut matches = Vec::new();
-        collect_matching(document, |node| is_element(node, tag), &mut matches);
+        collect_matching(
+            document,
+            |node| is_element(node, tag),
+            |_| true,
+            &mut matches,
+        );
         matches
     }
 
@@ -241,3 +246,55 @@ mod proptest_tests {
         }
     }
 }
+
+#[rstest::rstest]
+#[case(1)]
+#[case(4)]
+#[case(16)]
+fn nested_cells_contribute_once_at_any_admitted_depth(#[case] depth: usize) {
+    let source = format!(
+        "{}<table><tr><td>red</td><td>blue</td></tr></table>{}{}",
+        "<table><tr><td>".repeat(depth),
+        "</td></tr></table>".repeat(depth),
+        "<table><tr><td>next</td></tr></table>"
+    );
+    let output = convert_html_tables(&[source]);
+    assert_eq!(
+        output,
+        ["| red blue |", "| next |"],
+        "nested rows must contribute once and preserve the sibling at depth {depth}"
+    );
+}
+
+#[test]
+fn rejects_excessive_dom_depth_without_partial_conversion() {
+    let source = format!(
+        "<table><tr><td>first</td></tr></table><table><tr><td>{}last{}</td></tr></table>",
+        "<span>".repeat(128),
+        "</span>".repeat(128)
+    );
+    let input = vec![source];
+    assert_eq!(
+        convert_html_tables(&input),
+        input,
+        "an over-depth sibling must preserve the entire block"
+    );
+}
+
+#[test]
+fn checks_repeated_indentation_before_copying_it() {
+    let source = format!(
+        "{}<table>{}</table>",
+        " ".repeat(8192),
+        "<tr><td>x</td></tr>".repeat(8192)
+    );
+    let input = vec![source];
+    assert_eq!(
+        convert_html_tables(&input),
+        input,
+        "the indentation alone exhausts the block budget"
+    );
+}
+
+#[path = "html/source_budget_tests.rs"]
+mod source_budget_tests;

@@ -5,6 +5,31 @@ use super::ParsedTable;
 /// Maximum estimated bytes of rendered strings, excluding line terminators.
 const MAX_RENDERED_BYTES: usize = 64 * 1024 * 1024;
 
+/// Layout costs outside the parsed candidate, zero for standalone Markdown.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct LayoutCosts {
+    /// Bytes already retained for earlier HTML siblings including indentation.
+    previous: usize,
+    /// Indentation restored by the HTML adapter after reflow.
+    indent: usize,
+    /// Empty generated body rows omitted during parsing.
+    pub(super) empty_rows: usize,
+}
+
+impl LayoutCosts {
+    /// Reserve prior siblings before allocating the next table's padding.
+    ///
+    /// For example, two prior rows with two spaces each reserve four bytes
+    /// in addition to the retained payload.
+    pub(crate) fn for_html(payload: usize, rows: usize, indent: usize) -> Option<Self> {
+        Some(Self {
+            previous: payload.checked_add(rows.checked_mul(indent)?)?,
+            indent,
+            empty_rows: 0,
+        })
+    }
+}
+
 /// Charge each row the widest layout and each payload twice for pipe escaping.
 ///
 /// Column widths already include the separator minimum. Charging their full
@@ -14,28 +39,29 @@ pub(super) fn admits(
     parsed: &ParsedTable,
     widths: &[usize],
     indent: &str,
-    empty_rows: usize,
+    costs: LayoutCosts,
 ) -> bool {
     let Some(rows) = parsed
         .output_rows
         .len()
         .checked_add(usize::from(parsed.sep_cells.is_some()))
-        .and_then(|rows| rows.checked_add(empty_rows))
+        .and_then(|rows| rows.checked_add(costs.empty_rows))
     else {
         return false;
     };
     // Two outer borders ("| " and " |") and at most one " | " per column.
+    let Some(prefix) = indent.len().checked_add(costs.indent) else {
+        return false;
+    };
     let layout = widths
         .iter()
-        .try_fold(indent.len(), |sum, width| {
-            sum.checked_add(*width)?.checked_add(3)
-        })
+        .try_fold(prefix, |sum, width| sum.checked_add(*width)?.checked_add(3))
         .and_then(|bytes| bytes.checked_add(4));
     let payload = parsed
         .output_rows
         .iter()
         .flatten()
-        .try_fold(0usize, |sum, cell| {
+        .try_fold(costs.previous, |sum, cell| {
             sum.checked_add(cell.len().checked_mul(2)?)
         });
     layout.is_some_and(|per_row| fits(payload, per_row, rows))
@@ -44,7 +70,7 @@ pub(super) fn admits(
 /// Check both multiplication and addition before comparing with the limit.
 ///
 /// A missing payload size indicates an earlier overflow and always fails.
-pub(super) fn fits(payload: Option<usize>, per_row: usize, rows: usize) -> bool {
+pub(crate) fn fits(payload: Option<usize>, per_row: usize, rows: usize) -> bool {
     payload
         .and_then(|bytes| bytes.checked_add(per_row.checked_mul(rows)?))
         .is_some_and(|total| total <= MAX_RENDERED_BYTES)
@@ -115,8 +141,8 @@ mod tests {
         lines.extend(std::iter::repeat_n("|x|y|".to_owned(), filled));
         lines.extend(std::iter::repeat_n("|  |  |".to_owned(), empty));
         assert!(
-            crate::table::reflow_generated_rows(&lines) == lines,
-            "refusal must preserve all {filled} filled and {empty} empty body rows"
+            crate::table::reflow_generated_rows(&lines, super::LayoutCosts::default()).is_none(),
+            "refusal must reach the HTML adapter for {filled} filled and {empty} empty body rows"
         );
     }
 }
