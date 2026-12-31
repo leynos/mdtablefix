@@ -74,3 +74,26 @@ fn clean_rows_restores_leading_empty_cells_and_discards_empty_rows() {
         vec![vec![String::new(), "value".to_owned()]]
     );
 }
+
+/// The delimiter and body share a source line, so no standalone separator exists.
+#[rstest]
+fn detect_separator_promotes_concatenated_row() {
+    let source = ["| h1 | h2 |", "| --- | --- | | a | b |"].map(String::from);
+    let (rows, split) = parse_rows(&source);
+    assert!(
+        split,
+        "the second physical line must yield two logical rows"
+    );
+
+    let (cells, sep_row_idx) = detect_separator(None, &rows, 2);
+    assert_eq!(
+        sep_row_idx,
+        Some(1),
+        "the row below the header must be promoted"
+    );
+    assert_eq!(
+        cells,
+        Some(vec!["---".to_owned(); 2]),
+        "both delimiter cells must survive promotion"
+    );
+}

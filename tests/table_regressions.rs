@@ -79,3 +79,15 @@ fn table_issue_582_html_table_keeps_its_empty_row_aligned() {
     assert_eq!(once, expected);
     assert_eq!(process_stream(&once), once, "a second pass changes nothing");
 }
+
+/// A promoted delimiter must appear exactly once, between the header and body.
+#[rstest]
+fn reflow_table_renders_promoted_separator_from_concatenated_row() {
+    let input = lines_vec!["| h1 | h2 |", "| --- | --- | | a | b |"];
+    let expected = lines_vec!["| h1  | h2  |", "| --- | --- |", "| a   | b   |"];
+    assert_eq!(
+        reflow_table(&input),
+        expected,
+        "the embedded separator must split from the body and set minimum column widths",
+    );
+}
