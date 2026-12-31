@@ -52,10 +52,74 @@ fn is_indented_content_line(line: &str) -> bool {
 }
 
 // Note: `warn` is intentionally not imported. `flush` only calls
-// `reflow_table` after its `buf.is_empty()` guard, and `reflow_table` returns
-// an empty vector solely for empty input; for any non-empty input it yields
-// either the reflowed table or the original lines verbatim. An empty result
-// from a non-empty buffer is therefore unreachable, so no `warn!` is needed.
+// `reflow_table` for a non-empty candidate, and `reflow_table` returns an
+// empty vector solely for empty input. An empty result from a buffered run is
+// therefore unreachable, so no `warn!` is needed.
+
+/// Distinguishes an empty stream buffer from a pending table candidate.
+///
+/// `Buffering` is entered with the first table-shaped line and owns every
+/// subsequent candidate line until `flush` returns the buffer to `Streaming`.
+/// Keeping the payload in the active variant prevents a pending table run from
+/// being represented independently from its mode.
+#[derive(Debug, Eq, PartialEq)]
+enum TableRun {
+    /// No candidate table lines are pending.
+    Streaming,
+    /// Candidate table lines awaiting validation and possible reflow.
+    Buffering(NonEmptyTableLines),
+}
+
+/// Candidate table lines with the first line required at construction.
+///
+/// The buffer module uses [`Self::new`] and [`Self::push`] to preserve the
+/// non-empty invariant of the underlying vector until release.
+#[derive(Debug, Eq, PartialEq)]
+struct NonEmptyTableLines(Vec<String>);
+
+impl NonEmptyTableLines {
+    /// Starts a candidate with its first line, establishing the non-empty
+    /// invariant before [`TableRun::Buffering`] can be entered.
+    fn new(first: String) -> Self { Self(vec![first]) }
+
+    /// Returns the number of candidate lines held by this state.
+    fn len(&self) -> usize { self.0.len() }
+
+    /// Appends a candidate while preserving the first line.
+    fn push(&mut self, line: String) { self.0.push(line); }
+
+    /// Consumes the non-empty wrapper when leaving the buffering state.
+    fn into_vec(self) -> Vec<String> { self.0 }
+}
+
+impl TableRun {
+    /// Reports whether a table candidate is active.
+    fn is_buffering(&self) -> bool { matches!(self, Self::Buffering(_)) }
+
+    /// Returns the number of candidate lines held by this state.
+    fn buffered_line_count(&self) -> usize {
+        match self {
+            Self::Streaming => 0,
+            Self::Buffering(lines) => lines.len(),
+        }
+    }
+
+    /// Appends a candidate line, entering the buffering state when needed.
+    fn push(&mut self, line: String) {
+        match self {
+            Self::Streaming => *self = Self::Buffering(NonEmptyTableLines::new(line)),
+            Self::Buffering(lines) => lines.push(line),
+        }
+    }
+
+    /// Takes the candidate lines and returns to streaming state.
+    fn take_lines(&mut self) -> Option<Vec<String>> {
+        match std::mem::replace(self, Self::Streaming) {
+            Self::Streaming => None,
+            Self::Buffering(lines) => Some(lines.into_vec()),
+        }
+    }
+}
 
 /// Flushes buffered lines to `out`, formatting as a table when required.
 ///
@@ -70,10 +134,8 @@ pub(super) struct ProcessBuffer {
     out: Vec<String>,
     /// Parallel markers identifying rows that came from a valid table.
     table_lines: Vec<bool>,
-    /// Lines awaiting classification as table content or ordinary output.
-    buf: Vec<String>,
-    /// Whether the pending buffer currently represents a table candidate.
-    in_table: bool,
+    /// Candidate table lines are held only while the table run is active.
+    table: TableRun,
     /// Whether ellipsis replacement is enabled for the next table flush.
     ellipsis: bool,
     /// Whether code-emphasis repair is enabled for the next table flush.
@@ -87,8 +149,7 @@ impl ProcessBuffer {
         Self {
             out: Vec::new(),
             table_lines: Vec::new(),
-            buf: Vec::new(),
-            in_table: false,
+            table: TableRun::Streaming,
             ellipsis: substitutions.ellipsis,
             code_emphasis: substitutions.code_emphasis,
         }
@@ -115,11 +176,9 @@ impl ProcessBuffer {
     /// Drains any buffered lines into `out`, reflowing them as a table when
     /// the run was recognised as one.
     ///
-    /// When the buffer is non-empty this upholds the invariant that `buf` is
-    /// empty and `in_table` is `false` on return, so the next line starts a
-    /// fresh detection window. An empty buffer short-circuits and leaves
-    /// `in_table` untouched: with nothing to drain there is no run to close, so
-    /// flushing is a no-op that preserves ordering against
+    /// Taking the active [`TableRun::Buffering`] state returns the buffer to
+    /// [`TableRun::Streaming`] before lines are emitted. With no candidate
+    /// active, flushing is a no-op that preserves ordering against
     /// [`push_out`](Self::push_out) without emitting a spurious blank flush.
     /// Ellipsis replacement is applied here, *before* [`reflow_table`], because
     /// reflow measures column widths from the final cell text; substituting
@@ -129,42 +188,33 @@ impl ProcessBuffer {
     /// rows, so later stages never mistake a failed candidate for a table.
     pub(super) fn flush(&mut self) {
         debug!(
-            in_table = self.in_table,
-            lines = self.buf.len(),
+            in_table = self.table.is_buffering(),
+            lines = self.table.buffered_line_count(),
             "ProcessBuffer::flush"
         );
-        if self.buf.is_empty() {
+        let Some(buffered) = self.table.take_lines() else {
             return;
-        }
-        let buffered = std::mem::take(&mut self.buf);
-        if self.in_table {
-            if !crate::table::is_valid_table(&buffered) {
-                self.table_lines
-                    .extend(std::iter::repeat_n(false, buffered.len()));
-                self.out.extend(buffered);
-                self.in_table = false;
-                return;
-            }
-            let table_lines = if self.code_emphasis {
-                crate::code_emphasis::fix_code_emphasis(&buffered)
-            } else {
-                buffered
-            };
-            let table_lines = if self.ellipsis {
-                replace_ellipsis(&table_lines)
-            } else {
-                table_lines
-            };
-            let table_lines = reflow_table(&table_lines);
-            self.table_lines
-                .extend(std::iter::repeat_n(true, table_lines.len()));
-            self.out.extend(table_lines);
-        } else {
+        };
+        if !crate::table::is_valid_table(&buffered) {
             self.table_lines
                 .extend(std::iter::repeat_n(false, buffered.len()));
             self.out.extend(buffered);
+            return;
         }
-        self.in_table = false;
+        let table_lines = if self.code_emphasis {
+            crate::code_emphasis::fix_code_emphasis(&buffered)
+        } else {
+            buffered
+        };
+        let table_lines = if self.ellipsis {
+            replace_ellipsis(&table_lines)
+        } else {
+            table_lines
+        };
+        let table_lines = reflow_table(&table_lines);
+        self.table_lines
+            .extend(std::iter::repeat_n(true, table_lines.len()));
+        self.out.extend(table_lines);
     }
 
     /// Emits `line` verbatim after first flushing any pending table.
@@ -203,8 +253,8 @@ impl ProcessBuffer {
     /// it back for verbatim emission.
     ///
     /// Returns `None` when the line has been absorbed into the pending table
-    /// run (`buf`), and `Some(line)` when the caller should emit it after the
-    /// buffer has been flushed. `buf` holds the lines accepted by the
+    /// run, and `Some(line)` when the caller should emit it after the run is
+    /// flushed. [`TableRun::Buffering`] holds lines accepted by the
     /// table-detection heuristics, not proven table rows: while a run is
     /// active, any line that passes the earlier guards and contains a `|` is
     /// buffered, and [`flush`](Self::flush) decides later whether the run is a
@@ -231,17 +281,16 @@ impl ProcessBuffer {
         ) {
             debug!(
                 line_len = line.len(),
-                buffered_lines = self.buf.len(),
+                buffered_lines = self.table.buffered_line_count(),
                 "ProcessBuffer: table-mode on"
             );
-            self.in_table = true;
-            self.buf.push(line);
+            self.table.push(line);
             return None;
         }
         // No earlier line opened a table, so there is no run to extend or
         // flush and the caller decides what this line is. Every branch below
         // therefore starts from an active table and can flush unconditionally.
-        if !self.in_table {
+        if !self.table.is_buffering() {
             return Some(line);
         }
         if line.trim().is_empty() {
@@ -263,8 +312,8 @@ impl ProcessBuffer {
         if classify_block(&line, LinkReferenceMatcher::production()).is_some() {
             debug!(
                 line_len = line.len(),
-                in_table = self.in_table,
-                buffered_lines = self.buf.len(),
+                in_table = self.table.is_buffering(),
+                buffered_lines = self.table.buffered_line_count(),
                 "ProcessBuffer: flushing on block boundary"
             );
             self.flush();
@@ -275,7 +324,7 @@ impl ProcessBuffer {
             return Some(line);
         }
         if line.contains('|') || is_structural_table_line {
-            self.buf.push(line);
+            self.table.push(line);
             return None;
         }
         self.flush();

@@ -257,6 +257,14 @@ list-item, link-reference, and footnote-definition lines that themselves
 contain pipe characters. Those block-opening lines are then handled by the
 ordinary block pipeline rather than being absorbed as continuation rows.
 
+Its private `TableRun` state is either `Streaming` or `Buffering` with a
+`NonEmptyTableLines` payload. The constructor requires a first line, and the
+only mutation before consumption appends a line. These operations preserve a
+non-empty candidate. The defining module must maintain this invariant because
+the underlying vector can represent an empty sequence. Streaming cannot own
+pending lines. A candidate that fails table validation is still emitted
+verbatim and marked as ordinary output.
+
 The rationale for these choices is captured in
 [Architecture Decision Record (ADR) 0001](adrs/0001-table-reflow-pipeline.md).
 

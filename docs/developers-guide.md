@@ -564,21 +564,23 @@ filesystem access themselves.
   buffer and records the substitutions that `flush` applies to table lines. For
   a table run, `flush` applies code-emphasis repair first, then ellipsis
   replacement, and only then calls `reflow_table`, so width measurement sees
-  the final cell text in a deterministic order. The non-table branch emits
-  buffered lines unchanged; the parent pipeline retains the existing
-  post-processing path for those lines.
+  the final cell text in a deterministic order. A candidate that fails table
+  validation is emitted unchanged and marked as ordinary output; the parent
+  pipeline retains the existing post-processing path for those lines.
 - `ProcessBuffer::finish(self) -> (Vec<String>, Vec<bool>)`: Consumes the
   buffer, flushes any pending table, and returns output lines with table
   markers. `process_stream_inner` uses it at end of input; callers must not
   issue a separate final `flush`.
-- `ProcessBuffer`: Owns the stream-processing output buffer, the pending table
-  run, and the table-mode state for `process_stream_inner`. The parent process
-  module is responsible for orchestration; the buffer owns the boundary rules
-  that decide when fence lines pass through verbatim, when a pipe-led row
-  starts table mode, and when a new Markdown block flushes a pending table
-  before the block line is processed. Debug instrumentation in this module must
-  not log raw Markdown lines; use bounded fields such as line lengths and
-  buffer counts.
+- `ProcessBuffer`: Owns the stream-processing output buffer and a private
+  `TableRun` enum. `Streaming` has no pending table data, and `Buffering` owns
+  the candidate lines until validation and flush. This representation is scoped
+  to `ProcessBuffer`; it does not define state for other pipeline stages. The
+  parent process module is responsible for orchestration, while the buffer owns
+  the boundary rules that decide when fence lines pass through verbatim, when a
+  pipe-led row starts a candidate, and when a new Markdown block flushes the
+  pending table before the block line is processed. Debug instrumentation in
+  this module must not log raw Markdown lines; use bounded fields such as line
+  lengths and buffer counts.
 
 `src/footnotes/renumber/definitions/mod.rs`:
 
