@@ -109,7 +109,7 @@ trybuild = "1"
 # events, which would hide the library's instrumentation.
 tracing-test = { version = "0.2", features = ["no-env-filter"] }
 test-macros = { path = "test-macros" }
-googletest = "0.14"
+googletest = "0.15"
 pretty_assertions = "1"
 rstest-bdd = "0.6.0"
 rstest-bdd-macros = { version = "0.6.0", features = ["strict-compile-time-validation"] }
