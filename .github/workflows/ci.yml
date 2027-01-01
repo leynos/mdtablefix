@@ -42,7 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Setup Rust
-        uses: leynos/shared-actions/.github/actions/setup-rust@e4193921e37f79a246609f55f0c8eff17a81c23f
+        uses: leynos/shared-actions/.github/actions/setup-rust@1b303411d7a667fb0e0054bdc97cb19a9ccc15da
         with:
           install-mold: 'true'
       - name: Install ripgrep
@@ -52,7 +52,7 @@ jobs:
       - name: Install mdtablefix
         # `make check-fmt` runs `mdtablefix --check --git`; 0.6.0 is the
         # first release with `--check` and `--git`.
-        uses: leynos/shared-actions/.github/actions/install-mdtablefix@e4193921e37f79a246609f55f0c8eff17a81c23f
+        uses: leynos/shared-actions/.github/actions/install-mdtablefix@1b303411d7a667fb0e0054bdc97cb19a9ccc15da
         with:
           version: "0.6.1"
 
@@ -70,14 +70,14 @@ jobs:
         with:
           globs: '**/*.md'
       - name: Install Whitaker
-        uses: leynos/shared-actions/.github/actions/install-whitaker@e4193921e37f79a246609f55f0c8eff17a81c23f
+        uses: leynos/shared-actions/.github/actions/install-whitaker@1b303411d7a667fb0e0054bdc97cb19a9ccc15da
         with:
           # The Cranelift component stays installed so the opt-in selection in
           # .cargo/config.toml still works for the Dylint driver. See
           # tests/build_standard_support/cranelift.rs.
           cranelift: 'true'
       - name: Install the YAML lint tools
-        uses: leynos/shared-actions/.github/actions/install-yaml-lint@e4193921e37f79a246609f55f0c8eff17a81c23f
+        uses: leynos/shared-actions/.github/actions/install-yaml-lint@1b303411d7a667fb0e0054bdc97cb19a9ccc15da
       - name: Lint
         run: make lint
       - name: Fetch dependencies
@@ -101,7 +101,7 @@ jobs:
           # linker. Assigning RUSTFLAGS displaces every `rustflags` table in
           # .cargo/config.toml.
           RUSTFLAGS: -D warnings
-        uses: leynos/shared-actions/.github/actions/generate-coverage@e4193921e37f79a246609f55f0c8eff17a81c23f
+        uses: leynos/shared-actions/.github/actions/generate-coverage@1b303411d7a667fb0e0054bdc97cb19a9ccc15da
         with:
           output-path: lcov.info
           format: lcov
@@ -142,7 +142,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Setup Rust
-        uses: leynos/shared-actions/.github/actions/setup-rust@e4193921e37f79a246609f55f0c8eff17a81c23f
+        uses: leynos/shared-actions/.github/actions/setup-rust@1b303411d7a667fb0e0054bdc97cb19a9ccc15da
         with:
           install-mold: 'true'
           install-binstall: false
@@ -207,7 +207,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Setup Rust
-        uses: leynos/shared-actions/.github/actions/setup-rust@e4193921e37f79a246609f55f0c8eff17a81c23f
+        uses: leynos/shared-actions/.github/actions/setup-rust@1b303411d7a667fb0e0054bdc97cb19a9ccc15da
         with:
           install-mold: 'true'
           install-binstall: false
@@ -283,7 +283,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Setup Rust at the declared MSRV
-        uses: leynos/shared-actions/.github/actions/setup-rust@e4193921e37f79a246609f55f0c8eff17a81c23f
+        uses: leynos/shared-actions/.github/actions/setup-rust@1b303411d7a667fb0e0054bdc97cb19a9ccc15da
         with:
           toolchain: '1.89.0'
           # The build standard's flags minus `-Zthreads`, which a stable
