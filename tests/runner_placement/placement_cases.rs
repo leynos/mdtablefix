@@ -63,9 +63,7 @@ fn every_ubicloud_lane_states_a_ceiling() -> Result<()> {
         .collect();
     let expected: Vec<(String, String, Option<u64>)> = PLACEMENTS
         .iter()
-        .map(|(workflow, job, ceiling)| {
-            ((*workflow).to_owned(), (*job).to_owned(), Some(*ceiling))
-        })
+        .map(|(workflow, job, ceiling)| ((*workflow).to_owned(), (*job).to_owned(), Some(*ceiling)))
         .collect();
     ensure!(found == expected, "found {found:?}, expected {expected:?}");
     Ok(())
