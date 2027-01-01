@@ -506,43 +506,76 @@ unexamined assumption.
   what fails is the witness that the hypothesis is satisfiable by a real
   normalization. A contract whose weakening left the tree verifying would be a
   comment rather than a specification, which is why both gates exist.
-- **The classifier kernel's fence recognizer cannot currently disagree, but is
-  not tied to the fence kernel by any proof.**
-  `src/classify_kernel_predicates.rs:120` declares `is_fence_marker`, and the
-  same module's `is_closing_fence` implements the closing rule independently of
-  `FENCE_RE` and of `LineFeatures`; `is_closing_fence` has no blockquote-depth
-  rule, and `OpenFence` carries only a marker and a run length. It cannot
-  disagree with the shared kernel in production today because
-  `ClassifyCtxKernel::in_fence` is `#[cfg(test)]`-only and
-  `LineClass::FenceMarker` has no production consumer. It is a drift hazard,
-  not an active inconsistency, and it is tracked by issue #651.
+- **The classifier and tracker recognize fences independently.**
+  The production classifier uses `is_fence_marker` in
+  `src/classify_kernel_predicates.rs` to recognize openers. This affects lazy
+  continuation in `src/breaks/item_stack.rs`. When list-item content classifies
+  as `LineClass::FenceMarker`, it fails the paragraph-text check. Only tests
+  construct the closing context with `ClassifyCtxKernel::in_fence`. Its
+  `OpenFence` carries a marker and run length but no quote depth.
+
+  These recognizers serve different contracts, so deriving one from the other
+  would change what it means to classify a scalar line or to track a Markdown
+  block. In the verified classifier, `classify_seq` calls `line_parts` to find
+  the body start in `&[char]`. Its fence predicate recognizes a marker run
+  there. The tracker consumes whole source lines, strips blockquote prefixes
+  and indentation, and carries quote depth and open-fence state across lines.
+  Its marker boundary can therefore differ from the classifier's scalar body
+  boundary. In particular, a non-ASCII whitespace character between a quote
+  prefix and marker can be accepted by the tracker's Unicode whitespace rule,
+  while the scalar classifier leaves it in the body. `OpenFence` also has no
+  quote-depth field, so the verified closing-fence predicate cannot supply the
+  tracker's depth-aware state transition. Sharing the current predicate would
+  erase these distinctions or require expanding the verified classifier's input
+  and contract to include whole-line prefix parsing and tracker state. That
+  expansion has no proof or compatibility basis in this change. The current
+  boundary is consequently explicit: the scalar classifier answers scalar
+  classification questions, and the tracker owns source-line region boundaries.
+  Callers that need to combine them must check prefix and depth conditions or
+  use the tracker directly.
+
+  Comparing `is_closing_fence` with the tracker requires the opening quote
+  depth and agreement on the start of the marker run after stripping quote
+  prefixes and indentation. The differential corpus in
+  `src/classify_kernel_tests.rs` uses repeated `>` prefixes and zero to two
+  ASCII spaces before the marker. Four columns of indentation introduce literal
+  code in the scalar grammar. A non-breaking space before the marker can also
+  separate the parsers. In `> \u{a0}~~~` (using Rust escape notation), the
+  tracker's Unicode whitespace matching admits the marker at depth one, while
+  the scalar parser leaves the non-breaking space in the body. After the
+  marker, only ASCII spaces and tabs qualify as a blank closing tail. A
+  production caller must check the prefix and depth guards, handle implicit
+  closure when leaving a quote, or delegate to the tracker. The differential
+  tests establish examples of agreement and divergence. A general refinement
+  proof remains open.
 - **Two fence regexes exist.** The recognizers read a delimiter differently.
-  `src/fences.rs:30` uses a bounded info-string grammar and a Unicode-aware
+  `src/fences/mod.rs` uses a bounded info-string grammar and a Unicode-aware
   `\s` tail:
 
   ```text
   ^(\s*)(`{3,}|~{3,})([A-Za-z0-9_+.,-]*)\s*$
   ```
 
-  `src/wrap/fence.rs:39` instead accepts any info string without a line
+  `src/wrap/fence/line.rs` instead accepts any info string without a line
   terminator:
 
   ```text
   ^(\s*)(`{3,}|~{3,})([^\r\n]*)$
   ```
 
-  while the `trailing_blank` flag it derives (`src/wrap/fence.rs:115`) is
+  while the `trailing_blank` flag it derives (`src/wrap/fence/line.rs`) is
   deliberately ASCII-only. That flag is load-bearing rather than decorative:
   the kernel's single closing rule requires it
   (`src/wrap/fence/kernel.rs:109`), so a same-marker line carrying an info
   string is literal content and not a closer. The recognizer therefore does not
   decide literal-ness by itself — it supplies delimiter spelling, depth, and
-  `trailing_blank`, and `closes_fence` consumes them — but its features do
-  reach that decision, which is why the two grammars have to agree about which
-  lines they accept as delimiters at all. No reachable case was found where the
-  disagreement changes which lines are literal, and the planner gates what it
-  attaches through `compression_changes_region`, but the asymmetry deserves a
-  targeted test before the claim is relied on.
+  `trailing_blank`, and `closes_fence` consumes them — the grammars
+  deliberately differ. The tracker owns region boundaries. The renderer may
+  decline to rewrite a structural opener whose info string it cannot preserve.
+  A rewrite candidate alone cannot establish closure, even when its Unicode
+  tail matches the renderer. `src/fences_properties.rs` exercises both grammars
+  on the same delimiters. The agreement tests are executable evidence, not a
+  refinement proof.
 
 The ledger check invoked by `make lint` rejects a claim whose executable
 function name does not occur in `src/`.
