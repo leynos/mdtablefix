@@ -14,6 +14,7 @@ use crate::{
     textproc::{Token, push_original_token, tokenize_markdown},
     wrap::{
         BlockKind,
+        FenceObservation,
         FenceTracker,
         LinkReferenceMatcher,
         LinkTitleWindow,
@@ -152,7 +153,7 @@ pub fn replace_ellipsis(lines: &[String]) -> Vec<String> {
         .iter()
         .map(|line| {
             let fence = fence_tracker.observe_source_line(line);
-            if fence.is_fence_marker || fence.is_in_fence {
+            if !matches!(fence, FenceObservation::Outside) {
                 indented_code_tracker.observe_completed_block();
                 link_title_window.observe_fence_context();
                 return line.clone();

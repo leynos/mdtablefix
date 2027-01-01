@@ -128,7 +128,7 @@ fn collect_reference_mapping(lines: &[String]) -> HashMap<usize, usize> {
     let mut fences = FenceTracker::default();
     for line in lines {
         let fence = fences.observe_source_line(line);
-        if fence.is_fence_marker || fence.is_in_fence {
+        if !matches!(fence, FenceObservation::Outside) {
             continue;
         }
         for token in tokenize_markdown(line) {
@@ -206,7 +206,7 @@ fn is_non_definition_prefix_line(line: &str) -> bool {
 /// are rewritten by their own pass; rewriting either here would either corrupt
 /// code or duplicate work.
 fn is_literal_or_definition(fence: FenceObservation, is_definition_line: bool) -> bool {
-    fence.is_fence_marker || fence.is_in_fence || is_definition_line
+    !matches!(fence, FenceObservation::Outside) || is_definition_line
 }
 
 /// Rewrite eligible prose references while preserving definitions and fences.

@@ -21,7 +21,7 @@ use super::{
     is_null_lang,
     plan::{self, Agendum, DriverState, LineFacts, Release},
 };
-use crate::wrap::FenceTracker;
+use crate::wrap::{FenceObservation, FenceTracker};
 
 /// Selects how a recognised fence marker is normalised.
 ///
@@ -172,12 +172,18 @@ impl<'a> ParsedLine<'a> {
     /// what the line is.
     fn observe(tracker: &mut FenceTracker, line: &'a str) -> Self {
         let observed = tracker.observe_source_fence(line);
+        let (was_in_fence, is_in_fence) = match observed.observation {
+            FenceObservation::Outside => (false, false),
+            FenceObservation::Opened => (false, true),
+            FenceObservation::InsideContent | FenceObservation::InteriorMarker => (true, true),
+            FenceObservation::Closed => (true, false),
+        };
         let compressed = rewrite_marker(line, Strategy::Compress);
         Self {
             line,
             facts: LineFacts {
-                was_in_fence: observed.observation.was_in_fence,
-                is_in_fence: observed.observation.is_in_fence,
+                was_in_fence,
+                is_in_fence,
                 features: observed.features,
                 rewritable: compressed.is_some(),
             },

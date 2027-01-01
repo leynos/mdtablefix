@@ -9,7 +9,7 @@ use super::{
     parsing::{FOOTNOTE_LINE_RE, is_definition_continuation},
     strip_blockquote_markers,
 };
-use crate::wrap::FenceTracker;
+use crate::wrap::{FenceObservation, FenceTracker};
 
 /// Find the trailing block of lines that satisfy a predicate.
 pub(super) fn trimmed_range<F>(lines: &[String], predicate: F) -> (usize, usize)
@@ -57,7 +57,7 @@ pub(super) fn has_existing_footnote_block(lines: &[String], start: usize) -> boo
     let mut fences = FenceTracker::default();
     for l in &lines[..start] {
         let fence = fences.observe_source_line(l);
-        if fence.is_fence_marker || fence.is_in_fence {
+        if !matches!(fence, FenceObservation::Outside) {
             continue;
         }
         let t = strip_blockquote_markers(l);

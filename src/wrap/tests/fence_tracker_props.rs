@@ -8,7 +8,7 @@
 
 use proptest::prelude::*;
 
-use crate::wrap::FenceTracker;
+use crate::wrap::{FenceObservation, FenceTracker};
 
 /// Build a blockquote-prefixed source line at the requested nesting depth.
 fn quoted_line(depth: usize, body: &str) -> String { format!("{}{body}", "> ".repeat(depth)) }
@@ -35,9 +35,7 @@ proptest! {
 
         let opening = quoted_line(open_depth, &format!("{}rust", run.repeat(open_len)));
         let open_obs = tracker.observe_source_line(&opening);
-        prop_assert!(open_obs.is_fence_marker);
-        prop_assert!(!open_obs.was_in_fence);
-        prop_assert!(open_obs.is_in_fence);
+        prop_assert_eq!(open_obs, FenceObservation::Opened);
 
         // A compatible marker nested deeper than the opener matches fence-marker
         // syntax, but the tracker does not transition: the close is gated on the
@@ -45,16 +43,12 @@ proptest! {
         // therefore stays true, so the deeper line remains fenced content.
         let nested = quoted_line(open_depth + nested_offset, &run.repeat(open_len + close_extra));
         let nested_obs = tracker.observe_source_line(&nested);
-        prop_assert!(nested_obs.is_fence_marker);
-        prop_assert!(nested_obs.was_in_fence);
-        prop_assert!(nested_obs.is_in_fence);
+        prop_assert_eq!(nested_obs, FenceObservation::InteriorMarker);
 
         // The same marker (length >= opening length) at the opening depth closes.
         let closing = quoted_line(open_depth, &run.repeat(open_len + close_extra));
         let close_obs = tracker.observe_source_line(&closing);
-        prop_assert!(close_obs.is_fence_marker);
-        prop_assert!(close_obs.was_in_fence);
-        prop_assert!(!close_obs.is_in_fence);
+        prop_assert_eq!(close_obs, FenceObservation::Closed);
     }
 
     /// An incompatible marker at the opening depth — a different delimiter
@@ -69,7 +63,7 @@ proptest! {
     ) {
         let mut tracker = FenceTracker::new();
         let opening = quoted_line(open_depth, &format!("{}rust", marker.to_string().repeat(open_len)));
-        prop_assert!(tracker.observe_source_line(&opening).is_in_fence);
+        prop_assert_eq!(tracker.observe_source_line(&opening), FenceObservation::Opened);
 
         let (close_char, close_len) = if wrong_char {
             (other_marker(marker), open_len)
@@ -78,9 +72,7 @@ proptest! {
         };
         let closing = quoted_line(open_depth, &close_char.to_string().repeat(close_len));
         let obs = tracker.observe_source_line(&closing);
-        prop_assert!(obs.is_fence_marker);
-        prop_assert!(obs.was_in_fence);
-        prop_assert!(obs.is_in_fence);
+        prop_assert_eq!(obs, FenceObservation::InteriorMarker);
     }
 
     /// Dropping to any depth shallower than `open_depth` implicitly closes the
@@ -95,14 +87,12 @@ proptest! {
     ) {
         let mut tracker = FenceTracker::new();
         let opening = quoted_line(open_depth, &format!("{}rust", marker.to_string().repeat(open_len)));
-        prop_assert!(tracker.observe_source_line(&opening).is_in_fence);
+        prop_assert_eq!(tracker.observe_source_line(&opening), FenceObservation::Opened);
 
         let shallower_depth = open_depth.saturating_sub(drop_offset);
         let shallower = quoted_line(shallower_depth, &inner);
         let obs = tracker.observe_source_line(&shallower);
-        prop_assert!(!obs.was_in_fence);
-        prop_assert!(!obs.is_fence_marker);
-        prop_assert!(!obs.is_in_fence);
+        prop_assert_eq!(obs, FenceObservation::Outside);
     }
 
     /// A same-marker line carrying a non-blank info string is literal content,
@@ -120,17 +110,16 @@ proptest! {
         let mut tracker = FenceTracker::new();
 
         let opening = quoted_line(open_depth, &format!("{}rust", run.repeat(open_len)));
-        prop_assert!(tracker.observe_source_line(&opening).is_in_fence);
+        prop_assert_eq!(tracker.observe_source_line(&opening), FenceObservation::Opened);
 
         // Same marker and depth, at least the opening length, but with an info
         // string: not a valid close, so the fence remains open.
         let info_marker = quoted_line(open_depth, &format!("{}{info}", run.repeat(open_len + extra)));
         let obs = tracker.observe_source_line(&info_marker);
-        prop_assert!(obs.was_in_fence);
-        prop_assert!(obs.is_in_fence);
+        prop_assert_eq!(obs, FenceObservation::InteriorMarker);
 
         // A bare marker at the opening depth closes as usual.
         let closing = quoted_line(open_depth, &run.repeat(open_len));
-        prop_assert!(!tracker.observe_source_line(&closing).is_in_fence);
+        prop_assert_eq!(tracker.observe_source_line(&closing), FenceObservation::Closed);
     }
 }

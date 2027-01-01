@@ -13,7 +13,13 @@ use crate::{
         quote_depth,
         structural_content_indent,
     },
-    wrap::{BlockKind, FenceTracker, LinkReferenceMatcher, classify_residual_block},
+    wrap::{
+        BlockKind,
+        FenceObservation,
+        FenceTracker,
+        LinkReferenceMatcher,
+        classify_residual_block,
+    },
 };
 
 mod item_stack;
@@ -164,7 +170,7 @@ pub fn format_breaks(lines: &[String]) -> Vec<Cow<'_, str>> {
 
     for line in lines {
         let fence = fences.observe_source_line(line);
-        if fence.is_fence_marker || fence.is_in_fence {
+        if !matches!(fence, FenceObservation::Outside) {
             state.reset();
             items.close_outdented(line);
             out.push(Cow::Borrowed(line.as_str()));

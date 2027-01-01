@@ -12,7 +12,7 @@ use super::{
 use crate::{
     fences::{attach_orphan_specifiers, compress_fences},
     footnotes::{convert_inline_footnotes_with_setext, renumber_footnote_labels},
-    wrap::FenceTracker,
+    wrap::{FenceObservation, FenceTracker},
 };
 
 /// Normalizes code fences when `opts.fences` is set.
@@ -87,11 +87,20 @@ pub(super) fn walk_fences_and_tables(
 
     for line in pre {
         let fence = fence_tracker.observe_source_line(&line);
-        if state.handle_fence_line(&line, fence.is_fence_marker) {
+        if matches!(
+            fence,
+            FenceObservation::Opened | FenceObservation::InteriorMarker | FenceObservation::Closed
+        ) && state.handle_fence_line(&line, true)
+        {
             continue;
         }
 
-        if fence.is_in_fence {
+        if matches!(
+            fence,
+            FenceObservation::Opened
+                | FenceObservation::InsideContent
+                | FenceObservation::InteriorMarker
+        ) {
             state.push_out(line);
             continue;
         }

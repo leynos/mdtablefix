@@ -124,7 +124,7 @@ pub(crate) fn setext_text_lines(lines: &[String]) -> Vec<bool> {
 /// Both halves are the tracker's answer for this line: a marker opens or closes
 /// a fence, and `is_in_fence` covers every line between markers. Either way the
 /// line is literal, so list continuation state must not be updated from it.
-fn is_fence_line(fence: FenceObservation) -> bool { fence.is_fence_marker || fence.is_in_fence }
+fn is_fence_line(fence: FenceObservation) -> bool { !matches!(fence, FenceObservation::Outside) }
 
 /// A candidate Setext heading, with everything its detection needs.
 ///
