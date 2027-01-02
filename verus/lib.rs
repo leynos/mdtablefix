@@ -38,6 +38,13 @@ pub mod production_plan;
 #[path = "../src/table/canonical.rs"]
 pub mod production_table;
 
+/// Dot-run emitter shared by prose normalization and its fixed-point proof.
+#[path = "../src/ellipsis/kernel.rs"]
+pub mod production_ellipsis;
+
+#[path = "ellipsis_spec.rs"]
+mod ellipsis_spec;
+
 use production_classify::LineClass;
 
 /// State relevant to a structural decision after source scanning.

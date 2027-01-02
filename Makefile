@@ -1,4 +1,4 @@
-.PHONY: help all clean test bench build release lint lint-clippy lint-whitaker typecheck fmt check-fmt check-ripgrep check-static-regexes check-verification-ledger check-prover-tools verus-install verus verus-selftest verus-mutation verus-fence-mutation verus-compression-mutation markdownlint nixie mutants test-workflow-contracts interrogate
+.PHONY: help all clean test bench build release lint lint-clippy lint-whitaker typecheck fmt check-fmt check-ripgrep check-static-regexes check-verification-ledger check-prover-tools verus-install verus verus-selftest verus-mutation verus-fence-mutation verus-compression-mutation verus-ellipsis-mutation markdownlint nixie mutants test-workflow-contracts interrogate
 
 APP ?= mdtablefix
 WHITAKER ?= whitaker
@@ -171,6 +171,9 @@ verus-fence-mutation: check-prover-tools ## Confirm a wrong production fence clo
 
 verus-compression-mutation: check-prover-tools ## Confirm a wrong fence-compression emission decision is rejected
 	VERUS_RUN='$(VERUS_RUN)' scripts/check-compression-mutation.sh .
+
+verus-ellipsis-mutation: check-prover-tools ## Confirm an extra residual dot violates the emission contract
+	VERUS_RUN='$(VERUS_RUN)' scripts/check-ellipsis-mutation.sh .
 
 verus-emission-mutation: check-prover-tools ## Confirm a weakened normalized-emission clause is rejected
 	VERUS_RUN='$(VERUS_RUN)' scripts/check-emission-mutation.sh .

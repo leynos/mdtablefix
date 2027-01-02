@@ -23,6 +23,9 @@ use crate::{
     },
 };
 
+mod kernel;
+#[cfg(test)]
+mod kernel_tests;
 mod protected;
 
 /// Finds runs long enough to contain at least one prose ellipsis.
@@ -132,10 +135,9 @@ fn replace_dot_runs(text: &str, out: &mut String) {
     }
 
     let replaced = DOT_RE.replace_all(text, |caps: &regex::Captures<'_>| {
-        let len = caps[0].len();
-        let ellipses = "…".repeat(len / 3);
-        let leftover = ".".repeat(len % 3);
-        format!("{ellipses}{leftover}")
+        kernel::emit_run(caps[0].len())
+            .into_iter()
+            .collect::<String>()
     });
     out.push_str(&replaced);
 }

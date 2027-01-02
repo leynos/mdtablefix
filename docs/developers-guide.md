@@ -202,6 +202,12 @@ That is an infrastructure failure, not a proof result, and the gates correctly
 refused to count it. Adding a production module to `verus/lib.rs` now needs no
 change to any gate.
 
+The local `make verus-ellipsis-mutation` control uses the same mirror and
+pinned runner. It adds one to the residual dot count and requires the remainder
+postcondition in the production emitter to fail. Six dots would gain a single
+unwanted dot. Five would leave three residual dots, enough for a second
+normalization to change the result.
+
 The pull-request workflow runs `make verus`, `make verus-selftest`,
 `make verus-mutation`, `make verus-fence-mutation`,
 `make verus-compression-mutation`, `make verus-emission-mutation`,
@@ -246,6 +252,25 @@ may rewrite. `make verus-fence-mutation` is the negative control. It drops the
 marker-character comparison from `closes_fence` and requires the failed
 obligation to name that function's contract against `spec_closes`, so the fence
 proofs are shown to rest on the closing rule they claim to establish.
+
+The ellipsis kernel in `src/ellipsis/kernel.rs` owns the shared dot-run
+emitter. Its `emit_run(len)` function takes the length of one maximal ASCII dot
+run and returns the scalars to emit, including any one- or two-dot remainder.
+Only `replace_dot_runs` in `src/ellipsis/mod.rs` may call it. Segmentation and
+conversion to native strings stay in `replace_dot_runs`, and callers must not
+use the kernel to bypass the literal-region scanner. The
+[architecture guide](architecture.md) records this boundary.
+
+The specification and proofs live in `verus/ellipsis_spec.rs`. `verus/lib.rs`
+includes the production kernel as `production_ellipsis`, so the proof checks
+the emitter used by `replace_dot_runs`. The specification normalizes each
+region in a supplied partition and preserves that partition. It does not claim
+scanner neutrality or whole-document idempotence. See the
+[ellipsis normalization proof scope](verification.md#ellipsis-normalization)
+for the established claims and their limits.
+
+The local `make verus-ellipsis-mutation` control changes the production
+remainder calculation and requires the corresponding Verus obligation to fail.
 
 ### Shared classifier consumer kernels
 

@@ -251,6 +251,13 @@ transforms may reuse the balanced link span helper but must define their own
 literal-region policy rather than inheriting typography rules implicitly. The
 rationale is recorded in [ADR 0005](adrs/0005-ellipsis-literal-regions.md).
 
+The private `ellipsis::kernel::emit_run` receives only the length of one
+maximal ASCII dot run in a prose gap. The regular expression in
+`replace_dot_runs` owns segmentation and the conversion to native strings. The
+shared kernel owns scalar emission. Its
+[proof](verification.md#ellipsis-normalization) does not authorize bypassing
+the literal scanner.
+
 `ProcessBuffer` owns the active table run during stream processing. It flushes
 that buffer before lines that open a new Markdown block, including blockquote,
 list-item, link-reference, and footnote-definition lines that themselves

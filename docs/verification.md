@@ -9,13 +9,13 @@ connects it to the production function.
 ## Current status
 
 The proofs run under Verus `0.2026.09.06.8dea4a2`, the release pinned in
-`tools/verus/VERSION`. With the canonical table kernel, `make verus` reports
-355 verified items and zero errors. The previous total was 234. Three of those
-were `#722`'s split of the open-text classifier into the independently
-contracted `is_setext_follow_up`, `continues_quote_prefix`, and
-`within_indent_run`, and two are the region-sequence witnesses
-`lemma_witness_four_backtick_block_region_sequence` and
-`lemma_witness_short_closer_keeps_the_tail_literal`, so the count was five
+`tools/verus/VERSION`. With the ellipsis kernel, `make verus` reports 369
+verified items and zero errors. The canonical table kernel took the total from
+234 to 355. Three of the original 234 were `#722`'s split of the open-text
+classifier into the independently contracted `is_setext_follow_up`,
+`continues_quote_prefix`, and `within_indent_run`, and two are the
+region-sequence witnesses `lemma_witness_four_backtick_block_region_sequence`
+and `lemma_witness_short_closer_keeps_the_tail_literal`, so the count was five
 higher than the 229 recorded when the branch's earlier proofs were written.
 Most of the increase over the base revision's 176 is the fence-normalization
 document theorem, its composition lemmas, and its witnesses. Under the previous
@@ -206,10 +206,37 @@ weakened to `true` silently loses. Both are load-bearing: the second is what
 fails when the blank-tag disjunct is deleted, as
 `make verus-blank-tag-mutation` demonstrates.
 
+### Ellipsis normalization
+
+`src/ellipsis/kernel.rs` supplies the emitter used by `replace_dot_runs`.
+`verus/ellipsis_spec.rs` proves that its output is the prefix chosen by
+`normalize_runs` for any maximal run followed by an empty or non-dot-leading
+suffix. The recursive specification copies each non-dot scalar in order.
+`lemma_fixed_point` proves a second application changes nothing.
+
+`lemma_ellipsis_char_is_neutral` preserves the sequence in which an ellipsis
+stands for three dots. The transform consumes exactly three bytes per ellipsis.
+`lemma_protected_offsets` proves that every protected byte keeps its literal
+payload and relative position across a render of a supplied partition. It also
+proves a second render with that partition is stable. Inserting an ellipsis at
+an arbitrary position is a different operation. It can separate an escape from
+its opener.
+
+The partition comes from the Markdown scanner. Native regular expression
+matching, string conversion, and the scanner's reclassification of the rendered
+document remain outside this result. In particular, dot-sensitive URL and path
+prefixes require more than the neutral sequence property. The fence kernel
+supplies structural decisions about code blocks, but the adapter that feeds
+those decisions to ellipsis replacement is not verified.
+`src/ellipsis/kernel_tests.rs` exercises rescanning, including an unmatched
+fence and Unicode prose beside literal spans. There is no whole-document
+idempotence claim here.
+
 ## Claim ledger
 
 | Claim                                                  | Executable function                             | Input domain                                                                                                                       | Unverified external contracts                                                                                           | Result class                                                                                                                                                |
 | ------------------------------------------------------ | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ellipsis emission                                      | `emit_run`                                      | All maximal unprotected dot runs with a machine-sized length                                                                       | Regex segmentation and native string conversion                                                                         | Exact emission, local fixed point and preservation of protected offsets for a supplied partition                                                            |
 | Canonical table rendering                              | `canonical_render`                              | Well-formed tables with rectangular rows, at least one column, one alignment per column, edge-space-free payloads, and no CR or LF | `display_width` whole-string measurement contract                                                                       | Local functional correctness: executable body refines the render specification; the round-trip theorem composes render and parse                            |
 | Canonical table parsing                                | `canonical_parse`                               | Rendered line sequences with a header, delimiter row, rectangular body, arbitrary payload characters except CR and LF              | None                                                                                                                    | Local functional correctness: executable body refines the parse specification; `parse(render(t)) == Some(t)` for every well-formed table                    |
 | Canonical malformed-input repair                       | `canonical_repair`                              | Arbitrary input lines                                                                                                              | None                                                                                                                    | Well-formedness only. The result satisfies `wf`. The normalization and recovery policy is unproved.                                                         |
