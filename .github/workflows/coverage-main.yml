@@ -123,9 +123,12 @@ jobs:
     needs: coverage-upload
     # The estate's runner expression, as every Ubicloud lane writes it. This
     # workflow runs on a push or a dispatch, so it selects Ubicloud.
+    # Setting the repository variable UBICLOUD_RUNNERS to 'off' sends this
+    # job to the hosted arm too.
     runs-on: >-
       ${{ (github.event.pull_request.head.repo.fork
-      || github.event.pull_request.user.login == 'dependabot[bot]')
+      || github.event.pull_request.user.login == 'dependabot[bot]'
+      || vars.UBICLOUD_RUNNERS == 'off')
       && 'ubuntu-latest' || 'ubicloud-standard-2' }}
     timeout-minutes: 10
     permissions:

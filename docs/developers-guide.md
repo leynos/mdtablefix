@@ -2561,9 +2561,14 @@ MSVC the `cli_matrix` and `wrap` test binaries exit abnormally with
 ```yaml
 runs-on: >-
   ${{ (github.event.pull_request.head.repo.fork
-  || github.event.pull_request.user.login == 'dependabot[bot]')
+  || github.event.pull_request.user.login == 'dependabot[bot]'
+  || vars.UBICLOUD_RUNNERS == 'off')
   && 'ubuntu-latest' || 'ubicloud-standard-4' }}
 ```
+
+Setting the repository variable `UBICLOUD_RUNNERS` to `off` sends `build-test`
+and `coverage-baseline` to `ubuntu-latest`. Nothing changes while the variable
+is unset.
 
 A pull request from a fork cannot obtain an Ubicloud runner, so it falls back to
 `ubuntu-latest`. So does a pull request Dependabot opened: hosted minutes cost
@@ -2596,23 +2601,14 @@ every main push.
 
 `binstall-packaging` runs every row on GitHub-hosted runners, the Linux row on
 `ubuntu-latest` as `release.yml` does. The check is not required, and the run
-already waits on its hosted macOS and Windows rows. The contract still reads a
-matrix-placed job through its rows: each row that names Ubicloud is judged as a
-runner-selection expression, the hosted rows are left alone, and Ubicloud named
-under a key the `runs-on` does not read is refused.
+already waits on its hosted macOS and Windows rows.
 
-`tests/runner_placement/placement_cases.rs` holds this to the files. It
-evaluates the expression for a push or dispatch, a same-repository pull
-request, a fork and a Dependabot pull request, rejects a literal label,
-inverted arms, another label, another condition, a missing Dependabot arm and
-an actor test, and asserts an exact inventory of the jobs that can land on
-Ubicloud with their ceilings. A change that adds, removes or re-times such a
-job fails it until the inventory is updated in the same commit.
-`tests/runner_placement/matrix_cases.rs` holds the matrix reading to several
-Ubicloud rows at once, as `include` rows and as a top-level list, and generates
-matrices: the placements must be exactly the Ubicloud rows under the key the
-`runs-on` reads, in order, each judged on its own value, with hosted rows
-excluded and rows under an unread key refused.
+`tests/runner_placement/placement_cases.rs` asserts an exact inventory of the
+jobs that can land on Ubicloud with their ceilings, including a job placed
+through its matrix. A change that adds, removes or re-times such a job fails it
+until the inventory is updated in the same commit. No test asserts which label
+a job selects; Concordat's `ubicloud-runner-toggle` rule reads the workflows
+for the switch.
 
 Queue wait and outcome for a moved lane come from GitHub, so the repository
 keeps no metric of its own. The workflow-jobs API
